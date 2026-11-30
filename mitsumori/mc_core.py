@@ -357,9 +357,15 @@ def page_scale_dpi(dpi):
 
 
 def is_scanned_page(page):
+    """スキャン(紙を画像にしたもの)のページか。
+    画像が紙の半分より広くても、文字がしっかり入っているページ(Windowsの『PDFとして印刷』で作った帳票など。背景の帯や枠が画像になっている)は、スキャンではない。
+    (京セラの検収明細表は、2ページ目から背景の画像が紙の半分を超え、スキャンと取り違えて、文字があるのにOCRで読んでいた=読み取り漏れの原因)"""
     try:
         area = sum((i["bbox"][2] - i["bbox"][0]) * (i["bbox"][3] - i["bbox"][1]) for i in page.get_image_info())
-        return area > 0.5 * page.rect.get_area()
+        if area <= 0.5 * page.rect.get_area(): return False
+        try: nchar = len(re.sub(r"\s", "", page.get_text() or ""))
+        except Exception: nchar = 0
+        return nchar < 200   # 文字が200字以上、入っていれば、文字入りのページとして読む
     except Exception:
         return False
 
@@ -1393,7 +1399,8 @@ def run_vendor(vdir, workers=4, progress=None, name=None, mode="qo", with_qty=Fa
             ra, rb = roles[a], roles[b]
             if not (docs[ra] and docs[rb]): continue
             try:
-                for q, o, why, results, compared, skipped in qo_engine.build(docs[ra], docs[rb], "ks", (ra, rb)):
+                import ks_match
+                for q, o, why, results, compared, skipped in ks_match.build(docs[ra], docs[rb], (ra, rb)):   # 京セラ専用の照合(注文番号 → 金額。番号の書き間違い・空も、金額で相手を探す)
                     out["pairs"].append({"q": q, "o": o, "why": why, "results": results, "compared": compared, "skipped": skipped, "mode": "ks", "rl": [ra, rb], "skipnote": None})
             except Exception:
                 log("京セラの照合が失敗: " + traceback.format_exc())
