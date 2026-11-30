@@ -39,9 +39,9 @@ def _merge(toks):
 
 
 HEADS = {   # 見出しの言葉 → 列の役割(上にあるものほど、優先)
-    "order": ("注文番号", "発注番号", "オーダー"),
+    "order": ("注文番号", "客先注番", "注番", "発注番号", "オーダーNo", "オーダー番号"),
     "name": ("品名", "メーカー", "品目名", "商品名"),
-    "qty": ("合格数", "入荷数", "数量", "個数"),
+    "qty": ("合格数", "入荷数", "数量", "個数", "販売数"),
     "price": ("単価",),
     "amount": ("検収金額", "金額"),
 }
@@ -92,6 +92,9 @@ def extract(d):
     if d.src == "excel": return _from_grid(d)
     lines = [L for L in d.lines if L.get("toks") and "y0" in L]
     if not lines: return None
+    if d.src != "ocr":
+        own = _own_invoice(d, lines)   # 自社の請求書(日付 / ご注文番号 / 品名 / 数量 / 単価 / 金額 / No.)は、行の形から読む(注文番号が空の行も、落とさない)
+        if own: return own
     pages = sorted({L.get("page", 0) for L in lines})
     rows = []; cols_prev = None
     for pno in pages:
@@ -167,6 +170,52 @@ def extract(d):
     return rows or None
 
 
+DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}$")
+SLIP_RE = re.compile(r"^\d{6,8}$")
+
+
+def _own_invoice(d, lines):
+    """自社の請求書(文字入りPDF)。1行 = 『日付 [ご注文番号] 品名… 数量 単価 金額 No.』。
+    ・メーカー名(または品名の1段目)は、その行の『上の段』に書いてある(『#』は、メーカーなしの印)。
+    ・ご注文番号が空の行もある(書き忘れ)。落とすと、合計が合わなくなるので、番号なしの行として、必ず拾う。
+    ・1つのPDFに、請求書が2通(得意先コード違い)入っていても、続けて読む。
+    見出し『ご注文番号』が無い書類は None(ほかの読み方に任せる)"""
+    if not any("ご注文番号" in _nf(L.get("text", "")).replace(" ", "") for L in lines): return None
+    rows = []; above = None
+    for L in sorted(lines, key=lambda x: (x.get("page", 0), (x["y0"] + x["y1"]) / 2)):
+        toks = [(t, a, b) for t, a, b in _merge(L["toks"]) if _nf(t).strip()]
+        if not toks: continue
+        first = _nf(toks[0][0])
+        if not DATE_RE.fullmatch(first):
+            txt = "".join(t for t, a, b in toks)
+            n = _nf(txt)
+            if len(toks) <= 6 and not re.search(r"合計|請求|ページ|御中|税率|消費税|振込|TEL|登録番号|日付|ご注文番号|締$", n) and not re.fullmatch(r"[\d,.\s]+", n):
+                above = (txt, L)   # 次の行の、メーカー名(品名の1段目)
+            else:
+                above = None
+            continue
+        rest = toks[1:]
+        onum = ""
+        if rest and ORDER_RE.fullmatch(_nf(rest[0][0])): onum = _nf(rest[0][0]); rest = rest[1:]
+        slip = ""
+        if rest and SLIP_RE.fullmatch(_nf(rest[-1][0])) and len(rest) >= 4: slip = _nf(rest[-1][0]); rest = rest[:-1]
+        if len(rest) < 3: above = None; continue
+        a_, p_, q_ = num(rest[-1][0]), num(rest[-2][0]), num(rest[-3][0])
+        if a_ is None or p_ is None or q_ is None: above = None; continue
+        name2 = " ".join(t for t, a, b in rest[:-3])
+        mk = above[0] if above and (L["y0"] - above[1]["y1"]) < 2.5 * max(4.0, L["y1"] - L["y0"]) and above[1].get("page", 0) == L.get("page", 0) else ""
+        if _nf(mk).strip() in ("#", "＃"): mk = ""
+        name = (mk + " " + name2).strip()
+        probs = []
+        if abs(q_ * p_ - a_) > max(1.0, abs(a_) * 1e-6): probs.append("数量×単価が、金額と合わない(目で確認)")
+        y0 = min(L["y0"], above[1]["y0"]) if mk else L["y0"]
+        rows.append({"model_raw": onum, "model": onum, "left": onum, "name": name[:80], "qty": q_, "price": p_, "amount": a_, "unit": None, "problems": probs,
+                     "page": L.get("page", 0), "src": d.src, "exact": True, "raw": " ".join(t for t, a, b in toks), "slip": slip, "noorder": not onum,
+                     "x0": L["x0"], "x1": L["x1"], "y0": y0, "y1": L["y1"]})
+        above = None
+    return rows or None
+
+
 def _from_grid(d):
     """CSV・Excel(表)から。見出しの名前で、列を決める"""
     grid = getattr(d, "grid", None)
@@ -184,9 +233,12 @@ def _from_grid(d):
     for i, r in enumerate(grid[hi + 1:], start=hi + 2):
         def cell(k): return r[cols[k]] if k in cols and cols[k] < len(r) else ""
         onum = re.sub(r"\D", "", _nf(cell("order")))
-        if not ORDER_RE.fullmatch(onum): continue
-        row = {"model_raw": onum, "model": onum, "left": onum, "name": cell("name")[:80], "qty": num(cell("qty")), "price": num(cell("price")), "amount": num(cell("amount")),
-               "unit": None, "problems": [], "page": 0, "src": "excel", "exact": True, "raw": " | ".join(r), "cell": f"{i}行目"}
+        if not ORDER_RE.fullmatch(onum):
+            if num(cell("amount")) is None or not any((c or "").strip() for c in r): continue   # 金額が無い行(合計行・空行)は、読まない
+            onum = ""   # 注文番号が空(または形が違う)の行も、番号なしの行として、拾う
+        nm = " ".join(x for x in dict.fromkeys([cell("name").strip()] + [(r[j] or "").strip() for j, c in enumerate(grid[hi]) if j < len(r) and _nf(c) in ("納品書型番", "型番", "規格")]) if x and x not in ("#", "＃"))
+        row = {"model_raw": onum, "model": onum, "left": onum, "name": nm[:80], "noorder": not onum, "qty": num(cell("qty")), "price": num(cell("price")), "amount": num(cell("amount")),
+               "unit": None, "problems": [], "page": 0, "src": "excel", "exact": True, "raw": " | ".join(x for x in r if x)[:200], "cell": f"{i}行目"}
         rows.append(row)
     return rows or None
 
@@ -195,8 +247,16 @@ def stated_total(d):
     """書類の見出しに書いてある『当月検収額』(京セラの検収明細表)。読み取った行の金額の合計と突き合わせて、読み取りが足りているかを確かめる。無ければ None"""
     txt = _nf(getattr(d, "text", "") or "")
     m = re.search(r"当月検収額\s*([\d][\d,\s]*\.?\s*\d*)", txt)
-    if not m: return None
-    return num(re.sub(r"\s", "", m.group(1)))
+    if m: return num(re.sub(r"\s", "", m.group(1)))
+    ms = re.findall(r"御買上合計\s*(-?[\d][\d,]*)", txt)   # 自社の請求書。1つのPDFに2通あれば、足す
+    if ms:
+        vs = [num(x) for x in ms]
+        if all(v is not None for v in vs): return sum(vs)
+    return None
+
+
+def stated_label(d):
+    return "当月検収額" if "当月検収額" in _nf(getattr(d, "text", "") or "") else "御買上合計"
 
 
 def read_check(d, rows):
@@ -205,5 +265,5 @@ def read_check(d, rows):
     if tot is None or not rows: return "none", ""
     got = sum((r.get("amount") or 0) for r in rows)
     if abs(got - tot) < 1:
-        return "ok", f"読み取った{len(rows)}行の金額の合計 {got:,.0f}円 = 書類の『当月検収額』{tot:,.0f}円 で一致(読み取りは足りています)"
-    return "ng", f"読み取った{len(rows)}行の金額の合計 {got:,.0f}円 ≠ 書類の『当月検収額』{tot:,.0f}円(差 {tot - got:,.0f}円)。読み取れていない行がある可能性があります。このあとの『京セラに無い』は、読み取り漏れかもしれません"
+        return "ok", f"読み取った{len(rows)}行の金額の合計 {got:,.0f}円 = 書類の『{stated_label(d)}』{tot:,.0f}円 で一致(読み取りは足りています)"
+    return "ng", f"読み取った{len(rows)}行の金額の合計 {got:,.0f}円 ≠ 書類の『{stated_label(d)}』{tot:,.0f}円(差 {tot - got:,.0f}円)。読み取れていない行がある可能性があります。このあとの『相手に無い』は、読み取り漏れかもしれません"
