@@ -87,12 +87,94 @@ def _fix_by_arith(row, span):
     row["problems"].append("列がずれていたので、個数×単価=金額 で置き直した")
 
 
+# ───────── 京セラ『検収明細表』の、決まった型 ─────────
+# 書式は毎月同じ(2026-11 の本物で確認)。1件 = 2段:
+#   上段: 注文番号(11桁)  SEQ(3桁)  品目コード  品名…  規格…  検収金額
+#   下段: No.  区分  発注/要求元  取引先  入荷日  検収日  [提供引渡日]  入荷数  単位  合格数  単価  個単(A/H/K)  税率%  消費税額
+# 見出しも2段(上: 注文番号/支給No. SEQ 品目コード 品名 規格 検収金額 / 下: No. 区分 … 入荷数 単位 合格数 単価 個単 税率 消費税額)。
+# 型に合わなければ、黙って読まずに、『書式が変わった』と知らせて、汎用の読み方に戻す。
+KY_HEAD1 = ("注文番号", "SEQ", "品名", "規格", "検収金額")
+KY_HEAD2 = ("区分", "入荷数", "合格数", "単価", "税率", "消費税額")
+KY_KODAN = {"A": 1, "H": 100, "K": 1000}   # 個単: 単価が、何個あたりか
+
+
+def _sq(L):
+    return _nf(L.get("text") or "".join(t for t, a, b in L.get("toks", []))).replace(" ", "").replace("　", "")
+
+
+def is_kyocera(d):
+    t = _nf(getattr(d, "text", "") or "").replace(" ", "")
+    return "検収金額" in t and ("当月検収" in t or "検収明細" in t)
+
+
+def kyocera_template(d, lines=None):
+    """京セラの検収明細表を、決まった型で読む。返り値: (rows または None, 知らせ の一覧)。
+    rows が None のときは、型で読めなかった(知らせに、理由が入る)。京セラの書類でなければ (None, [])"""
+    if d.src == "ocr" or d.src == "excel" or not is_kyocera(d): return None, []
+    lines = lines if lines is not None else [L for L in d.lines if L.get("toks") and "y0" in L]
+    lines = sorted(lines, key=lambda x: (x.get("page", 0), (x["y0"] + x["y1"]) / 2))
+    notes = []
+    h1 = [L for L in lines if all(w in _sq(L) for w in KY_HEAD1)]
+    h2 = [L for L in lines if all(w in _sq(L).replace("ｺｰﾄﾞ", "コード") for w in KY_HEAD2)]
+    if not h1 or not h2:
+        miss = [w for w in KY_HEAD1 if not any(w in _sq(L) for L in lines)] + [w for w in KY_HEAD2 if not any(w in _sq(L) for L in lines)]
+        return None, ["京セラの検収明細表の、見出しが、いつもの型と違います(見つからない見出し: " + "・".join(miss or ["並びが違う"]) + ")。書式が変わった可能性があります。汎用の読み方で読みました。結果は、合計の検算で確かめてください"]
+    def hx(L, word):   # 見出しの語の、左端
+        for t, a, b in L["toks"]:
+            if word in _nf(t): return a
+        return None
+    x_name = hx(h1[0], "品名"); x_spec = hx(h1[0], "規格")
+    hdr_ids = {id(L) for L in h1 + h2}
+    rows, bad, nos = [], [], []
+    for i, L in enumerate(lines):
+        if id(L) in hdr_ids: continue
+        up = [(t, a, b) for t, a, b in _merge(L["toks"]) if _nf(t).strip()]
+        if len(up) < 3 or not ORDER_RE.fullmatch(_nf(up[0][0])): continue
+        onum = _nf(up[0][0])
+        if not re.fullmatch(r"\d{3}", _nf(up[1][0])): continue   # SEQ が無い行は、明細の上段ではない(ヘッダの番号など)
+        amt = num(up[-1][0])
+        lo_L = lines[i + 1] if i + 1 < len(lines) and lines[i + 1].get("page", 0) == L.get("page", 0) else None
+        lo = [(t, a, b) for t, a, b in _merge(lo_L["toks"]) if _nf(t).strip()] if lo_L else []
+        ok = amt is not None and len(lo) >= 9 and re.fullmatch(r"\d+", _nf(lo[0][0])) is not None
+        if ok:
+            tax = num(lo[-1][0]); rate = re.fullmatch(r"(\d+(?:\.\d+)?)%", _nf(lo[-2][0])); kd = _nf(lo[-3][0])
+            price = num(lo[-4][0]); qok = num(lo[-5][0]); unit = _nf(lo[-6][0]); qin = num(lo[-7][0])
+            ok = None not in (tax, price, qok, qin) and rate is not None and kd in KY_KODAN
+        if not ok:
+            bad.append(onum); continue
+        mid = up[2:-1]
+        name = "".join(t for t, a, b in mid if x_name is not None and a >= x_name - 3 and (x_spec is None or a < x_spec - 3) and _nf(t) != "-")
+        spec = " ".join(t for t, a, b in mid if x_spec is not None and a >= x_spec - 3 and _nf(t) != "-")
+        probs = []
+        if abs(qok * price / KY_KODAN[kd] - amt) > max(1.0, abs(amt) * 1e-6): probs.append("合格数×単価が、検収金額と合わない(目で確認)")
+        if abs(amt * float(rate.group(1)) / 100 - tax) > 1.0: probs.append("検収金額×税率が、消費税額と合わない(目で確認)")
+        nos.append(int(_nf(lo[0][0])))
+        xs = [a for t, a, b in up + lo] + [b for t, a, b in up + lo]
+        rows.append({"model_raw": onum, "model": onum, "left": onum, "name": (name + (" " + spec if spec else ""))[:80], "qty": qok, "price": price, "amount": amt, "unit": unit,
+                     "problems": probs, "page": L.get("page", 0), "src": d.src, "exact": True, "raw": " ".join(t for t, a, b in up + lo), "seq": _nf(up[1][0]), "kno": nos[-1],
+                     "qty_in": qin, "tax": tax, "x0": min(xs), "x1": max(xs), "y0": L["y0"], "y1": lo_L["y1"]})
+    if bad:
+        return None, [f"京セラの検収明細表で、いつもの型(上段: 注文番号・SEQ・品名・規格・検収金額 / 下段: No.・区分…入荷数・単位・合格数・単価・個単・税率・消費税額)に合わない行が {len(bad)}件あります(注文番号: {'・'.join(bad[:5])}{' ほか' if len(bad) > 5 else ''})。書式が変わった可能性があります。汎用の読み方で読みました。結果は、合計の検算で確かめてください"]
+    if not rows: return None, ["京セラの検収明細表の見出しは見つかりましたが、明細の行を、1行も読めませんでした。書式が変わった可能性があります"]
+    exp = list(range(1, len(nos) + 1))
+    if sorted(nos) != exp:   # 明細の通し番号(No.)が、1から順に、全部そろっているか
+        lost = sorted(set(range(1, max(nos) + 1)) - set(nos))
+        notes.append("京セラの検収明細表の、通し番号(No.)が、そろっていません" + (f"(読めていない番号: {'・'.join(map(str, lost[:10]))}{' ほか' if len(lost) > 10 else ''})" if lost else "(同じ番号が、2回あります)") + "。ページが足りないか、読み取り漏れの可能性があります")
+    else:
+        notes.append(f"OK:京セラの検収明細表の型で読みました(通し番号 1〜{len(nos)} が全部そろっています)")
+    return rows, notes
+
+
+
 def extract(d):
     """書類 d から、注文番号を鍵にした行の一覧を返す。注文番号が見つからなければ None(従来の読み方に戻す)"""
     if d.src == "excel": return _from_grid(d)
     lines = [L for L in d.lines if L.get("toks") and "y0" in L]
     if not lines: return None
+    d.ks_notes = []
     if d.src != "ocr":
+        kr, d.ks_notes = kyocera_template(d, lines)   # 京セラの検収明細表は、決まった型で読む(型に合わなければ、知らせて、下の汎用の読み方へ)
+        if kr: return kr
         own = _own_invoice(d, lines)   # 自社の請求書(日付 / ご注文番号 / 品名 / 数量 / 単価 / 金額 / No.)は、行の形から読む(注文番号が空の行も、落とさない)
         if own: return own
     pages = sorted({L.get("page", 0) for L in lines})

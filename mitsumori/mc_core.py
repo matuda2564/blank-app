@@ -1382,6 +1382,9 @@ def run_vendor(vdir, workers=4, progress=None, name=None, mode="qo", with_qty=Fa
                 if kr:
                     d.rows = kr; d.total = None; done_ks = True
                     d.notes = [n for n in d.notes if "見出し行" not in n] + [f"注文番号で{len(kr)}行を読み取りました"]
+                    for nt in getattr(d, "ks_notes", []) or []:   # 京セラの型の確認(型で読めた / 書式が変わった / 通し番号がそろわない)
+                        if nt.startswith("OK:"): d.notes.append(nt[3:])
+                        else: out["warnings"].append(f"「{d.name}」: " + nt); d.notes.append(nt)
                     st, msg = ks_rows.read_check(d, kr)   # 読み取りの確認: 書類に書いてある合計と、読み取った金額の合計を、突き合わせる
                     if st == "ok": d.notes.append(msg)
                     elif st == "ng": out["warnings"].append(f"「{d.name}」: " + msg); d.notes.append(msg)
