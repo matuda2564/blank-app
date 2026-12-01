@@ -1,0 +1,1794 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>板ラダー</title>
+<style>
+  :root { --bg:#f2f4f7; --card:#fff; --ink:#1c2733; --sub:#6a7683; --line:#dfe4ea;
+          --buy:#2a9d57; --buy-bg:#d9f1e3; --sell:#d64545; --sell-bg:#fbe0e0; --accent:#1b3a5c; --warn:#fff3c4; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12171d; --card:#1b232c; --ink:#e7edf3; --sub:#93a0ad; --line:#2c3743;
+          --buy:#4cc486; --buy-bg:#17382a; --sell:#f06b6b; --sell-bg:#3c2123; --accent:#7fb1e6; --warn:#4a3f14; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Hiragino Sans","Yu Gothic","Meiryo",sans-serif; font-size:14px; }
+  .wrap { max-width:1100px; margin:0 auto; padding:16px; }
+  h1 { font-size:22px; margin:0 0 2px; color:var(--accent); }
+  .sub { color:var(--sub); font-size:12.5px; }
+  .top { display:flex; justify-content:space-between; align-items:flex-end; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .status { font-size:12px; padding:5px 10px; border-radius:99px; background:var(--card); border:1px solid var(--line); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#aaa; margin-right:6px; }
+  .ok .dot { background:var(--buy); } .ng .dot { background:var(--sell); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 12px; }
+  .card .k { font-size:11.5px; color:var(--sub); } .card .v { font-size:19px; font-weight:700; margin-top:2px; }
+  .card .n { font-size:11px; color:var(--sub); }
+  .main { display:grid; grid-template-columns:1fr 300px; gap:12px; align-items:start; }
+  @media (max-width:860px) { .main { grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
+  .panel h3 { margin:0 0 8px; font-size:13.5px; }
+  label { display:block; font-size:12px; color:var(--sub); margin:8px 0 3px; }
+  select, input[type=number], input[type=text] { width:100%; padding:7px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); font-size:14px; }
+  button { padding:7px 12px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); cursor:pointer; font-size:13px; }
+  .chk { display:flex; align-items:center; gap:7px; padding:6px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  .chk:last-of-type { border-bottom:0; }
+  /* ラダー */
+  .head { display:grid; grid-template-columns:1fr 86px 1fr; text-align:center; font-size:12px; font-weight:700; padding:6px 0; border-bottom:1px solid var(--line); }
+  .head .b { color:var(--buy); } .head .s { color:var(--sell); }
+  .row { isolation:isolate; display:grid; grid-template-columns:1fr 86px 1fr; align-items:center; height:22px; font-variant-numeric:tabular-nums; position:relative; }
+  .row .px { text-align:center; font-weight:600; font-size:13px; }
+  .cell { display:flex; align-items:center; gap:6px; height:100%; }
+  .cell.l { justify-content:flex-end; } .cell.r { justify-content:flex-start; }
+  .bar { height:13px; border-radius:2px; transition:width .18s ease-out; }
+  .bar.b { background:var(--buy); opacity:.8; } .bar.s { background:var(--sell); opacity:.8; }
+  .qty { flex:none; font-size:12px; color:var(--sub); min-width:42px; }
+  .qty.l { text-align:right; } .qty.r { text-align:left; }
+  .thick { flex:none; white-space:nowrap; font-size:10px; font-weight:700; padding:0 5px; border-radius:3px; line-height:15px; }
+  .thick.b { background:var(--buy-bg); color:var(--buy); } .thick.s { background:var(--sell-bg); color:var(--sell); }
+  .delta { font-size:10.5px; font-weight:700; } .delta.up { color:var(--buy); } .delta.dn { color:var(--sell); }
+  .midrow { display:flex; align-items:center; gap:10px; margin:3px 0; font-size:12.5px; color:var(--sub); }
+  .midrow:before, .midrow:after { content:""; flex:1; border-top:1px dashed var(--sub); }
+  .midrow b { color:var(--ink); background:var(--warn); padding:2px 10px; border-radius:99px; }
+  .near .px { background:var(--warn); border-radius:4px; }
+  .banner { display:none; background:var(--warn); border:1px solid #e0a800; padding:9px 12px; border-radius:8px; margin-bottom:12px; font-weight:700; }
+  .help { font-size:12.5px; line-height:1.75; color:var(--sub); }
+  .help li { margin:3px 0; } .help b { color:var(--ink); }
+  .tools { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px; }
+  .tools .seg button { border-radius:0; margin:0; padding:6px 12px; } .tools .seg button:first-child { border-radius:6px 0 0 6px; } .tools .seg button:last-child { border-radius:0 6px 6px 0; }
+  .tools button.on { background:var(--accent); color:var(--card); border-color:var(--accent); }
+  .tools .sp { flex:1; }
+  .tools label.m { display:inline-flex; align-items:center; gap:4px; margin:0 6px 0 0; font-size:12px; color:var(--ink); }
+  .tools select { width:auto; padding:5px 6px; }
+  #chartBox { position:relative; width:100%; height:500px; }
+  #chart { width:100%; height:100%; display:block; cursor:crosshair; touch-action:none; border-radius:6px; background:var(--card); }
+  #ohlc { font-size:12px; color:var(--sub); margin-bottom:4px; min-height:16px; font-variant-numeric:tabular-nums; }
+  .exec { flex:none; font-size:10px; font-weight:700; padding:0 5px; border-radius:3px; line-height:15px; color:#fff; white-space:nowrap; }
+  .exec.B { background:var(--buy); } .exec.A { background:var(--sell); }
+  .tbar { display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--line); margin:3px 0 8px; }
+  .tbar i { display:block; height:100%; } .tbar i.b { background:var(--buy); } .tbar i.s { background:var(--sell); }
+  .tline { display:flex; justify-content:space-between; font-size:12px; font-variant-numeric:tabular-nums; }
+  .tl { font-size:12px; font-variant-numeric:tabular-nums; max-height:210px; overflow:auto; border-top:1px solid var(--line); margin-top:6px; }
+  .tl div { display:flex; justify-content:space-between; padding:3px 2px; border-bottom:1px solid var(--line); }
+  .tl .B { color:var(--buy); font-weight:700; } .tl .A { color:var(--sell); font-weight:700; }
+  .tl .big { background:var(--warn); border-radius:3px; padding:0 4px; font-weight:700; font-size:10.5px; }
+  #zoneList { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .zchip { font-size:12px; padding:4px 9px; border-radius:99px; border:1px solid var(--line); background:var(--bg); font-variant-numeric:tabular-nums; }
+  .zchip.r { border-color:var(--sell); } .zchip.s { border-color:var(--buy); } .zchip.top { background:var(--warn); font-weight:700; }
+  .thin { background:var(--warn); border-radius:8px; padding:8px 12px; font-size:12.5px; margin-bottom:8px; display:none; }
+  .err { color:var(--sell); font-size:12.5px; margin-top:6px; }
+  [hidden] { display:none !important; }
+  .heat { position:absolute; inset:0; pointer-events:none; background:rgba(255,150,0,.55); opacity:0; z-index:-1; }
+  .flow { flex:none; white-space:nowrap; font-size:10.5px; font-weight:700; padding:0 5px; border-radius:3px; line-height:15px; }
+  .flow.eat { background:#ff8f00; color:#fff; } .flow.cancel { color:var(--sub); border:1px dashed var(--sub); } .flow.add { color:var(--buy); border:1px solid var(--buy); }
+  #hotList { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; min-height:26px; }
+  .hot { font-size:12px; padding:3px 9px; border-radius:99px; background:#fff1d6; color:#8a4b00; border:1px solid #ff8f00; font-variant-numeric:tabular-nums; font-weight:700; }
+  @media (prefers-color-scheme: dark) { .hot { background:#4a3412; color:#ffcf8a; } }
+  .tools button.ic { padding:6px 10px; min-width:34px; }
+  .chartonly .top .sub, .chartonly .cards, .chartonly .main, .chartonly .help, .chartonly #banner, .chartonly #popBtn { display:none; }
+  .chartonly .wrap { max-width:none; padding:8px; }
+  .chartonly h1 { font-size:16px; }
+  .pbox { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:10px; margin:8px 0; }
+  .pc { border:1px solid var(--line); border-left-width:8px; border-radius:10px; padding:10px 12px; background:var(--bg); font-size:14px; line-height:1.7; font-variant-numeric:tabular-nums; }
+  .pc.b { border-left-color:var(--buy); } .pc.s { border-left-color:var(--sell); }
+  .pc .ph { font-weight:800; font-size:15px; } .pc .pgo { font-size:16px; margin:4px 0; }
+  .pc table { border-collapse:collapse; width:100%; } .pc td { padding:2px 8px 2px 0; }
+  .sclist { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:8px; margin-top:8px; }
+  .sc { border:1px solid var(--line); border-left-width:6px; border-radius:8px; padding:8px 10px; background:var(--bg); cursor:pointer; font-size:12.5px; line-height:1.6; font-variant-numeric:tabular-nums; }
+  .sc.b { border-left-color:var(--buy); } .sc.s { border-left-color:var(--sell); } .sc.sel { outline:2px solid var(--accent); }
+  .sc .h { font-weight:700; font-size:13px; } .sc .st { font-size:10.5px; padding:0 6px; border-radius:99px; background:var(--line); margin-left:6px; white-space:nowrap; }
+  .sc .st.at { background:var(--warn); font-weight:700; } .sc .st.near { background:var(--buy-bg); } .sc .st.dead, .sc .st.passed { background:var(--sell-bg); }
+  .sc .lv b { display:inline-block; min-width:56px; } .sc .warnt { color:#b26a00; font-weight:700; }
+  .sc.deadc { opacity:.55; }
+  #paperTbl { width:100%; border-collapse:collapse; font-size:12.5px; font-variant-numeric:tabular-nums; margin-top:6px; }
+  #paperTbl th, #paperTbl td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:right; } #paperTbl th:first-child, #paperTbl td:first-child { text-align:left; }
+  #paperTbl .pos { color:var(--buy); font-weight:700; } #paperTbl .neg { color:var(--sell); font-weight:700; }
+  #paperList { font-size:12px; max-height:200px; overflow:auto; margin-top:6px; border-top:1px solid var(--line); }
+  #paperList div { display:flex; gap:10px; padding:3px 2px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #dowBox { margin:8px 0; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .dowHead { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px; } .dowHead button { margin-left:auto; padding:2px 10px; font-size:12px; }
+  .dowAl { font-size:13px; font-weight:600; margin:2px 0 4px; }
+  .dowT { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .dowT th, .dowT td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; white-space:nowrap; } .dowT td.ln { white-space:normal; }
+  .dowR { cursor:pointer; } .dowR:hover { background:var(--bg); } .dowR.stl { opacity:.6; } .dowAge { font-size:10.5px; }
+  .dowR.up td:nth-child(2) { color:var(--buy); font-weight:700; } .dowR.down td:nth-child(2) { color:var(--sell); font-weight:700; }
+  .dowR.brk td:nth-child(3) { background:var(--warn); font-weight:700; } .dowR.near td:nth-child(3) { color:#b26a00; font-weight:700; }
+  .dowX td { white-space:normal; background:var(--bg); font-size:12.5px; line-height:1.7; }
+  .dowCtl { margin-left:8px; font-size:12px; } .dowCtl select { width:auto; padding:2px 4px; font-size:12px; } .dowCtl button { margin:0; padding:2px 10px; font-size:12px; } .dowLate { color:#c0392b; font-weight:700; } .dowChg { font-size:11px; color:#b26a00; font-weight:700; }
+  .sigBox { border:1px solid var(--line); border-radius:8px; padding:6px 10px; margin:4px 0 6px; background:var(--bg); } .sigItem { margin-top:4px; } .sigTag { background:var(--warn); border:1px solid #e0a800; border-radius:99px; padding:1px 10px; font-weight:700; font-size:13px; }
+  .dowT td.exH { color:var(--sell); font-weight:700; } .dowT td.exL { color:var(--buy); font-weight:700; }
+  #gDisc { font-size:12px; color:var(--sub); margin:0 0 6px; }
+  @media (max-width:700px) { .dowT { font-size:11.5px; } .dowT th:nth-child(5), .dowT td:nth-child(5) { display:none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>板ラダー <span style="font-size:13px;font-weight:400;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:1px 8px">v39・ダウ理論パネル(試作)</span> <select id="sym" style="width:auto;font-size:16px;padding:4px 8px;vertical-align:middle"></select></h1>
+      <div class="sub">取引所の無期限先物に出ている買い注文・売り注文を、細かい値段ごとにまとめて表示します(リアルタイム)。</div>
+    </div>
+    <div id="status" class="status"><span class="dot"></span><span id="statusTxt">接続中…</span></div>
+  </div>
+
+  <div id="gDisc">※参考表示です。勝てる保証はありません(デモ・検証用)。ここに出る案や判定は、売買の指示ではありません。</div>
+  <div id="banner" class="banner"></div>
+
+  <div class="cards">
+    <div class="card"><div class="k">現在値(補正後)</div><div class="v" id="cMid">-</div><div class="n" id="cMidN"></div></div>
+    <div class="card"><div class="k">買い注文の合計</div><div class="v" id="cBid">-</div><div class="n unitN">表示範囲内</div></div>
+    <div class="card"><div class="k">売り注文の合計</div><div class="v" id="cAsk">-</div><div class="n unitN">表示範囲内</div></div>
+    <div class="card"><div class="k">買い ÷ 売り</div><div class="v" id="cRatio">-</div><div class="n" id="cRatioN"></div></div>
+    <div class="card"><div class="k">一番厚い買い板</div><div class="v" id="cTB" style="color:var(--buy)">-</div><div class="n" id="cTBN"></div></div>
+    <div class="card"><div class="k">一番厚い売り板</div><div class="v" id="cTA" style="color:var(--sell)">-</div><div class="n" id="cTAN"></div></div>
+    <div class="card"><div class="k">1日の出来高</div><div class="v" id="cVol">-</div><div class="n" id="cVolN"></div></div>
+  </div>
+
+  <div class="panel">
+    <div class="tools">
+      <div class="seg" id="tfBtns"><button data-tf="1m">1分</button><button data-tf="5m">5分</button><button data-tf="15m">15分</button><button data-tf="1h">1時間</button></div>
+      <label class="m"><input type="checkbox" id="m20" checked><span style="color:#e53935">MA20</span></label>
+      <label class="m"><input type="checkbox" id="m50" checked><span style="color:#fb8c00">MA50</span></label>
+      <label class="m"><input type="checkbox" id="m100"><span style="color:#26c6da">MA100</span></label>
+      <label class="m"><input type="checkbox" id="m200" checked><span style="color:#3949ab">MA200</span></label>
+      <label class="m"><input type="checkbox" id="showBoard" checked>厚い板の線</label>
+      <label class="m"><input type="checkbox" id="showPD" checked>前日の高値安値</label>
+      <label class="m"><input type="checkbox" id="showPOC" checked>出来高の山(POC)</label>
+      <label class="m"><input type="checkbox" id="showFib">フィボナッチ</label>
+      <label class="m"><input type="checkbox" id="showLiq">流動性(BSL/SSL)</label>
+      <label class="m"><input type="checkbox" id="showVwap" checked>VWAP</label>
+      <label class="m"><input type="checkbox" id="showZone">反転ゾーン</label>
+      <label class="m"><input type="checkbox" id="showVol" checked>出来高</label>
+      <select id="revN" title="山と谷の見つけ方"><option value="3">反転: ゆるめ(左右3本)</option><option value="5" selected>反転: ふつう(左右5本)</option><option value="8">反転: 厳しめ(左右8本)</option></select>
+      <span class="sp"></span>
+      <span class="seg"><button class="ic" id="zIn" title="拡大(ホイールでも可)">＋</button><button class="ic" id="zOut" title="縮小">−</button></span>
+      <span class="seg"><button class="ic" id="sLeft" title="過去へ動かす">◀</button><button class="ic" id="sRight" title="最新へ動かす">▶</button></span>
+      <button id="goLatest">最新へ</button>
+      <span class="seg" id="hBtns"><button data-h="340">小</button><button data-h="500">中</button><button data-h="720">大</button></span>
+      <button id="popBtn" title="チャートだけ別のウィンドウで開く">別画面で開く</button>
+      <button id="hideBtn">チャートを隠す</button>
+      <select id="lineColor"><option value="#e53935">赤の線</option><option value="#2e9e4f">緑の線</option><option value="#e0b800" selected>黄の線</option></select>
+      <button id="drawBtn">＋ 水平線を引く</button>
+      <button id="clearLines">線を全部消す</button>
+    </div>
+    <div id="chartWrap">
+    <div id="planBoard"></div>
+    <div id="ohlc">&nbsp;</div>
+    <div id="chartBox"><canvas id="chart"></canvas></div>
+    <div id="dowBox"></div>
+    <div id="ptBox" style="margin-top:8px"><div style="font-weight:700;margin-bottom:4px">ポイント一覧(いまの値段に近い順・重なった種類が多いほど上に印)<span class="sub" style="font-weight:400;margin-left:8px">※見やすさの表示です。勝てる根拠は確認中(記録して検証します)</span></div><div id="ptList"></div></div>
+    <div id="zoneList"></div>
+    <div class="sub" style="margin-top:6px">マウスのホイールで拡大・縮小、ドラッグで左右に動かせます(ダブルクリックで元に戻る)。「水平線を引く」を押してクリックすると線が入り、右クリックで消せます。引いた線の近くに厚い板や反転しやすい帯があると、「板と重なる」と表示します。</div>
+    </div>
+  </div>
+
+  <div class="panel" id="scenPanel">
+    <h3>シナリオ(期待値つき・入る場所の候補)<span class="sub" id="scInfo" style="margin-left:10px;font-weight:400"></span></h3>
+    <div class="sub">いまの板の厚い所・反転ゾーン・過去の山と谷を根拠に、「ここで入るなら、損切りはここ、利確はここ」という候補を出します。<b>5分ごとに作り直します</b>(更新の間は数字を固定=行動しやすいように)。カードを押すと、チャートに線が出ます。</div>
+    <div id="scTrend" class="sub" style="margin-top:6px;font-weight:700;color:var(--ink)"></div>
+    <div class="sub" style="margin-top:4px"><b>期待値 = 勝率 × 利益 − (1 − 勝率) × 損失</b>。たとえば1回で1万円失う設定で、1対2なら、勝率60%で 0.6×2万円 − 0.4×1万円 = <b>+8,000円/回</b>。勝率が <b>33.3%(1対2)・25%(1対3)</b> を超えれば、期待値はプラスです。ここでの勝率は、<b>「いまの候補の線を過去の5分足(約17日)に当てはめて、その線に来て同じ入り方をしたと仮定したら何回勝つか」</b>を数えた見積もりです(候補の作成と採点に同じ過去の足を使っており、未検証です。価格が線に届いた場合だけ数え、回数が少ないほど控えめに割り引きます)。</div>
+    <div class="tools" style="margin-top:8px">
+      <label class="m">1回の損切りで失う額(円)<input type="number" id="scYen" value="10000" style="width:90px;margin-left:4px"></label>
+      <label class="m"><input type="checkbox" id="scEvOnly" checked>当てはめで期待値プラス(未検証)・回数5回以上のものだけ表示</label>
+      <label class="m"><input type="checkbox" id="scTrendOnly" checked>4時間足のトレンドと同じ向きだけ</label>
+      <label class="m">1回で許せる損失(ドル)<input type="number" id="scRisk" value="100" style="width:90px;margin-left:4px"></label>
+      <label class="m">損切りの余白<select id="scSl"><option value="0.4">狭め(ATR×0.4)</option><option value="0.6">ふつう(ATR×0.6)</option><option value="1" selected>広め(ATR×1.0・過去検証でいちばん良かった)</option></select></label>
+      <label class="m"><input type="checkbox" id="scMulti" checked>根拠が2種類以上そろったものだけ</label>
+      <button id="scNow">いま作り直す</button>
+      <label class="m"><input type="checkbox" id="scShow" checked>選んだ候補をチャートに表示</label>
+    </div>
+    <div class="sclist" id="scList"><span class="sub">板とチャートを読み込み中…</span></div>
+    <div class="sub" style="margin-top:8px"><b>これは「いまの板と過去の山谷から作った候補」で、勝てる保証はありません。</b><b style="color:#c0392b">表示している『期待値』は、いまの候補を過去17日の足に当てはめた参考値です(候補の作成と採点に同じ過去の足を使っており、先読みを含みます)。将来の成績や、XSでの約定の成績ではありません。</b>価格だけで入るルールは、過去データの検証では勝てませんでした(1回あたりマイナス)。板を使った場合に勝てるかは、記録データがたまってから検証します。入る・撤退は、必ずご自身で判断してください。</div>
+  </div>
+
+  <div class="panel" id="paperPanel">
+    <h3>デモ売買(自動の検証・お金は使いません)<span class="sub" id="paperInfo" style="margin-left:10px;font-weight:400"></span></h3>
+    <div class="sub">上のシナリオを、<b>仮想の指値注文として自動で置き</b>、価格が届いたら約定、損切り・利確に届いたら決済として、結果を記録します(1対2と1対3を別々に集計)。コストとして板の買値と売値の差(スプレッド)を引いています。ブラウザを開いている間だけ動きます。</div>
+    <div class="sub" id="paperNear" style="margin-top:6px"></div>
+    <div class="sub" id="candInfo" style="margin-top:4px"></div>
+    <div class="tools" style="margin-top:8px">
+      <label class="m"><input type="checkbox" id="paperOn" checked>シナリオを自動でデモ売買する</label>
+      <button id="paperExport">結果を書き出す(.jsonl)</button><button id="paperClear">結果を全部消す</button>
+    </div>
+    <div style="overflow:auto;max-height:460px"><table id="paperTbl"><thead id="paperHead"></thead><tbody id="paperBody"></tbody></table></div>
+    <div class="sub" id="paperSplit" style="margin-top:6px"></div>
+    <div class="sub" id="paperMfe" style="margin-top:6px"></div>
+    <div class="sub" id="paperMae" style="margin-top:6px"></div>
+    <div class="sub" id="paperCal" style="margin-top:6px"></div>
+    <div class="sub" style="margin-top:6px">Rは損切り幅を1とした損益です(+1Rなら損切り幅と同じだけ利益、−1Rなら損切り)。<b>回数が少ないうちは結果を信用しないでください。</b>目安は、各行が100回以上たまってからです。</div>
+    <div id="paperList"></div>
+  </div>
+
+  <div class="main">
+    <div class="panel">
+      <div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button id="wideBtn">板を広く見る(±2%)</button></div>
+      <div class="thin" id="thinNote"></div>
+      <div id="hotList"></div>
+      <div class="head"><div class="b">◀ 買い注文</div><div>値段</div><div class="s">売り注文 ▶</div></div>
+      <div id="ladderAsk"></div>
+      <div class="midrow"><b id="midLabel">-</b></div>
+      <div id="ladderBid"></div>
+      <div class="sub" style="margin-top:8px" id="foot"></div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h3>表示</h3>
+        <label>データの取得元</label>
+        <select id="src"><option value="auto">自動(おすすめ)</option></select>
+        <div class="sub" style="margin-top:4px">取引所ごとに、同じ銘柄でも値段が少しずれます(金は数ドル、ドル円は数十銭)。「自動」は、取れる取引所を順に試し、値段のずれを<b>Hyperliquidの基準価格(FXの現物価格に連動する値)</b>に合わせて表示します。</div>
+        <label>値段の刻み</label>
+        <select id="step"></select>
+        <label>表示する範囲(現在値から)</label>
+        <select id="range"><option value="0.1">±0.1%</option><option value="0.3" selected>±0.3%</option><option value="0.5">±0.5%</option><option value="1">±1%</option><option value="2">±2%</option></select>
+        <label>自分のチャートの現在値(ずれの補正)</label>
+        <input type="number" id="fxIn" step="0.01" placeholder="今のチャートの値段を入れて Enter">
+        <div class="sub" style="margin-top:4px">いま使っているFX会社・証券会社の値段を入れると、そのずれを覚えて、板の値段をそれに合わせて表示します。<button id="fxReset" style="margin-left:6px;padding:2px 8px">リセット</button></div>
+        <div class="err" id="err"></div>
+      </div>
+
+      <div class="panel">
+        <h3>約定(成り行きの売り買い)</h3>
+        <div class="sub" style="margin-bottom:6px">実際に取引が成立した量です。「買い約定」は買い手が成り行きで買ったもの、「売り約定」は売り手が成り行きで売ったものです。</div>
+        <div class="tline"><span>直近1分</span><span id="t1">-</span></div><div class="tbar" id="t1b"><i class="b" style="width:50%"></i><i class="s" style="width:50%"></i></div>
+        <div class="tline"><span>直近5分</span><span id="t5">-</span></div><div class="tbar" id="t5b"><i class="b" style="width:50%"></i><i class="s" style="width:50%"></i></div>
+        <div class="tl" id="tList"></div>
+        <div class="sub" style="margin-top:4px" id="tNote"></div>
+      </div>
+
+      <div class="panel">
+        <h3>記録(検証用)</h3>
+        <div class="sub">板の形と約定の量を15秒ごとに、保存します。「保存先フォルダ」にGoogleドライブの同期フォルダを選ぶと、5分ごとにそこへファイルとして書き出し、PCのブラウザの中には溜めません。「厚い板で本当に止まるか」「食われた後どう動くか」を、あとで過去データとして測るための記録です(2〜4週間分が目安)。</div>
+        <div class="chk"><input type="checkbox" id="recOn"><label for="recOn" style="margin:0;color:var(--ink)">記録する(この銘柄)</label></div>
+        <div class="sub" id="recStat" style="margin:6px 0">まだ記録していません</div>
+        <div style="margin:6px 0"><button id="recDirBtn">保存先フォルダを選ぶ(Googleドライブ)</button></div>
+        <div class="sub" id="recDirStat">保存先: 未設定(いまはこのブラウザの中に保存しています)</div>
+        <button id="recExport">書き出す(.gz)</button> <button id="recClear">全部消す</button>
+        <div class="chk" style="margin-top:6px"><input type="checkbox" id="wakeOn" checked><label for="wakeOn" style="margin:0;color:var(--ink)">画面を消さない(スリープさせない)</label></div>
+        <div class="sub" style="margin-top:6px">記録中・デモ売買中は、この画面を<b>閉じない</b>でください。最小化しても、裏の時計(別スレッド)で動き続けます。ただしPC自体のスリープや、Chromeの「メモリセーバー」で止まることがあります(別ウィンドウに出して画面の端に置くのがおすすめ)。PCをスリープさせると止まります。</div>
+      </div>
+
+      <div class="panel">
+        <h3>アラート</h3>
+        <div class="sub">この画面を開いたままにしておけば、他のアプリを見ていても知らせます(タブを閉じると止まります)。</div>
+        <div class="chk"><input type="checkbox" id="aNear"><label for="aNear" style="margin:0;color:var(--ink)">厚い板に近づいた時</label></div>
+        <div class="chk" style="padding-left:24px"><span class="sub">距離</span><input type="number" id="nearD" value="1.5" step="any" style="width:90px"><span class="sub">以内</span></div>
+        <div class="chk"><input type="checkbox" id="aPx"><label for="aPx" style="margin:0;color:var(--ink)">決めた値段に来た時</label></div>
+        <div class="chk" style="padding-left:24px"><input type="number" id="pxT" step="any" placeholder="値段" style="width:110px"><span class="sub" id="pxTol"></span></div>
+        <div class="chk"><input type="checkbox" id="aRev"><label for="aRev" style="margin:0;color:var(--ink)">反転確率の高い線に触れた時(60%以上)</label></div>
+        <div class="chk"><input type="checkbox" id="aBig"><label for="aBig" style="margin:0;color:var(--ink)">大きい成り行きが入った時</label></div>
+        <div class="chk"><input type="checkbox" id="aSound" checked><label for="aSound" style="margin:0;color:var(--ink)">音を鳴らす</label></div>
+        <button id="testBeep" style="margin-top:6px">テストで鳴らす</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel help">
+    <h3>見方と使い方</h3>
+    <ul>
+      <li><b>棒が長いほど、その値段に注文が多く並んでいます。</b>「厚い」の印は、その側で特に多い上位3本です。上(赤)は売り注文=上値の壁、下(緑)は買い注文=下値の床になりやすいと言われます。</li>
+      <li><b>オレンジの「食われ −数字」</b>は、そこで実際に取引が成立して板が減っている所(ぶつかっている所)です。灰色の点線「取消 −数字」は、取引なしに注文が引っ込められた所。緑の「＋数字」は注文が増えた所です。画面上の「いま動いている所」に、直近5秒で動きの大きい上位が出ます。</li>
+      <li>これは<b>取引所(Hyperliquid・Binance)の金の無期限先物の板</b>で、FX会社の板ではありません。FX会社の値段とずれるので、右の「FX会社の現在値」で合わせます。</li>
+      <li><b>反転ゾーン</b>は、チャートの「山と谷」(左右5本より高い・安い足)が集まる値段の帯です。「反転確率」=その帯に近づいた回数のうち、実際に反転した割合(例 63%(5/8)=8回近づいて5回反転)。赤=上にある壁(レジスタンス)、緑=下の床(サポート)。過去の統計であり、これから反転する保証ではありません。</li>
+      <li><b>約定</b>は、実際に成立した取引です。板に注文が並んでいても、約定しなければ価格は動きません。「約定」の印は、直近6秒に取引が成立した値段です。</li>
+      <li>ドル円は、この取引所での取引が少なく(1日の出来高は金の数十分の1)、板が薄く見えます。本物のドル円の厚い板は、CMEの円先物(有料データ)などにあります。</li>
+      <li>板は、注文を取り消せば消えます(見せ板)。<b>厚い板=必ず止まる、ではありません。</b>チャートの線と組み合わせて「答え合わせ」に使ってください。</li>
+      <li>データは各自の端末が取引所の公開データを直接取得します。他の人に配ることは、取引所の規約で禁止されている場合があります。売買の判断はご自身の責任で行ってください。</li>
+    </ul>
+  </div>
+</div>
+
+
+<script>
+// ===== core: 純粋関数(画面に依存しない) =====
+function parseHL(d) {
+  const [b, a] = d.levels;
+  return { src: 'hl', t: d.time || Date.now(),
+    bids: b.map(x => ({ p: +x.px, q: +x.sz })), asks: a.map(x => ({ p: +x.px, q: +x.sz })) };
+}
+function parseBN(d) {
+  return { src: 'bn', t: d.T || Date.now(),
+    bids: d.bids.map(x => ({ p: +x[0], q: +x[1] })), asks: d.asks.map(x => ({ p: +x[0], q: +x[1] })) };
+}
+function parseCandles(arr) {
+  return arr.map(x => ({ t: x.t, o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +(x.v || 0) })).sort((a, b) => a.t - b.t);
+}
+function midOf(book) {
+  const bb = Math.max(...book.bids.map(x => x.p)), ba = Math.min(...book.asks.map(x => x.p));
+  return { mid: (bb + ba) / 2, bestBid: bb, bestAsk: ba };
+}
+function bucket(levels, step, mode) {
+  const m = new Map();
+  for (const { p, q } of levels) {
+    const k = mode === 'floor' ? Math.floor(p / step + 1e-9) * step : Math.ceil(p / step - 1e-9) * step;
+    const key = +k.toFixed(6);
+    m.set(key, (m.get(key) || 0) + q);
+  }
+  return m;
+}
+function median(a) { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; }
+// 「厚い」= その側で上位3本 かつ 中央値の1.8倍以上
+function thickSet(map) {
+  const med = median([...map.values()]);
+  const top = [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).filter(([, q]) => q >= med * 1.8);
+  return new Set(top.map(([p]) => p));
+}
+function buildLadder(book, opt) {
+  const { mid, bestBid, bestAsk } = midOf(book);
+  const lim = mid * opt.rangePct / 100;
+  const bids = bucket(book.bids.filter(x => x.p >= mid - lim), opt.step, 'floor');
+  const shiftedAsks = book.asks.filter(x => x.p <= mid + lim);
+  const asks = bucket(shiftedAsks, opt.step, 'floor'); // 売りも買いも「その値段の1ドル枠」にまとめる(相手のツールと同じ)
+  const tb = thickSet(bids), ta = thickSet(asks);
+  let prices = [...new Set([...bids.keys(), ...asks.keys()])].sort((a, b) => b - a);
+  if (prices.length > 1) { // 注文のない値段の行も埋めて、ラダーらしく等間隔にする(多すぎる時は埋めない)
+    const hi = prices[0], lo = prices[prices.length - 1], n = Math.round((hi - lo) / opt.step);
+    if (n <= 160 && n > prices.length - 1) { prices = []; for (let i = 0; i <= n; i++) prices.push(+(hi - i * opt.step).toFixed(6)); }
+  }
+  const rows = prices.map(p => ({ price: p, bid: bids.get(p) || 0, ask: asks.get(p) || 0, bidThick: tb.has(p), askThick: ta.has(p) }));
+  const sum = m => [...m.values()].reduce((s, v) => s + v, 0);
+  const top = (m, set) => { let best = null; for (const [p, q] of m) if (set.has(p) && (!best || q > best.q)) best = { p, q }; return best; };
+  return { mid, bestBid, bestAsk, rows,
+    bidTotal: sum(bids), askTotal: sum(asks),
+    thickBid: top(bids, tb), thickAsk: top(asks, ta),
+    thickPrices: [...tb, ...ta] };
+}
+// 厚い板に近づいたか(オフセット適用後の価格で比較)
+function nearThick(ladder, offset, dist) {
+  const px = ladder.mid + offset;
+  const hits = ladder.thickPrices.map(p => ({ p: p + offset, d: Math.abs(p + offset - px) })).filter(x => x.d <= dist);
+  return hits.sort((a, b) => a.d - b.d)[0] || null;
+}
+
+// ===== 反転確率(山と谷から、止まりやすい値段の帯を作る) =====
+// n = 左右n本より高い(安い)足を「山(谷)」とする。
+function findPivots(c, n) {
+  const hi = [], lo = [];
+  for (let i = n; i < c.length - n; i++) {
+    let isH = true, isL = true;
+    for (let j = i - n; j <= i + n; j++) { if (j === i) continue; if (c[j].h > c[i].h) isH = false; if (c[j].l < c[i].l) isL = false; }
+    if (isH) hi.push({ i, p: c[i].h }); if (isL) lo.push({ i, p: c[i].l });
+  }
+  return { hi, lo };
+}
+// width = 帯の幅(値段)。帯ごとに「近づいた回数」と「そこで反転した回数」を数える。
+function reversalZones(c, n, width) {
+  const { hi, lo } = findPivots(c, n);
+  const pts = [...hi.map(x => ({ ...x, k: 'h' })), ...lo.map(x => ({ ...x, k: 'l' }))].sort((a, b) => a.p - b.p);
+  const zones = [];
+  for (const pt of pts) { const z = zones[zones.length - 1];
+    if (z && pt.p - z.min <= width) { z.pts.push(pt); z.max = pt.p; } else zones.push({ pts: [pt], min: pt.p, max: pt.p }); }
+  const pad = width * 0.25;
+  zones.forEach(z => {
+    z.center = z.pts.reduce((s, x) => s + x.p, 0) / z.pts.length;
+    z.lo = z.min - pad; z.hi = z.max + pad;
+    const pivIdx = new Set(z.pts.map(x => x.i));
+    let events = 0, rev = 0, run = null;
+    const close = (end) => { if (!run) return; if (end >= c.length - 1) { run = null; return; } events++; if (run.piv) rev++; run = null; };
+    for (let i = 0; i < c.length; i++) {
+      const hit = c[i].l <= z.hi && c[i].h >= z.lo;
+      if (hit) { if (!run) run = { piv: false }; if (pivIdx.has(i)) run.piv = true; } else close(i);
+    }
+    close(c.length - 1);
+    z.events = events; z.rev = rev; z.prob = events ? rev / events : 0;
+    z.nHigh = z.pts.filter(x => x.k === 'h').length; z.nLow = z.pts.length - z.nHigh;
+  });
+  return zones.filter(z => z.pts.length >= 2 && z.events >= 3);
+}
+// 約定(成り行き)の集計。side: 'B'=買いが成り行きで約定 / 'A'=売りが成り行きで約定
+function tradeStats(trades, now, ms) {
+  let b = 0, a = 0, nb = 0, na = 0;
+  for (const t of trades) if (now - t.t <= ms) { if (t.side === 'B') { b += t.sz; nb++; } else { a += t.sz; na++; } }
+  return { buy: b, sell: a, nBuy: nb, nSell: na, total: b + a, buyShare: b + a ? b / (b + a) : 0.5 };
+}
+function bigThreshold(trades) {
+  if (trades.length < 30) return Infinity;
+  const s = trades.map(t => t.sz).sort((x, y) => x - y);
+  const med = s[Math.floor(s.length / 2)], p95 = s[Math.floor(s.length * 0.95)];
+  return Math.max(med * 4, p95);
+}
+
+// ===== 取得元(取引所)ごとの板の取り方 =====
+const okxCt = {};
+async function fetchSourceBook(src, cfg, sig, hlPost) {
+  if (src === 'hl') return parseHL(await hlPost({ type: 'l2Book', coin: cfg.coin, nSigFigs: sig }));
+  const id = cfg.src[src];
+  if (!id) throw new Error('この銘柄は ' + src + ' にありません');
+  if (src === 'dr') {
+    const r = await fetch('https://www.deribit.com/api/v2/public/get_order_book?instrument_name=' + id + '&depth=1000');
+    if (!r.ok) throw new Error('Deribit ' + r.status);
+    const j = (await r.json()).result, cv = a => a.map(x => ({ p: +x[0], q: +x[1] / +x[0] }));
+    return { src: 'dr', t: j.timestamp || Date.now(), bids: cv(j.bids), asks: cv(j.asks), index: j.index_price };
+  }
+  if (src === 'bn') {
+    const r = await fetch('https://fapi.binance.com/fapi/v1/depth?symbol=' + id + '&limit=1000');
+    if (!r.ok) throw new Error('Binance ' + r.status + '(この地域・回線では使えない場合があります)');
+    return parseBN(await r.json());
+  }
+  if (src === 'okx') {
+    if (okxCt[id] == null) { const r0 = await fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + id); const j0 = await r0.json(); okxCt[id] = +(j0.data && j0.data[0] && j0.data[0].ctVal) || 1; }
+    const r = await fetch('https://www.okx.com/api/v5/market/books?instId=' + id + '&sz=400');
+    if (!r.ok) throw new Error('OKX ' + r.status);
+    const j = await r.json(); if (!j.data || !j.data[0]) throw new Error('OKX: データなし');
+    const x = j.data[0], k = okxCt[id];
+    return { src: 'okx', t: +x.ts || Date.now(), bids: x.bids.map(p => ({ p: +p[0], q: +p[1] * k })), asks: x.asks.map(p => ({ p: +p[0], q: +p[1] * k })) };
+  }
+  if (src === 'bitget') {
+    const r = await fetch('https://api.bitget.com/api/v2/mix/market/merge-depth?symbol=' + id + '&productType=USDT-FUTURES&limit=100');
+    if (!r.ok) throw new Error('Bitget ' + r.status);
+    const j = await r.json(); if (!j.data || !j.data.bids) throw new Error('Bitget: データなし');
+    return { src: 'bitget', t: +j.requestTime || Date.now(), bids: j.data.bids.map(p => ({ p: +p[0], q: +p[1] })), asks: j.data.asks.map(p => ({ p: +p[0], q: +p[1] })) };
+  }
+  throw new Error('未対応の取得元: ' + src);
+}
+
+// ===== リアルタイム配信(WebSocket)用:差分を積み上げる板 =====
+class DeltaBook {
+  constructor() { this.bids = new Map(); this.asks = new Map(); }
+  reset(bids, asks) { this.bids = new Map(bids.map(x => [x.p, x.q])); this.asks = new Map(asks.map(x => [x.p, x.q])); }
+  apply(bids, asks) {
+    for (const x of bids) x.q > 0 ? this.bids.set(x.p, x.q) : this.bids.delete(x.p);
+    for (const x of asks) x.q > 0 ? this.asks.set(x.p, x.q) : this.asks.delete(x.p);
+    // 交差した古い注文を掃除
+    if (this.bids.size && this.asks.size) { const ba = Math.min(...this.asks.keys()); for (const p of [...this.bids.keys()]) if (p >= ba) this.bids.delete(p);
+      const bb = Math.max(...this.bids.keys()); for (const p of [...this.asks.keys()]) if (p <= bb) this.asks.delete(p); }
+  }
+  toBook(src, n) {
+    const b = [...this.bids.entries()].sort((x, y) => y[0] - x[0]).slice(0, n).map(([p, q]) => ({ p, q }));
+    const a = [...this.asks.entries()].sort((x, y) => x[0] - y[0]).slice(0, n).map(([p, q]) => ({ p, q }));
+    return { src, t: Date.now(), bids: b, asks: a };
+  }
+}
+function okxToDelta(msg, ct) { const x = msg.data[0], cv = a => a.map(p => ({ p: +p[0], q: +p[1] * ct })); return { action: msg.action, bids: cv(x.bids), asks: cv(x.asks) }; }
+function bitgetToDelta(msg) { const x = msg.data[0], cv = a => a.map(p => ({ p: +p[0], q: +p[1] })); return { action: msg.action, bids: cv(x.bids), asks: cv(x.asks) }; }
+// Binance先物の板の同期(公式の手順): スナップショット+差分。順番が崩れたら 'resync' を返す。
+class BinanceSync {
+  constructor() { this.book = new DeltaBook(); this.buf = []; this.ready = false; this.first = false; this.lastU = null; }
+  conv(arr) { return arr.map(x => ({ p: +x[0], q: +x[1] })); }
+  onEvent(e) { if (!this.ready) { this.buf.push(e); return 'wait'; } return this.step(e); }
+  onSnapshot(s) {
+    this.book.reset(this.conv(s.bids), this.conv(s.asks)); this.lastU = s.lastUpdateId; this.ready = true; this.first = true;
+    const pending = this.buf; this.buf = [];
+    for (const e of pending) { const r = this.step(e); if (r === 'resync') { this.ready = false; this.buf = []; return 'resync'; } }
+    return 'ok';
+  }
+  step(e) {
+    if (this.first) {
+      if (e.u < this.lastU) return 'skip';
+      if (!(e.U <= this.lastU && e.u >= this.lastU)) { this.ready = false; this.buf = [e]; return 'resync'; }
+      this.first = false;
+    } else if (e.pu !== this.lastU) { this.ready = false; this.buf = [e]; return 'resync'; }
+    this.book.apply(this.conv(e.b), this.conv(e.a)); this.lastU = e.u; return 'ok';
+  }
+}
+
+// ===== シナリオ(入る場所・損切り・利確の候補)=====
+function atrOf(c, n = 14) { if (c.length < 2) return 0; let s = 0, k = 0; for (let i = Math.max(1, c.length - n); i < c.length; i++) { s += Math.max(c[i].h - c[i].l, Math.abs(c[i].h - c[i - 1].c), Math.abs(c[i].l - c[i - 1].c)); k++; } return k ? s / k : 0; }
+function buildScenarios(o) {
+  const P = o.price, A = o.atr, step = o.step || A * 0.1, tol = A * 0.6, slMult = o.slMult || 0.6, rr = o.rr || [2, 3];
+  if (!(A > 0) || !(P > 0)) return [];
+  const qs = o.rows.flatMap(r => [r.bid, r.ask]).filter(q => q > 0).sort((a, b) => a - b), med = qs.length ? qs[Math.floor(qs.length / 2)] : 1;
+  const raw = [];
+  o.rows.forEach(r => {
+    const ageTxt = ms => ms == null ? '' : ms < 60000 ? '・出たばかり' : `・${Math.floor(ms / 60000)}分前から`, ageW = ms => (ms != null && ms < 60000) ? 0.5 : 1;
+    if (r.bidThick && r.bid > 0) { const a = o.wallAge ? o.wallAge('b', r.price) : null; raw.push({ p: r.price, w: Math.min(3, r.bid / med / 2) * ageW(a), t: `板 買いが厚い(通常の約${(r.bid / med).toFixed(1)}倍${ageTxt(a)})`, wall: true, k: 'board' }); }
+    if (r.askThick && r.ask > 0) { const a = o.wallAge ? o.wallAge('a', r.price) : null; raw.push({ p: r.price, w: Math.min(3, r.ask / med / 2) * ageW(a), t: `板 売りが厚い(通常の約${(r.ask / med).toFixed(1)}倍${ageTxt(a)})`, wall: true, k: 'board' }); }
+  });
+  (o.zones || []).forEach(z => raw.push({ p: z.center, w: Math.min(2, z.prob * 2.2) * (z.events >= 4 ? 1 : 0.7), t: `反転確率${Math.round(z.prob * 100)}%(${z.rev}/${z.events})`, k: 'zone' }));
+  const pv = [...(o.piv ? o.piv.hi : []).map(x => ({ p: x.p, k: '高値' })), ...(o.piv ? o.piv.lo : []).map(x => ({ p: x.p, k: '安値' }))].sort((a, b) => a.p - b.p);
+  for (let i = 0; i < pv.length;) { let j = i; while (j + 1 < pv.length && pv[j + 1].p - pv[j].p <= tol * 0.5) j++; const g = pv.slice(i, j + 1);
+    if (g.length >= 2) raw.push({ p: g.reduce((s, x) => s + x.p, 0) / g.length, w: Math.min(1.5, 0.5 * g.length), t: `過去の${g.filter(x => x.k === '高値').length >= g.length / 2 ? '高値' : '安値'}が${g.length}回この付近`, k: 'pivot' }); i = j + 1; }
+  raw.sort((a, b) => a.p - b.p);
+  const groups = [];
+  raw.forEach(x => { const g = groups[groups.length - 1]; if (g && x.p - g.last <= tol * 0.7) { g.items.push(x); g.last = x.p; } else groups.push({ items: [x], last: x.p }); });
+  const lv = groups.map(g => { const w = g.items.reduce((s, x) => s + x.w, 0), wall = g.items.find(x => x.wall);
+    return { p: wall ? wall.p : g.items.reduce((s, x) => s + x.p * x.w, 0) / Math.max(w, 1e-9), w, ev: g.items.map(x => x.t), kinds: [...new Set(g.items.map(x => x.k))] }; });
+  const cands = [];
+  lv.forEach(g => {
+    const dir = g.p < P - 0.25 * A ? 1 : g.p > P + 0.25 * A ? -1 : 0; if (!dir) return;
+    if (g.kinds.length < (o.minKinds || 1)) return;
+    const d = Math.abs(P - g.p) / A; if (d > 8) return;
+    const risk = Math.max(slMult * A, 2 * step), entry = g.p, sl = entry - dir * risk, tp1 = entry + dir * rr[0] * risk, tp2 = entry + dir * rr[1] * risk;
+    const between = (a, b) => lv.filter(x => x !== g && (dir === 1 ? (x.p > a && x.p < b) : (x.p < a && x.p > b)) && x.w >= 1.2);
+    const ob1 = between(entry, tp1), ob2 = between(tp1, tp2);
+    const score = g.w * (1 + 0.4 * (g.kinds.length - 1)) / (1 + 0.35 * d) * (ob1.length ? 0.6 : 1);
+    cands.push({ dir, entry, sl, tp1, tp2, risk, d, score, ev: g.ev, w: g.w, kinds: g.kinds, ob1: ob1.map(x => x.p), ob2: ob2.map(x => x.p) });
+  });
+  cands.sort((a, b) => b.score - a.score);
+  const out = [], cnt = { 1: 0, '-1': 0 }, mx = o.max || 5, sm = o.sideMax || 3;
+  for (const c of cands) { if (out.length >= mx) break; if (cnt[c.dir] >= sm) continue; cnt[c.dir]++; out.push(c); }
+  return out;
+}
+function scenStatus(s, P, A) {
+  const x = (P - s.entry) * s.dir; // 正=入る場所より有利側(まだ到達前)
+  if ((P - s.sl) * s.dir <= 0) return 'dead';
+  if (Math.abs(P - s.entry) <= 0.15 * A || x < 0 ) return x < 0 ? 'passed' : 'at';
+  return x / A <= 1.2 ? 'near' : 'far';
+}
+
+// ===== 期待値(過去の同じ入り方の成績)と4時間足のトレンド =====
+// level で指値を入れ、損切り幅 risk・利確 rr×risk で入った場合を、過去の足で数える(未来は見ない=今までの足だけ)
+function histStats(c, level, dir, risk, rrs, A) {
+  const res = rrs.map(rr => ({ rr, wins: 0, sumR: 0 })); let touches = 0, last = -1e9; const tol = 0.25 * A;
+  for (let i = 12; i < c.length - 1; i++) {
+    const b = c[i];
+    const touch = dir === 1 ? (b.l <= level && c[i - 1].l > level + tol * 0.2 && c[i - 3].c > level + 0.4 * A && b.o >= level - tol)   // 指値は、価格が線に届いたときだけ約定(届かず反発した場合は数えない)
+                            : (b.h >= level && c[i - 1].h < level - tol * 0.2 && c[i - 3].c < level - 0.4 * A && b.o <= level + tol);
+    if (!touch || i - last < 12) continue; last = i; touches++;
+    const sl = level - dir * risk;
+    res.forEach(r => {
+      const tp = level + dir * r.rr * risk; let R = null;
+      if (dir === 1 ? b.l <= sl : b.h >= sl) R = -1;                               // 触れた足の中で損切りまで行ったら損切り(厳しめ)
+      else for (let j = i + 1; j < Math.min(c.length, i + 145); j++) {
+        const slHit = dir === 1 ? c[j].l <= sl : c[j].h >= sl, tpHit = dir === 1 ? c[j].h >= tp : c[j].l <= tp;
+        if (slHit) { R = -1; break; } if (tpHit) { R = r.rr; r.wins++; break; }
+      }
+      if (R === null) R = (c[Math.min(c.length - 1, i + 144)].c - level) * dir / risk;   // 12時間たっても決着しなければ、その時の損益
+      r.sumR += R;
+    });
+  }
+  return { n: touches, res };
+}
+function scenEV(h, k, yenRisk, costR) {
+  const r = h.res[k], n = h.n, PRIOR = -0.1, W = 5;        // 回数が少ない時に極端な値にならないよう、「やや負け」を5回ぶん足して割る
+  const evR = (r.sumR + PRIOR * W) / (n + W) - (costR || 0);
+  return { n, wins: r.wins, p: n ? r.wins / n : 0, evR, evYen: evR * yenRisk, breakeven: 1 / (1 + r.rr), rr: r.rr };
+}
+function trend4h(c4) {
+  if (!c4 || c4.length < 20) return { state: 'range', note: '4時間足のデータ不足', line: null };
+  const pv = findPivots(c4.slice(-90), 2), hi = pv.hi.slice(-3), lo = pv.lo.slice(-3), off = c4.length - Math.min(90, c4.length);
+  const rising = a => a.length >= 2 && a[a.length - 1].p > a[a.length - 2].p, falling = a => a.length >= 2 && a[a.length - 1].p < a[a.length - 2].p;
+  const ln = a => { const p = a.slice(-2); return p.length === 2 ? { t1: c4[p[0].i + off].t, p1: p[0].p, t2: c4[p[1].i + off].t, p2: p[1].p } : null; };
+  if (rising(hi) && rising(lo)) return { state: 'up', note: '高値も安値も切り上がり(上昇トレンド)', line: ln(lo), kind: '上昇の支持線' };
+  if (falling(hi) && falling(lo)) return { state: 'down', note: '高値も安値も切り下がり(下降トレンド)', line: ln(hi), kind: '下降の抵抗線' };
+  return { state: 'range', note: '高値と安値の向きがそろっていない(レンジ・方向感なし)', line: null };
+}
+
+// (node用の出力は省略)
+
+// ===== ダウ理論(山と谷の並びから、向き・転換ライン・転換の段階を出す)=====
+// 定義(固定): 山/谷=左n本以上・右n本より高い(低い)足。直前の反対側の山谷との差がATRの minAtr 倍未満なら数えない。
+// 境界ライン越え: broke=いまの値段(進行中の足を含む)がラインの反対側。brokeClosed=直前に閉じた足の終値もラインの反対側。
+// ★どちらも「ダウ構造が反転した」という意味ではない(新しい戻り高値・押し安値ができて、切り上げ/切り下げが入れ替わるまでは構造は未反転)。
+// 同値はラインを越えていない(厳密な > / <)。
+function dowSwings(cs, n, minMove, step) {
+  const raw = [];
+  for (let i = n; i < cs.length - n; i++) {
+    let isH = true, isL = true;
+    for (let k = 1; k <= n; k++) {
+      if (!(cs[i].h >= cs[i - k].h && cs[i].h > cs[i + k].h)) isH = false;
+      if (!(cs[i].l <= cs[i - k].l && cs[i].l < cs[i + k].l)) isL = false;
+    }
+    const avail = cs[i + n].t + (step || 0); // 右n本が閉じて、山谷として使えるようになった時刻
+    if (isH) raw.push({ i, t: cs[i].t, a: avail, p: cs[i].h, type: 'H' });
+    if (isL) raw.push({ i, t: cs[i].t, a: avail, p: cs[i].l, type: 'L' });
+  }
+  raw.sort((a, b) => a.i - b.i || (a.type === 'H' ? -1 : 1));
+  const out = [];
+  raw.forEach(pt => {
+    const last = out[out.length - 1];
+    if (!last) { out.push(pt); return; }
+    if (pt.type === last.type) { if ((pt.type === 'H' && pt.p > last.p) || (pt.type === 'L' && pt.p < last.p)) out[out.length - 1] = pt; return; }
+    if (Math.abs(pt.p - last.p) >= minMove) out.push(pt);
+  });
+  return out;
+}
+function dowLegVol(cs, a, b) { // 山谷a→b の1本あたり平均出来高
+  const i0 = Math.min(a.i, b.i) + 1, i1 = Math.max(a.i, b.i); let s = 0, k = 0;
+  for (let i = i0; i <= i1 && i < cs.length; i++) { s += cs[i].v || 0; k++; }
+  return k ? s / k : 0;
+}
+function dowAnalyze(cs, opt) {
+  opt = opt || {}; const n = opt.n || 3, minAtr = opt.minAtr == null ? 0.5 : opt.minAtr, step = opt.step || (cs && cs.length > 1 ? cs[1].t - cs[0].t : 0);
+  if (!cs || cs.length < 30) return { state: 'na', text: 'データ不足' };
+  const A = atrOf(cs, 14); if (!(A > 0)) return { state: 'na', text: 'データ不足' };
+  const sw = dowSwings(cs, n, minAtr * A, step), H = sw.filter(s => s.type === 'H'), L = sw.filter(s => s.type === 'L');
+  if (H.length < 2 || L.length < 2) return { state: 'na', text: '山と谷が足りません', A };
+  const h2 = H[H.length - 1], h1 = H[H.length - 2], l2 = L[L.length - 1], l1 = L[L.length - 2], c = cs[cs.length - 1].c;
+  const pc = cs[cs.length - 2].c, r = { A, close: c, prevClose: pc, h2, h1, l2, l1, sw, n, minAtr, step };
+  if (h2.p > h1.p && l2.p > l1.p) {
+    r.state = 'up'; r.line = l2.p; r.lineName = '押し安値'; r.dist = c - r.line; r.broke = c < r.line; r.brokeClosed = pc < r.line;
+  } else if (h2.p < h1.p && l2.p < l1.p) {
+    r.state = 'down'; r.line = h2.p; r.lineName = '戻り高値'; r.dist = r.line - c; r.broke = c > r.line; r.brokeClosed = pc > r.line;
+  } else {
+    r.state = 'range'; r.shape = (h2.p < h1.p && l2.p > l1.p) ? '収束' : (h2.p > h1.p && l2.p < l1.p) ? '拡大' : '横ばい';
+    r.upLine = h2.p; r.dnLine = l2.p; r.dUp = r.upLine - c; r.dDn = c - r.dnLine;
+    if (!(r.upLine > r.dnLine)) { r.state = 'na'; r.text = '山と谷の並びが不自然(上のラインが下のライン以下)'; return r; }
+    r.broke = c > r.upLine || c < r.dnLine; r.brokeDir = c > r.upLine ? 'up' : c < r.dnLine ? 'down' : null; r.brokeClosed = r.brokeDir === 'up' ? pc > r.upLine : r.brokeDir === 'down' ? pc < r.dnLine : false;
+    if (r.dUp <= r.dDn) { r.line = r.upLine; r.lineName = '直近の高値'; r.dist = r.dUp; } else { r.line = r.dnLine; r.lineName = '直近の安値'; r.dist = r.dDn; }
+  }
+  r.distAtr = r.dist / A; r.near = !r.broke && r.distAtr <= 1.0;
+  // 出来高の確認(トレンド方向の波と調整の波)
+  r.vol = null;
+  if (r.state === 'up' || r.state === 'down') {
+    const last3 = sw.slice(-3); if (last3.length === 3) {
+      const la = [last3[0], last3[1]], lb = [last3[1], last3[2]], upLeg = lg => lg[1].p > lg[0].p;
+      const trendLeg = (r.state === 'up') ? (upLeg(la) ? la : lb) : (!upLeg(la) ? la : lb), corrLeg = trendLeg === la ? lb : la;
+      const vt = dowLegVol(cs, trendLeg[0], trendLeg[1]), vc = dowLegVol(cs, corrLeg[0], corrLeg[1]);
+      if (vt > 0 && vc > 0) { const ratio = vt / vc; r.vol = { ratio, ok: ratio >= 1.15 ? 'good' : ratio <= 0.87 ? 'weak' : 'even', vt, vc }; }
+    }
+  }
+  return r;
+}
+// 時間足をそろえて見る
+function dowAlign(res) { // res: [{tf, r}] 上位から順
+  const dirs = res.map(x => x.r.state === 'up' || x.r.state === 'down' ? x.r.state : (x.r.state === 'range' ? 'range' : 'na'));
+  const up = dirs.filter(d => d === 'up').length, dn = dirs.filter(d => d === 'down').length, rg = dirs.filter(d => d === 'range').length;
+  const hi = dirs.slice(0, 2), lo = dirs.slice(-2); let txt;
+  if (up === dirs.length) txt = '全部の時間足が上昇でそろっています';
+  else if (dn === dirs.length) txt = '全部の時間足が下降でそろっています';
+  else if (hi[0] === hi[1] && (hi[0] === 'up' || hi[0] === 'down') && lo.every(d => d !== hi[0])) txt = '上位(4時間・1時間)は' + (hi[0] === 'up' ? '上昇' : '下降') + '、下位は逆行か横ばい=' + (hi[0] === 'up' ? '押し目' : '戻り') + 'の途中かもしれません';
+  else if (hi[0] !== hi[1] && hi[0] !== 'range' && hi[1] !== 'range' && hi[0] !== 'na' && hi[1] !== 'na') txt = '4時間と1時間で向きが食い違っています(転換の途中か、調整)';
+  else txt = '時間足ごとに向きがばらけています(上昇' + up + '・下降' + dn + '・横ばい' + rg + ')';
+  return { up, dn, rg, txt };
+}
+
+
+// ===== 時間足をそろえた合図(定義 sig1)=====
+// 指標(各時間足・直近300本まで。進行中の足を含む):
+//   dev = (終値 − EMA20) / ATR14      … 平均線からの離れ(ATR単位)。EMAは窓の最初の終値から始める。
+//   pos = (終値 − 直近50本の最安値) / (最高値 − 最安値)   … レンジ内の位置(0〜1)
+//   rsi = RSI14(ウィルダー平滑。最初の14本の単純平均から始める)
+// 合図(しきい値は固定。結果を見て動かさない):
+//   E1 押し目: 4時間・1時間のダウが両方上昇、かつ 15分・5分の dev が両方 ≤ −1.0 → 買い方向 / 下降なら逆(≥ +1.0)→ 売り方向
+//   E2 高値圏そろい: 5本中4本以上が pos ≥ 0.9
+//   E3 安値圏そろい: 5本中4本以上が pos ≤ 0.1
+//   (確認用)RSI版: E1r=dev の代わりに RSI ≤ 30 / ≥ 70、E2r=RSI ≥ 70 が4本以上、E3r=RSI ≤ 30 が4本以上
+var SIG_VER = 'sig1';
+function sigInd(cs) {
+  if (!cs || cs.length < 60) return null; const w = cs.length > 300 ? cs.slice(-300) : cs, A = atrOf(w, 14); if (!(A > 0)) return null;
+  const k = 2 / 21; let e = w[0].c; for (let i = 1; i < w.length; i++) e = w[i].c * k + e * (1 - k);
+  const c = w[w.length - 1].c, last50 = w.slice(-50); let hi = -Infinity, lo = Infinity; last50.forEach(x => { if (x.h > hi) hi = x.h; if (x.l < lo) lo = x.l; });
+  let ag = 0, al = 0; for (let i = 1; i <= 14; i++) { const d = w[i].c - w[i - 1].c; if (d > 0) ag += d; else al -= d; } ag /= 14; al /= 14;
+  for (let i = 15; i < w.length; i++) { const d = w[i].c - w[i - 1].c; ag = (ag * 13 + (d > 0 ? d : 0)) / 14; al = (al * 13 + (d < 0 ? -d : 0)) / 14; }
+  const rsi = al === 0 ? (ag === 0 ? 50 : 100) : 100 - 100 / (1 + ag / al);
+  return { dev: (c - e) / A, pos: hi > lo ? (c - lo) / (hi - lo) : 0.5, rsi, A };
+}
+function sigEvents(res) { // res: [{tf, r(dowAnalyze), ind(sigInd)}] 4h,1h,30m,15m,5m の順
+  if (!res || res.length < 5 || res.some(x => !x.ind)) return null;
+  const st = res.map(x => x.r.state), ind = res.map(x => x.ind), ev = { E1: null, E2: false, E3: false, E1r: null, E2r: false, E3r: false };
+  if (st[0] === 'up' && st[1] === 'up') { if (ind[3].dev <= -1 && ind[4].dev <= -1) ev.E1 = 'long'; if (ind[3].rsi <= 30 && ind[4].rsi <= 30) ev.E1r = 'long'; }
+  if (st[0] === 'down' && st[1] === 'down') { if (ind[3].dev >= 1 && ind[4].dev >= 1) ev.E1 = 'short'; if (ind[3].rsi >= 70 && ind[4].rsi >= 70) ev.E1r = 'short'; }
+  ev.E2 = ind.filter(x => x.pos >= 0.9).length >= 4; ev.E3 = ind.filter(x => x.pos <= 0.1).length >= 4;
+  ev.E2r = ind.filter(x => x.rsi >= 70).length >= 4; ev.E3r = ind.filter(x => x.rsi <= 30).length >= 4; return ev;
+}
+
+
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem('ita_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem('ita_' + k, JSON.stringify(v)); } catch (e) {} } };
+const DEMO = /[?&]demo=1/.test(location.search);
+
+const SRC_NAME = { auto: '自動(おすすめ)', bn: 'Binance(未検証)', okx: 'OKX', bitget: 'Bitget', hl: 'Hyperliquid', dr: 'Deribit' };
+const SYMS = [
+  { id: 'GOLD',   name: 'ゴールド',       coin: 'xyz:GOLD',   dex: 'xyz', src: { bn: 'XAUUSDT', okx: 'XAU-USDT-SWAP', bitget: 'XAUUSDT' },     unit: 'oz',  dp: 1, base: 4138 },
+  { pref: 'hl', id: 'JPY',    name: 'ドル円',         coin: 'xyz:JPY',    dex: 'xyz', src: { bitget: 'USDJPYUSDT' },                                         unit: '千ドル分', qk: true,    dp: 3, base: 158.4 },
+  { pref: 'hl', id: 'EUR',    name: 'ユーロドル',     coin: 'xyz:EUR',    dex: 'xyz', src: { bitget: 'EURUSDUSDT' },                                         unit: '',    dp: 5, base: 1.1199 },
+  { pref: 'dr', id: 'BTC',    name: 'ビットコイン',   coin: 'BTC',        dex: '',    src: { dr: 'BTC-PERPETUAL', bn: 'BTCUSDT', okx: 'BTC-USDT-SWAP', bitget: 'BTCUSDT' },       unit: 'BTC', dp: 1, base: 83655 },
+  { pref: 'dr', id: 'ETH',    name: 'イーサリアム',   coin: 'ETH',        dex: '',    src: { dr: 'ETH-PERPETUAL', bn: 'ETHUSDT', okx: 'ETH-USDT-SWAP', bitget: 'ETHUSDT' },       unit: 'ETH', dp: 2, base: 2510 },
+  { id: 'SILVER', name: 'シルバー(銀)',   coin: 'xyz:SILVER', dex: 'xyz', src: { bn: 'XAGUSDT', okx: 'XAG-USDT-SWAP', bitget: 'XAGUSDT' },                      unit: 'oz',  dp: 3, base: 58.7 },
+  { id: 'CL',     name: '原油(WTI)',      coin: 'xyz:CL',     dex: 'xyz', src: { bn: 'CLUSDT' },                                             unit: '',    dp: 2, base: 94.3 },
+  { pref: 'hl', id: 'JP225',  name: '日経225',        coin: 'xyz:JP225',  dex: 'xyz', src: { okx: 'JP225-USDT-SWAP', bitget: 'JP225USDT' },                   unit: '',    dp: 0, base: 68141 },
+  { pref: 'hl', id: 'XYZ100', name: 'ナスダック100',  coin: 'xyz:XYZ100', dex: 'xyz', src: { okx: 'US100-USDT-SWAP' },                                       unit: '',    dp: 1, base: 30596 },
+  { pref: 'hl', id: 'SP500',  name: 'S&P500',         coin: 'xyz:SP500',  dex: 'xyz', src: { bitget: 'SP500USDT' },                                           unit: '',    dp: 1, base: 7824.8 },
+];
+const CHARTONLY = /chart=1/.test(location.hash); if (CHARTONLY) document.body.classList.add('chartonly');
+const hashSym = (location.hash.match(/sym=([A-Za-z0-9]+)/) || [])[1];
+let SYM = SYMS.find(s => s.id === (hashSym || store.get('sym', 'GOLD'))) || SYMS[0];
+SYMS.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; $('sym').appendChild(o); });
+$('sym').value = SYM.id;
+
+let prev = new Map(), lastNear = {}, lastPx = 0, srcMid = null, audioCtx = null, lastLadder = null, backoffUntil = 0, lastBookStep = 1;
+let offsets = store.get('offsets', {}), usedSrc = 'hl', hlMid = null, lastGood = null, autoOff = null, hlOracle = null, hlShift = null, hlMidPx = null, drIndex = null;
+const flow = new Map();
+const offKey = src => SYM.id + '|' + src;
+const manualOff = () => offsets[offKey(usedSrc)];
+const effOff = () => { const m = manualOff(); if (m !== undefined) return m; return usedSrc !== 'hl' ? (autoOff || 0) : (hlShift || 0); };
+const setOff = v => { if (v === null) delete offsets[offKey(usedSrc)]; else offsets[offKey(usedSrc)] = v; store.set('offsets', offsets); };
+const refPx = () => (usedSrc === 'dr' && drIndex != null) ? drIndex : hlOracle;
+const chartOff = () => { const m = offsets[offKey('hl')]; if (m !== undefined) return m; const r = refPx(); return (r != null && hlMidPx != null) ? r - hlMidPx : (hlShift || 0); };
+function updateAuto() { if (usedSrc !== 'hl' && srcMid != null) { const base = refPx() != null ? refPx() : hlMid; if (base != null) { const g = base - srcMid; autoOff = autoOff == null ? g : autoOff * 0.8 + g * 0.2; } } }
+function onCtx(c) { const o = +c.oraclePx, m = +c.midPx; if (isFinite(o)) hlOracle = o; if (isFinite(o) && isFinite(m)) { hlShift = o - m; hlMidPx = m; } updateAuto(); }
+async function refreshHLMid() {
+  try { if (DEMO) { hlMid = SYM.base + Math.sin(Date.now() / 4000) * SYM.base * 0.00036; if (srcMid != null && usedSrc !== 'hl') autoOff = hlMid - srcMid; return; }
+    const m = await hlPost(SYM.dex ? { type: 'allMids', dex: SYM.dex } : { type: 'allMids' }); if (m[SYM.coin] != null) hlMid = +m[SYM.coin]; } catch (e) {}
+  updateAuto();
+}
+
+function fmt(n, d = 1) { return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function fmtUSD(n) { return n >= 1e9 ? '$' + (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? '$' + (n / 1e3).toFixed(0) + 'K' : '$' + n.toFixed(0); }
+function stepFromSig(price, sig) { return +Math.pow(10, Math.floor(Math.log10(price)) - sig + 1).toPrecision(1); }
+function decOf(step) { return Math.max(0, -Math.floor(Math.log10(step) + 1e-9)); }
+function niceNum(x) { const m = Math.pow(10, Math.floor(Math.log10(x))); const r = x / m; return +((r < 1.5 ? 1 : r < 3.5 ? 2 : r < 7.5 ? 5 : 10) * m).toPrecision(2); }
+function qtyDigits(q) { return q < 1 ? 3 : q < 20 ? 2 : 0; }
+function beep() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value = 880; g.gain.value = 0.15; o.start(); setTimeout(() => o.stop(), 350); } catch (e) {}
+}
+function notify(msg) {
+  const b = $('banner'); b.style.display = 'block'; b.textContent = '🔔 ' + msg + '(' + new Date().toLocaleTimeString('ja-JP') + ')';
+  if ($('aSound').checked) beep();
+}
+function applySymbolUI(mid) {
+  const key = 'nearD_' + SYM.id; let d = store.get(key, null);
+  if (d == null && mid) { d = niceNum(mid * 0.00035); store.set(key, d); }
+  if (d != null) $('nearD').value = d;
+  document.querySelectorAll('.unitN').forEach(e => e.textContent = (SYM.unit ? SYM.unit + '・' : '') + '表示範囲内');
+  $('pxTol').textContent = $('nearD').value ? '±' + niceNum(+$('nearD').value / 3) : '';
+  const cur = $('src').value, opts = ['auto', ...['dr', 'bn', 'okx', 'bitget'].filter(s => SYM.src[s]), 'hl'];
+  $('src').innerHTML = opts.map(s => `<option value="${s}">${SRC_NAME[s]}</option>`).join('');
+  $('src').value = opts.includes(cur) ? cur : 'auto';
+}
+
+// ---- 通信 ----
+async function hlPost(body, signal) {
+  if (Date.now() < backoffUntil) throw new Error('取得を少し待っています(アクセスが多すぎました)');
+  const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+  if (r.status === 429) { backoffUntil = Date.now() + 8000; throw new Error('Hyperliquid: アクセスが多すぎます(8秒待ちます)'); }
+  if (!r.ok) throw new Error('Hyperliquid ' + r.status);
+  return r.json();
+}
+// ---- 値段の刻み(銘柄の値段に合わせて 0.01・0.02・0.05・0.1… を選べる) ----
+function reqStep() { const v = +$('step').value; return v > 0 ? v : stepFromSig(srcMid || SYM.base, 4); }
+function hlSig() { const M = srcMid || SYM.base, e = Math.floor(Math.log10(M)), k = Math.floor(Math.log10(reqStep()) + 1e-9); return Math.max(2, Math.min(5, e - k + 1)); }
+function buildStepOptions(mid) {
+  const t0 = stepFromSig(mid, 5), key = SYM.id + '|' + t0; if ($('step')._k === key) return; $('step')._k = key;
+  const list = []; for (let m = 1; m <= 1000; m *= 10) [1, 2, 5].forEach(f => { const s = +(t0 * m * f).toPrecision(2); if (s <= mid * 0.005 && s >= Math.pow(10, -SYM.dp) - 1e-12) list.push(s); });
+  const saved = store.get('step2_' + SYM.id, null), def = +(t0 * 10).toPrecision(2);
+  $('step').innerHTML = list.map(s => `<option value="${s}">${s} ずつ</option>`).join('');
+  $('step').value = String(saved && list.includes(saved) ? saved : (list.includes(def) ? def : list[0]));
+}
+function srcList(sel) { const avail = Object.keys(SYM.src); const order = ['dr', 'bn', 'okx', 'bitget'].filter(s => avail.includes(s)).concat(['hl']); return sel === 'auto' ? (SYM.pref ? [SYM.pref, ...order.filter(s => s !== SYM.pref)] : order) : [sel]; }
+async function getBook() {
+  const sel = $('src').value, sig = hlSig();
+  if (DEMO) { const list = srcList(sel); usedSrc = list[0]; return demoBook(); }
+  let list = srcList(sel); if (sel === 'auto' && lastGood && list.includes(lastGood.s) && Date.now() - lastGood.t < 5 * 60e3) list = [lastGood.s, ...list.filter(s => s !== lastGood.s)];
+  let lastErr = null;
+  for (const s of list) {
+    try { const book = await fetchSourceBook(s, SYM, sig, hlPost); usedSrc = s; if (book.index != null) { drIndex = book.index; updateAuto(); } if (sel === 'auto') lastGood = { s, t: Date.now() }; book.auto = sel === 'auto'; return book; }
+    catch (e) { lastErr = e; if (sel !== 'auto') throw e; }
+  }
+  throw lastErr || new Error('取得できません');
+}
+function demoBook() {
+  const base = SYM.base, tick = base * 0.00012, prem = usedSrc === 'hl' ? 0 : base * 0.0008, mid = base + prem + Math.sin(Date.now() / 4000) * tick * 3, bids = [], asks = [];
+  for (let i = 1; i <= 60; i++) {
+    const tB = [10, 11, 24].includes(i) ? 3.5 : 1, tA = [10, 20, 25].includes(i) ? 3.5 : 1;
+    bids.push({ p: mid - i * tick, q: (40 + ((i * 37) % 70)) * tB * (0.9 + Math.random() * 0.2) });
+    asks.push({ p: mid + i * tick, q: (40 + ((i * 53) % 70)) * tA * (0.9 + Math.random() * 0.2) });
+  }
+  return { src: 'demo', t: Date.now(), bids, asks, srcId: usedSrc };
+}
+
+
+// ---- リアルタイム配信(WebSocket) ----
+const WSURL = { dr: 'wss://www.deribit.com/ws/api/v2', hl: 'wss://api.hyperliquid.xyz/ws', okx: 'wss://ws.okx.com/ws/v5/public', bitget: 'wss://ws.bitget.com/v2/ws/public' };
+const feed = { gen: 0, idx: 0, list: [], ws: null, ka: null, src: null, last: 0, opened: 0, dirty: false, book: null, db: null, bn: null, cache: null };
+function closeWs() { clearInterval(feed.ka); const w = feed.ws; feed.ws = null; if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(); } catch (e) {} } }
+function feedFresh() { return !!feed.last && Date.now() - feed.last < (feed.src === 'hl' ? 20000 : 4000); }
+function pruneDB(db) { for (const m of [db.bids, db.asks]) if (m.size > 1500) { const keys = [...m.keys()], ref = db.bids.size && db.asks.size ? (Math.max(...db.bids.keys()) + Math.min(...db.asks.keys())) / 2 : keys[0];
+  const keep = new Set(keys.sort((a, b) => Math.abs(a - ref) - Math.abs(b - ref)).slice(0, 800)); for (const p of [...m.keys()]) if (!keep.has(p)) m.delete(p); } }
+async function ensureOkxCt(id) { if (okxCt[id] == null) { const r0 = await fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + id); const j0 = await r0.json(); okxCt[id] = +(j0.data && j0.data[0] && j0.data[0].ctVal) || 1; } return okxCt[id]; }
+function openFeed() {
+  closeWs(); const gen = ++feed.gen, s = feed.list[feed.idx % feed.list.length], id = SYM.src[s];
+  feed.src = s; feed.opened = Date.now(); feed.last = 0; feed.dirty = false; feed.book = null; feed.cache = null; feed.db = new DeltaBook(); feed.bn = null;
+  let ws; try { ws = new WebSocket(s === 'bn' ? 'wss://fstream.binance.com/stream?streams=' + id.toLowerCase() + '@depth@100ms' : WSURL[s]); } catch (e) { return; }
+  feed.ws = ws; const ok = () => gen === feed.gen && feed.ws === ws, mark = () => { feed.last = Date.now(); feed.dirty = true; };
+  const send = o => { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) {} };
+  const applyDelta = d => { if (d.action === 'snapshot') feed.db.reset(d.bids, d.asks); else feed.db.apply(d.bids, d.asks); pruneDB(feed.db); mark(); };
+  const bnSnap = async () => { try { const r = await fetch('https://fapi.binance.com/fapi/v1/depth?symbol=' + id + '&limit=1000'); const j = await r.json(); if (!ok() || !feed.bn) return; if (feed.bn.onSnapshot(j) === 'resync') setTimeout(bnSnap, 300); else mark(); } catch (e) {} };
+  ws.onopen = async () => {
+    if (!ok()) return;
+    if (s === 'hl') { send({ method: 'subscribe', subscription: { type: 'l2Book', coin: SYM.coin, nSigFigs: hlSig() } }); feed.ka = setInterval(() => send({ method: 'ping' }), 30000); }
+    else if (s === 'okx') { try { await ensureOkxCt(id); } catch (e) {} if (!ok()) return; send({ op: 'subscribe', args: [{ channel: 'books', instId: id }] }); feed.ka = setInterval(() => send('ping'), 20000); }
+    else if (s === 'bitget') { send({ op: 'subscribe', args: [{ instType: 'USDT-FUTURES', channel: 'books', instId: id }] }); feed.ka = setInterval(() => send('ping'), 25000); }
+    else if (s === 'bn') { feed.bn = new BinanceSync(); bnSnap(); }
+    else if (s === 'dr') { send({ jsonrpc: '2.0', id: 1, method: 'public/subscribe', params: { channels: ['book.' + id + '.100ms', 'ticker.' + id + '.100ms'] } }); feed.ka = setInterval(() => send({ jsonrpc: '2.0', id: 9, method: 'public/test' }), 20000); }
+  };
+  ws.onmessage = ev => {
+    if (!ok()) return; const raw = ev.data; if (raw === 'pong') return; let j; try { j = JSON.parse(raw); } catch (e) { return; }
+    try {
+      if (s === 'hl') { if (j.channel === 'l2Book' && j.data && j.data.levels) { feed.book = parseHL(j.data); feed.book.t = Date.now(); mark(); } }
+      else if (s === 'okx') { if (j.arg && j.arg.channel === 'books' && j.data && j.data[0]) applyDelta(okxToDelta(j, okxCt[id] || 1)); }
+      else if (s === 'bitget') { if (j.arg && j.arg.channel === 'books' && j.data && j.data[0]) applyDelta(bitgetToDelta(j)); }
+      else if (s === 'dr') { const p = j.params; if (p && p.channel && p.data) { const d = p.data;
+        if (p.channel.startsWith('ticker')) { if (d.index_price != null) { drIndex = +d.index_price; updateAuto(); } }
+        else if (d.bids) { const cv = a => a.map(x => ({ p: +x[1], q: x[0] === 'delete' ? 0 : +x[2] / +x[1] }));
+          if (d.type === 'snapshot') feed.db.reset(cv(d.bids), cv(d.asks)); else feed.db.apply(cv(d.bids), cv(d.asks)); mark(); } } }
+      else if (s === 'bn') { const e = j.data; if (e && e.e === 'depthUpdate' && feed.bn) { const r = feed.bn.onEvent(e); if (r === 'resync') bnSnap(); else if (feed.bn.ready) mark(); } }
+    } catch (e) {}
+  };
+}
+function startFeed() { if (DEMO) return; feed.list = srcList($('src').value); feed.idx = 0; feed.last = 0; feed.cache = null; autoOff = null; openFeed(); }
+function feedWatch() {
+  if (DEMO || !feed.list.length) return; const now = Date.now(), w = feed.ws;
+  const dead = !w || w.readyState > 1, stale = feed.last ? now - feed.last > (feed.src === 'hl' ? 25000 : 6000) : now - feed.opened > 7000;
+  if (dead || stale) { if (!feed.last) feed.idx++; openFeed(); }
+}
+function feedBook() {
+  if (!feedFresh()) return null;
+  const s = feed.src; let b;
+  if (!feed.dirty && feed.cache) b = feed.cache;
+  else { if (s === 'hl') b = feed.book; else { const db = s === 'bn' ? (feed.bn && feed.bn.book) : feed.db; if (!db || !db.bids.size || !db.asks.size) return null; b = db.toBook(s, 1000); }
+    if (!b || !b.bids.length || !b.asks.length) return null; feed.cache = b; feed.dirty = false; }
+  if (usedSrc !== s) { usedSrc = s; autoOff = null; prev = new Map(); flow.clear(); }
+  b.live = true; b.auto = $('src').value === 'auto'; return b;
+}
+// 約定の配信(Hyperliquidの約定。すべての取引所の板に重ねて使う)
+const tfeed = { ws: null, ka: null, gen: 0 };
+function openTrades() {
+  if (DEMO) return; clearInterval(tfeed.ka); const old = tfeed.ws; if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch (e) {} }
+  const gen = ++tfeed.gen; let ws; try { ws = new WebSocket(WSURL.hl); } catch (e) { return; } tfeed.ws = ws;
+  ws.onopen = () => { if (gen !== tfeed.gen) return; try { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: SYM.coin } })); } catch (e) {} try { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: SYM.coin } })); } catch (e) {} tfeed.ka = setInterval(() => { try { ws.send(JSON.stringify({ method: 'ping' })); } catch (e) {} }, 30000); };
+  ws.onmessage = ev => { if (gen !== tfeed.gen) return; try { const j = JSON.parse(ev.data); if (j.channel === 'activeAssetCtx' && j.data && j.data.ctx && j.data.coin === SYM.coin) onCtx(j.data.ctx); else if (j.channel === 'trades' && Array.isArray(j.data)) addTrades(j.data.map(x => ({ tid: x.tid, side: x.side, px: +x.px, sz: +x.sz, t: x.time }))); } catch (e) {} };
+}
+function tradesWatch() { if (!DEMO && (!tfeed.ws || tfeed.ws.readyState > 1)) openTrades(); }
+
+// ---- 約定 ----
+let trades = [], seenTid = new Set(), lastBig = 0;
+function addTrades(list) {
+  if (SYM.qk) { const qm = (srcMid || SYM.base) / 1000; list = list.map(x => ({ ...x, sz: x.sz * qm })); }
+  const fresh = list.filter(x => !seenTid.has(x.tid)).sort((a, b) => a.t - b.t);
+  if (!fresh.length) return;
+  const thr = bigThreshold(trades);
+  fresh.forEach(x => { seenTid.add(x.tid); recTrade(x); paperTrade(x); x.big = x.sz >= thr; trades.push(x);
+    if (x.big && $('aBig').checked && Date.now() - lastBig > 8000) { lastBig = Date.now(); notify('大きい' + (x.side === 'B' ? '買い' : '売り') + 'の成り行き ' + fmt(x.sz, qtyDigits(x.sz)) + ' @' + fmt(x.px + chartOff(), SYM.dp)); } });
+  const cutoff = Date.now() - 20 * 60e3; trades = trades.filter(x => x.t >= cutoff).slice(-1500);
+  if (seenTid.size > 6000) seenTid = new Set(trades.map(x => x.tid));
+}
+async function pollTrades() {
+  try {
+    if (DEMO) { const now = Date.now(), mid = lastLadder ? lastLadder.L.mid : SYM.base; const n = 1 + Math.floor(Math.random() * 3), arr = [];
+      for (let i = 0; i < n; i++) arr.push({ tid: now * 10 + i, side: Math.random() < 0.5 ? 'B' : 'A', px: mid + (Math.random() - 0.5) * mid * 0.0004, sz: Math.random() < 0.08 ? 40 : 0.3 + Math.random() * 3, t: now - i * 300 });
+      addTrades(arr); }
+    else addTrades((await hlPost({ type: 'recentTrades', coin: SYM.coin })).map(x => ({ tid: x.tid, side: x.side, px: +x.px, sz: +x.sz, t: x.time })));
+  } catch (e) {}
+  renderTrades();
+}
+function renderTrades() {
+  const now = Date.now(), u = SYM.unit ? ' ' + SYM.unit : '';
+  [[60e3, 't1', 't1b'], [300e3, 't5', 't5b']].forEach(([ms, a, b]) => { const s = tradeStats(trades, now, ms);
+    $(a).textContent = s.total ? `買い ${fmt(s.buy, qtyDigits(s.buy))}(${s.nBuy}回)/ 売り ${fmt(s.sell, qtyDigits(s.sell))}(${s.nSell}回)` : 'まだありません';
+    $(b).innerHTML = `<i class="b" style="width:${(s.buyShare * 100).toFixed(1)}%"></i><i class="s" style="width:${(100 - s.buyShare * 100).toFixed(1)}%"></i>`; });
+  $('tList').innerHTML = trades.slice(-12).reverse().map(x => `<div><span>${new Date(x.t).toLocaleTimeString('ja-JP')}</span><span class="${x.side}">${x.side === 'B' ? '買い約定' : '売り約定'}</span><span>${fmt(x.px + chartOff(), SYM.dp)}</span><span>${fmt(x.sz, qtyDigits(x.sz))}${x.big ? ' <span class="big">大口</span>' : ''}</span></div>`).join('');
+  $('tNote').textContent = '画面を開いてからの約定を表示します(' + trades.length + '件)' + (bigThreshold(trades) < Infinity ? '。大口の目安=' + fmt(bigThreshold(trades), 2) + u + '以上' : '。大口の判定は30件たまってから');
+}
+function tradeTags(step, off) { // 直近6秒の約定を、板の行ごと(FXの値段)にまとめる
+  const m = new Map(), now = Date.now(), co = chartOff();
+  trades.forEach(x => { if (now - x.t > 6000) return; const key = +(Math.floor((x.px + co) / step + 1e-9) * step).toFixed(6), e = m.get(key);
+    if (e) { e.sz += x.sz; e.side = x.t >= e.t ? x.side : e.side; e.t = Math.max(e.t, x.t); } else m.set(key, { sz: x.sz, side: x.side, t: x.t }); });
+  return m;
+}
+
+// ---- 出来高(1日) ----
+let ctxInfo = null;
+async function loadCtx() {
+  if (DEMO) { ctxInfo = { vol: SYM.id === 'JPY' ? 1.8e6 : 4.9e7, oi: 1e7 }; renderCtx(); return; }
+  try {
+    const r = await hlPost(SYM.dex ? { type: 'metaAndAssetCtxs', dex: SYM.dex } : { type: 'metaAndAssetCtxs' });
+    const i = r[0].universe.findIndex(u => u.name === SYM.coin); if (i < 0) return; const c = r[1][i];
+    ctxInfo = { vol: +c.dayNtlVlm, oi: +c.openInterest * +c.markPx }; renderCtx();
+  } catch (e) {}
+}
+function renderCtx() {
+  if (!ctxInfo) return;
+  $('cVol').textContent = fmtUSD(ctxInfo.vol); $('cVolN').textContent = '建玉 ' + fmtUSD(ctxInfo.oi);
+  const thin = ctxInfo.vol < 5e6; const el = $('thinNote'); el.style.display = thin ? 'block' : 'none';
+  if (thin) el.textContent = 'この銘柄は取引が少ないです(1日の出来高 ' + fmtUSD(ctxInfo.vol) + ')。板は薄く、注文が少し動くだけで形が変わります。参考程度に見てください。';
+}
+
+// ---- 板の描画 ----
+const ROWHTML = '<div class="cell l"><span class="exec A" hidden></span><span class="flow" hidden></span><span class="thick b" hidden>厚い</span><span class="qty l"></span><div class="bar b"></div></div><div class="px"></div><div class="cell r"><div class="bar s"></div><span class="qty r"></span><span class="thick s" hidden>厚い</span><span class="flow" hidden></span><span class="exec B" hidden></span></div><div class="heat"></div>';
+function makeRow() {
+  const d = document.createElement('div'); d.className = 'row'; d.innerHTML = ROWHTML; const L = d.children[0], R = d.children[2];
+  d._r = { px: d.children[1], heat: d.children[3], b: { e: L.children[0], f: L.children[1], t: L.children[2], q: L.children[3], bar: L.children[4] }, a: { e: R.children[4], f: R.children[3], t: R.children[2], q: R.children[1], bar: R.children[0] }, near: false, heat: 0 };
+  d._r.heatEl = d.children[3]; return d;
+}
+const txt = (el, v) => { if (el._v !== v) { el._v = v; el.textContent = v; } };
+const hid = (el, b) => { if (el.hidden !== b) el.hidden = b; };
+const wid = (el, v) => { const s = v.toFixed(1) + '%'; if (el._w !== s) { el._w = s; el.style.width = s; } };
+function syncRows(box, list, upd) {
+  const map = box._m || (box._m = new Map()), seen = new Set();
+  list.forEach((r, i) => { let el = map.get(r.price); if (!el) { el = makeRow(); map.set(r.price, el); } seen.add(r.price); upd(el, r); if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null); });
+  for (const [p, el] of map) if (!seen.has(p)) { el.remove(); map.delete(p); }
+}
+function render(book) {
+  const rangePct = +$('range').value, mid0 = midOf(book).mid;
+  buildStepOptions(mid0); const step = reqStep(), sd = decOf(step), dp = Math.max(SYM.dp, sd); lastBookStep = step;
+  if (autoOff == null && usedSrc !== 'hl') { srcMid = mid0; updateAuto(); }
+  const rawOff = effOff(), qm = (SYM.qk && usedSrc === 'hl') ? mid0 / 1000 : 1, // ドル円の数量は「千ドル分」で表示(相手のツールと同じ)
+    shifted = (rawOff || qm !== 1) ? { ...book, bids: book.bids.map(x => ({ p: x.p + rawOff, q: x.q * qm })), asks: book.asks.map(x => ({ p: x.p + rawOff, q: x.q * qm })) } : book;
+  const L = buildLadder(shifted, { step, rangePct }); // 値段のずれを先に反映してから刻むので、行はキリのいい値段になる
+  srcMid = L.mid - rawOff; const off = 0;
+  if (!$('nearD').dataset.init) { $('nearD').dataset.init = 1; applySymbolUI(L.mid); }
+  lastLadder = { L, off }; chartDirty = true;
+  recSnap(L, step, rawOff);
+  paperTick(L, Date.now()); try { candTick(L, Date.now()); } catch (e) {}
+  const now = Date.now(), maxQ = Math.max(1e-9, ...L.rows.map(r => Math.max(r.bid, r.ask))), nearD = +$('nearD').value || niceNum(L.mid * 0.00035), cur = new Map();
+  const qd = qtyDigits(maxQ), tags = tradeTags(step, off), noise = maxQ * 0.004, edges = new Set(L.rows.length ? [L.rows[0].price, L.rows[L.rows.length - 1].price] : []);
+  const eats = [], adds = [];
+  const upd = (el, r) => {
+    const R = el._r, tg = tags.get(+(Math.round(r.price / step) * step).toFixed(6));
+    txt(R.px, fmt(r.price + off, dp));
+    const near = !!((r.bidThick || r.askThick) && Math.abs(r.price - L.mid) <= nearD); if (R.near !== near) { R.near = near; el.classList.toggle('near', near); }
+    let heat = 0;
+    [['b', r.bid, r.bidThick, 'A'], ['a', r.ask, r.askThick, 'B']].forEach(([k, q, thick, hitSide]) => {
+      const S = R[k], key = k + r.price, pq = prev.get(key); let arr = flow.get(key);
+      if (q) { txt(S.q, fmt(q, qd)); wid(S.bar, q / maxQ * 70); hid(S.t, !thick); } else { txt(S.q, ''); wid(S.bar, 0); hid(S.t, true); }
+      if (pq !== undefined && !edges.has(r.price)) { const d = q - pq; if (Math.abs(d) >= noise) { if (!arr) { arr = []; flow.set(key, arr); } arr.push({ t: now, d }); } }
+      cur.set(key, q);
+      let inc = 0, dec = 0, lastDec = 0;
+      if (arr) { while (arr.length && now - arr[0].t > 3000) arr.shift(); for (const e of arr) { if (e.d > 0) inc += e.d; else { dec -= e.d; lastDec = e.t; } } }
+      const net = inc - dec, hit = !!(tg && tg.side === hitSide), thrD = Math.max(maxQ * 0.025, 0.2 * (q + dec)), thrA = Math.max(maxQ * 0.025, 0.2 * q);
+      let state = '', amt = 0;
+      if (-net >= thrD) { state = hit ? 'eat' : 'cancel'; amt = -net; } else if (net >= thrA) { state = 'add'; amt = net; }
+      if (state) { hid(S.f, false); const cls = 'flow ' + state; if (S.f.className !== cls) S.f.className = cls; txt(S.f, (state === 'eat' ? '食われ −' : state === 'cancel' ? '取消 −' : '＋') + fmt(amt, qd)); } else hid(S.f, true);
+      if (state === 'eat') { heat = Math.max(heat, Math.min(1, amt / (maxQ * 0.2)) * Math.max(0, 1 - (now - lastDec) / 1800)); eats.push({ k, price: r.price, amt, sz: tg ? tg.sz : 0 }); }
+      else if (state === 'add') adds.push({ k, price: r.price, amt });
+      const showE = hit; hid(S.e, !showE); if (showE) txt(S.e, '約定 ' + fmt(tg.sz, qtyDigits(tg.sz)));
+    });
+    if (Math.abs(heat - R.heat) >= 0.03 || (heat === 0 && R.heat !== 0)) { R.heat = heat; R.heatEl.style.opacity = heat.toFixed(2); }
+  };
+  syncRows($('ladderAsk'), L.rows.filter(r => r.price > L.mid), upd);
+  syncRows($('ladderBid'), L.rows.filter(r => r.price <= L.mid), upd);
+  prev = cur;
+  for (const r of L.rows) { [['b', r.bidThick], ['a', r.askThick]].forEach(([k, th]) => { const key = k + r.price.toFixed(4); if (th) { const w = wallSeen.get(key); wallSeen.set(key, { first: w ? w.first : now, last: now }); } }); }
+  for (const [k, w] of wallSeen) if (now - w.last > 45000) wallSeen.delete(k);
+  for (const [k, arr] of flow) { while (arr.length && now - arr[0].t > 3000) arr.shift(); if (!arr.length) flow.delete(k); }
+  eats.sort((a, b) => b.amt - a.amt); adds.sort((a, b) => b.amt - a.amt);
+  const chips = eats.slice(0, 3).map(e => `<span class="hot">⚔ ${fmt(e.price + off, dp)} ${e.k === 'a' ? '売り' : '買い'}が食われ中 −${fmt(e.amt, qd)}${e.sz ? '(約定 ' + fmt(e.sz, qtyDigits(e.sz)) + ')' : ''}</span>`)
+    .concat(adds.slice(0, 2).map(e => `<span class="hot" style="background:var(--buy-bg);color:var(--buy);border-color:var(--buy)">＋ ${fmt(e.price + off, dp)} ${e.k === 'a' ? '売り' : '買い'}注文が増加 ＋${fmt(e.amt, qd)}</span>`));
+  const hot = chips.length ? chips.join('') : '<span class="sub" style="padding:4px 0">いま大きくぶつかっている所はありません(直近3秒)</span>';
+  if ($('hotList')._v !== hot) { $('hotList')._v = hot; $('hotList').innerHTML = hot; }
+  const fxMid = L.mid + off, u = SYM.unit ? ' ' + SYM.unit : '', T = (id, v) => txt($(id), v), tm = new Date().toLocaleTimeString('ja-JP');
+  T('midLabel', SYM.name + ' ' + fmt(fxMid, dp));
+  T('cMid', fmt(fxMid, dp));
+  T('cMidN', Math.abs(rawOff) > 1e-9 ? `取引所の値段 ${fmt(L.mid - rawOff, dp)}(${manualOff() !== undefined ? '手動' : '自動'}補正 ${rawOff > 0 ? '+' : ''}${fmt(rawOff, dp)})` : '取引所の値段そのまま');
+  T('cBid', fmt(L.bidTotal, qd ? 2 : 0)); T('cAsk', fmt(L.askTotal, qd ? 2 : 0));
+  const ratio = L.bidTotal / L.askTotal;
+  T('cRatio', fmt(ratio, 2)); T('cRatioN', ratio > 1.15 ? '買いが多め' : ratio < 0.87 ? '売りが多め' : 'ほぼ同じ');
+  T('cTB', L.thickBid ? fmt(L.thickBid.p + off, dp) : '-'); T('cTBN', L.thickBid ? fmt(L.thickBid.q, qd) + u : '');
+  T('cTA', L.thickAsk ? fmt(L.thickAsk.p + off, dp) : '-'); T('cTAN', L.thickAsk ? fmt(L.thickAsk.q, qd) + u : '');
+  T('foot', (book.src === 'demo' ? 'デモのデータ(本物ではありません)・' : '') + '取得元: ' + SRC_NAME[usedSrc] + (book.auto || $('src').value === 'auto' ? '(自動)' : '') + (book.live ? ' / リアルタイム配信' : ' / 1秒ごとに取得') + ' / 更新 ' + tm);
+  $('status').className = 'status ok'; T('statusTxt', (book.live ? 'リアルタイム配信・' : '1秒ごと・') + tm); T('err', '');
+  liveCandle(L.mid + off - chartOff());
+  if ($('aNear').checked) { const h = nearThick(L, off, nearD); if (h && (!lastNear[h.p] || now - lastNear[h.p] > 60000)) { lastNear[h.p] = now; notify('厚い板(' + fmt(h.p, dp) + ')に近づきました'); } }
+  if ($('aPx').checked && $('pxT').value) { const tv = +$('pxT').value; if (Math.abs(fxMid - tv) <= nearD / 3 && now - lastPx > 60000) { lastPx = now; notify('決めた値段 ' + fmt(tv, dp) + ' に来ました'); } }
+  if ($('aRev').checked && candles.length) { const px = candles[candles.length - 1].c + chartOff();
+    zones.forEach(z => { const c = z.center + chartOff(); if (z.prob >= 0.6 && Math.abs(px - c) <= nearD / 2 && (!lastNear['z' + z.center] || now - lastNear['z' + z.center] > 60000)) { lastNear['z' + z.center] = now; notify('反転確率' + Math.round(z.prob * 100) + '%の線(' + fmt(c, dp) + ')に触れました'); } }); }
+}
+let busy = false, chartDirty = false, lastDraw = 0, lastRenderAt = 0, lastTrRender = 0;
+async function tick() {
+  if (busy) return; if (!DEMO && feedFresh()) return; busy = true;
+  try { render(await getBook()); }
+  catch (e) { $('status').className = 'status ng'; $('statusTxt').textContent = '接続できません'; $('err').textContent = String(e.message || e); }
+  busy = false;
+}
+function liveTick() {
+  const now = Date.now();
+  if ((feed.dirty && now - lastRenderAt > (document.hidden ? 1000 : 250)) || (feed.cache && now - lastRenderAt > 400)) { const b = feedBook(); if (b) { try { render(b); } catch (e) { $('err').textContent = String(e.message || e); } lastRenderAt = now; } }
+  if (now - lastTrRender > 1000) { lastTrRender = now; renderTrades(); }
+}
+function refreshNow() { if (feed.cache) feed.dirty = true; tick(); }
+function maybeDraw() { if (document.hidden) return; const n = Date.now(); if (chartDirty && n - lastDraw > 500) { chartDirty = false; lastDraw = n; drawChart(); } }
+function liveCandle(lp) { // いちばん新しいローソク足を、板の値段で動かす
+  if (!candles.length || !isFinite(lp)) return; const ms = TF[tf].ms, slot = Math.floor(Date.now() / ms) * ms, last = candles[candles.length - 1];
+  if (slot > last.t) { const gapN = Math.round((slot - last.t) / ms) - 1; if (gapN > 0 && gapN <= 30) for (let k = 1; k <= gapN; k++) candles.push({ t: last.t + k * ms, o: last.c, h: last.c, l: last.c, c: last.c, v: 0, syn: 1 }); const pv = candles[candles.length - 1]; candles.push({ t: slot, o: pv.c, h: Math.max(pv.c, lp), l: Math.min(pv.c, lp), c: lp, v: 0 }); }
+  else { last.c = lp; if (lp > last.h) last.h = lp; if (lp < last.l) last.l = lp; }
+}
+
+
+// ===== ポイント(価格の候補)を集める。描画と、デモの記録の両方で使う =====
+let refC = { c15: [], t: 0 };
+async function loadRef() { if (DEMO) { refC = { c15: candles.slice(), t: Date.now() }; return; } try { const now = Date.now(); const a = parseCandles(await hlPost({ type: 'candleSnapshot', req: { coin: SYM.coin, interval: '15m', startTime: Math.floor(now - 4 * 86400e3), endTime: now } })); if (a.length) refC = { c15: a, t: now }; } catch (e) {} }
+function computePoints() {
+  const out = [], off = chartOff(), cs = candles; if (!cs.length) return { pts: [], raw: [], tol: 0, last: NaN };
+  const lastC = cs[cs.length - 1].c + off, A = atrOf(cs, 14) || lastC * 0.001, tol = A * 0.3, r15 = refC.c15.length ? refC.c15 : cs;
+  const add = (p, tag) => { if (isFinite(p)) out.push({ p, tag }); };
+  // 前日(日本時間)の高値・安値
+  { const jd = t => Math.floor((t + 9 * 3600e3) / 86400e3), today = jd(r15[r15.length - 1].t), prev = r15.filter(c => jd(c.t) === today - 1); if (prev.length > 4) { add(Math.max(...prev.map(c => c.h)) + off, '前日高安'); add(Math.min(...prev.map(c => c.l)) + off, '前日高安'); } }
+  // 出来高の山(直近24時間・15分足の出来高を価格帯ごとに足す)
+  { const w = r15.slice(-96); if (w.length >= 24 && w.some(c => c.v > 0)) { const a15 = atrOf(r15, 14) || A, bn = Math.max(a15 * 0.25, 1e-9), m = new Map(); w.forEach(c => { const k = Math.floor(((c.h + c.l + c.c) / 3) / bn); m.set(k, (m.get(k) || 0) + c.v); }); let bk = null, bv = -1; m.forEach((v, k) => { if (v > bv) { bv = v; bk = k; } }); if (bk != null) add((bk + 0.5) * bn + off, 'POC'); } }
+  // VWAP(日本時間0時から)
+  { const jd = t => Math.floor((t + 9 * 3600e3) / 86400e3), td = jd(cs[cs.length - 1].t); let cp = 0, cv2 = 0; cs.forEach(c => { if (jd(c.t) === td) { cp += ((c.h + c.l + c.c) / 3) * c.v; cv2 += c.v; } }); if (cv2 > 0) add(cp / cv2 + off, 'VWAP'); }
+  // 厚い板
+  if (lastLadder) lastLadder.L.rows.forEach(r => { if (r.askThick || r.bidThick) add(r.price + lastLadder.off, '板の壁'); });
+  // 同値の高値・安値(まだ抜かれていないもの)
+  { const pv = findPivots(cs, 3), tl = Math.max(A * 0.2, lastC * 0.00012), mk = (arr, hi) => { const a = arr.slice().sort((p, q) => p.p - q.p), gs = []; a.forEach(pt => { const g0 = gs[gs.length - 1]; if (g0 && Math.abs(pt.p - g0[g0.length - 1].p) <= tl) g0.push(pt); else gs.push([pt]); });
+      gs.filter(g0 => g0.length >= 2).forEach(g0 => { const lvl = hi ? Math.max(...g0.map(q => q.p)) : Math.min(...g0.map(q => q.p)), li = Math.max(...g0.map(q => q.i)); let sw = false; for (let k = li + 1; k < cs.length; k++) { if (hi ? cs[k].h > lvl + tl * 0.3 : cs[k].l < lvl - tl * 0.3) { sw = true; break; } } if (!sw) add(lvl + off, 'BSL/SSL'); }); }; mk(pv.hi, true); mk(pv.lo, false); }
+  // キリ番(価格の大きさに合わせた刻み)
+  { const st = SYM.id === 'GOLD' ? 50 : niceNum(lastC * 0.012); for (let k = Math.floor((lastC - 3 * A) / st); k <= Math.ceil((lastC + 3 * A) / st); k++) add(k * st, 'キリ番'); }
+  // フィボナッチ(直近24時間の上げ下げの 38.2 / 50 / 61.8%)
+  { const w = r15.slice(-96); if (w.length >= 24) { let ih = 0, il = 0; w.forEach((c, i) => { if (c.h > w[ih].h) ih = i; if (c.l < w[il].l) il = i; }); const H = w[ih].h, Lw = w[il].l, a15 = atrOf(r15, 14) || A; if (H - Lw >= 3 * a15) [0.382, 0.5, 0.618].forEach(r => add((ih > il ? H - r * (H - Lw) : Lw + r * (H - Lw)) + off, 'フィボ')); } }
+  // 反転ゾーン(過去の山谷から作った帯の中心)
+  zones.forEach(z => { if (z.prob >= 0.3) add(z.center + off, '反転ゾーン'); });
+  const near = out.filter(o => Math.abs(o.p - lastC) <= 3 * A).sort((a, b) => a.p - b.p), pts = [];
+  near.forEach(o => { const g0 = pts[pts.length - 1]; if (g0 && Math.abs(o.p - g0.pmax) <= tol) { g0.items.push(o); g0.pmax = o.p; } else pts.push({ items: [o], pmax: o.p }); });
+  const res = pts.map(g0 => { const tags = [...new Set(g0.items.map(i => i.tag))], p = g0.items.reduce((s, i) => s + i.p, 0) / g0.items.length; return { p, tags, n: tags.length, dist: (p - lastC) / A }; });
+  return { pts: res, raw: out, tol, last: lastC, A };
+}
+
+// ===== 今日のプラン(ロング案・ショート案を、大きく分かりやすく)=====
+function planPick() {
+  const out = { L: null, S: null }; if (typeof scen === 'undefined' || !scen || !scen.list || !lastLadder) return out; const P = lastLadder.L.mid, A = scen.atr;
+  [[1, 'L'], [-1, 'S']].forEach(([d, k]) => { const c = scen.list.map((s, i) => ({ s, i })).filter(({ s }) => s.dir === d && ['far', 'near', 'at'].includes(scenStatus(s, P, A)));
+    c.sort((a, b) => ((a.s.go ? 0 : 1) - (b.s.go ? 0 : 1)) || ((a.s.aligned ? 0 : 1) - (b.s.aligned ? 0 : 1)) || (a.i - b.i)); if (c.length) out[k] = c[0].s; });
+  return out;
+}
+
+// 「いちばん近い案」: ポイント一覧のうち、いまの値段に最も近い上(売り)・下(買い)の場所から作る(過去の成績は無い=参考)
+function nearPlans() {
+  const out = { L: null, S: null }; if (!lastLadder || typeof scen === 'undefined' || !scen || !scen.atr) return out; const P = lastLadder.L.mid, A = scen.atr, PP = computePoints(), step = lastBookStep || A * 0.1, risk = Math.max((+$('scSl').value || 1) * A, 2 * step);
+  [[1, 'L'], [-1, 'S']].forEach(([d, k]) => { const c = PP.pts.filter(o => d === 1 ? o.p < P - 0.25 * A : o.p > P + 0.25 * A).sort((a, b) => Math.abs(a.p - P) - Math.abs(b.p - P))[0]; if (!c) return;
+    out[k] = { dir: d, entry: c.p, sl: c.p - d * risk, tp1: c.p + d * 2 * risk, tp2: c.p + d * 3 * risk, risk, tags: c.tags, n: c.n, d: Math.abs(c.p - P) / A }; });
+  return out;
+}
+let planHtml = '';
+function renderPlan() {
+  const el = $('planBoard'); if (!el) return; if (!lastLadder || typeof scen === 'undefined' || !scen || !scen.list) { el.innerHTML = ''; return; }
+  const P = lastLadder.L.mid, A = scen.atr, dp = Math.max(SYM.dp, decOf(lastBookStep)), pk = planPick(), PP = computePoints(), stTxt = { far: 'まだ遠い', near: '接近中', at: '入る場所に来ています' };
+  const card = (s, up) => { const ttl = up ? '🟢 ロング(買い)案' : '🔴 ショート(売り)案';
+    if (!s) return `<div class="pc ${up ? 'b' : 's'}"><div class="ph">${ttl}</div><div class="sub">いまは案がありません(5分ごとに作り直します)</div></div>`;
+    const st = scenStatus(s, P, A), rs = s.risk, dist = s.entry - P, tags = [...new Set(PP.raw.filter(o => Math.abs(o.p - s.entry) <= PP.tol).map(o => o.tag))],
+      why = s.go ? '△ 参考(過去17日への当てはめではプラス・未検証)' : !s.aligned ? '参考(4時間足のトレンドと逆向き)' : (s.best && s.best.n < 5) ? '参考(過去に試せた回数が少ない)' : '参考(当てはめでは期待値マイナス)';
+    return `<div class="pc ${up ? 'b' : 's'}"><div class="ph">${ttl}<span class="st ${st}" style="margin-left:8px">${stTxt[st]}</span></div>
+      <div class="pgo"><b>${fmt(s.entry, dp)}</b> まで${up ? '下がってきたら <b style="color:var(--buy)">買う</b>' : '上がってきたら <b style="color:var(--sell)">売る</b>'} <span class="sub">(いまより ${dist > 0 ? '+' : ''}${fmt(dist, dp)})</span></div>
+      <table><tr><td style="color:var(--sell);font-weight:700">損切り</td><td><b>${fmt(s.sl, dp)}</b></td><td class="sub">損失幅 ${fmt(rs, dp)}(ここを${up ? '割ったら' : '超えたら'}案は無効)</td></tr>
+      <tr><td style="color:var(--buy);font-weight:700">第一利確</td><td><b>${fmt(s.tp1, dp)}</b></td><td class="sub">利益幅 ${fmt(2 * rs, dp)}(1対2)</td></tr>
+      <tr><td style="color:var(--buy);font-weight:700">第二利確</td><td><b>${fmt(s.tp2, dp)}</b></td><td class="sub">利益幅 ${fmt(3 * rs, dp)}(1対3)</td></tr></table>
+      <div class="sub">重なった根拠: ${tags.length ? tags.join(' + ') : '板・過去の山谷'}　<b style="color:${s.go ? 'var(--buy)' : 'var(--sub)'}">${why}</b></div></div>`; };
+  const tr = scen.trend ? '4時間足は' + ({ up: '上昇(買いを優先)', down: '下降(売りを優先)', range: 'レンジ(買いも売りも候補)' }[scen.trend.state]) : '';
+  const np = nearPlans(), ncard = (q, up) => { if (!q) return ''; const main = up ? pk.L : pk.S; if (main && Math.abs(main.entry - q.entry) <= PP.tol) return ''; const st = scenStatus(q, P, A);
+    return `<div class="pc ${up ? 'b' : 's'}" style="opacity:.95;border-style:dashed;border-left-style:solid"><div class="ph">${up ? '🟢 いちばん近い買い場' : '🔴 いちばん近い売り場'}<span class="st ${st}" style="margin-left:8px">${stTxt[st]}</span></div>
+      <div class="pgo"><b>${fmt(q.entry, dp)}</b> まで${up ? '下がってきたら <b style="color:var(--buy)">買う</b>' : '上がってきたら <b style="color:var(--sell)">売る</b>'} <span class="sub">(いまより ${q.entry - P > 0 ? '+' : ''}${fmt(q.entry - P, dp)}・ATRの${q.d.toFixed(1)}倍)</span></div>
+      <table><tr><td style="color:var(--sell);font-weight:700">損切り</td><td><b>${fmt(q.sl, dp)}</b></td><td class="sub">損失幅 ${fmt(q.risk, dp)}</td></tr>
+      <tr><td style="color:var(--buy);font-weight:700">第一利確</td><td><b>${fmt(q.tp1, dp)}</b></td><td class="sub">1対2</td></tr><tr><td style="color:var(--buy);font-weight:700">第二利確</td><td><b>${fmt(q.tp2, dp)}</b></td><td class="sub">1対3</td></tr></table>
+      <div class="sub">重なった根拠: ${q.tags.join(' + ')}(${q.n}種類)　<b style="color:var(--sub)">参考(この場所の過去の成績は、まだありません)</b></div></div>`; };
+  const html = `<div class="sub" style="margin-bottom:2px"><b>いまの値段 ${fmt(P, dp)}</b>　${tr}　※勝てる保証はありません。過去の成績とデモの結果で確認を続けます</div><div class="pbox">${card(pk.L, true)}${card(pk.S, false)}</div>${(() => { const nc = ncard(np.L, true) + ncard(np.S, false); return nc ? '<div class="sub" style="margin-top:6px"><b>もっと手前(いまの値段に近い)の場所</b>:</div><div class="pbox">' + nc + '</div>' : '<div class="sub" style="margin-top:6px">いまの値段の近くに、上の案より手前の場所はありません。</div>'; })()}`;
+  if (html !== planHtml) { planHtml = html; el.innerHTML = html; }
+}
+let ptHtml = '';
+function renderPoints() {
+  { const zl = $('zoneList'); if (zl) zl.style.display = $('showZone').checked ? '' : 'none'; }
+  const P = computePoints(), el = $('ptList'); if (!el) return; if (!P.pts.length) { if (ptHtml !== 'none') { ptHtml = 'none'; el.innerHTML = '<span class="sub">近くにポイントがありません</span>'; } return; }
+  const dp = SYM.dp, rows = P.pts.filter(o => o.n >= 1).sort((a, b) => Math.abs(a.dist) - Math.abs(b.dist)).slice(0, 6).sort((a, b) => b.p - a.p);
+  const html = '<table style="border-collapse:collapse;width:100%;font-size:12.5px"><tr style="text-align:left;color:var(--sub)"><th>価格</th><th>距離</th><th>重なった根拠</th><th>数</th></tr>' + rows.map(o => `<tr style="border-top:1px solid var(--line)"><td style="padding:3px 6px;font-weight:700">${o.p.toFixed(dp)}</td><td>${o.dist >= 0 ? '上' : '下'} ${Math.abs(o.dist).toFixed(1)}ATR</td><td>${o.tags.join(' + ')}</td><td>${'●'.repeat(Math.min(o.n, 5))}${o.n}</td></tr>`).join('') + '</table>';
+  if (html !== ptHtml) { ptHtml = html; el.innerHTML = html; }
+}
+// ================= チャート =================
+const TF = { '1m': { ms: 60e3, span: 8 * 3600e3 }, '5m': { ms: 300e3, span: 40 * 3600e3 }, '15m': { ms: 900e3, span: 5 * 24 * 3600e3 }, '1h': { ms: 3600e3, span: 25 * 24 * 3600e3 } };
+let tf = store.get('tf', '5m'), candles = [], zones = [], userLines = store.get('lines_' + SYM.id, []), drawMode = false, mouse = null, scale = null, candleBusy = false;
+let view = { cw: store.get('cw', 8), shift: 0 }, drag = null;
+const saveLines = () => store.set('lines_' + SYM.id, userLines);
+
+async function getCandles() {
+  if (DEMO) return demoCandles();
+  const now = Date.now();
+  return fixCandles(parseCandles(await hlPost({ type: 'candleSnapshot', req: { coin: SYM.coin, interval: tf, startTime: Math.floor(now - TF[tf].span), endTime: now } })), TF[tf].ms);
+}
+// 取引が薄い時間帯は足が抜けたり、始値が前の終値とずれたりする。FXのチャートと同じく「前の足の終値=次の始値」でつなぎ、
+// 取引の無かった時間(30本まで)は、前の終値の横線の足で埋める(それより長い休みは埋めない)。
+function fixCandles(a, ms) {
+  const out = [];
+  for (const c of a) {
+    const p = out[out.length - 1];
+    if (p) {
+      const gapN = Math.round((c.t - p.t) / ms) - 1;
+      if (gapN > 0 && gapN <= 30) for (let k = 1; k <= gapN; k++) out.push({ t: p.t + k * ms, o: p.c, h: p.c, l: p.c, c: p.c, v: 0, syn: 1 });
+      const q = out[out.length - 1]; c.o0 = c.o; c.o = q.c; c.h = Math.max(c.h, c.o); c.l = Math.min(c.l, c.o);
+    }
+    out.push(c);
+  }
+  return out;
+}
+function demoCandles() {
+  const n = 360, ms = TF[tf].ms, out = []; let p = SYM.base * 1.004, seed = 7; const sc = SYM.base * 0.0005;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = n; i > 0; i--) { const o = p, d = ((rnd() - 0.5) * (tf === '1h' ? 4 : 1)) * sc * 2 + Math.sin(i / 17) * sc * 0.25; p = o + d;
+    out.push({ t: Math.floor((Date.now() - i * ms) / ms) * ms, o, h: Math.max(o, p) + rnd() * sc * 0.5, l: Math.min(o, p) - rnd() * sc * 0.5, c: p, v: 5 + rnd() * 30 }); }
+  const shift = SYM.base - p; out.forEach(c => { c.o += shift; c.h += shift; c.l += shift; c.c += shift; }); return out;
+}
+function emaArr(vals, n) { const k = 2 / (n + 1); const out = []; let e = null; vals.forEach(v => { e = e == null ? v : v * k + e * (1 - k); out.push(e); }); return out; }
+function recomputeZones() {
+  if (!candles.length) { zones = []; return; }
+  const last = candles[candles.length - 1].c; zones = reversalZones(candles, +$('revN').value, Math.max(last * 0.0005, lastBookStep * 2));
+  renderZoneList();
+}
+function renderZoneList() {
+  if (!candles.length) return; const off = chartOff(), px = candles[candles.length - 1].c + off, dp = SYM.dp;
+  const list = zones.map(z => ({ z, c: z.center + off })).sort((a, b) => Math.abs(a.c - px) - Math.abs(b.c - px)).slice(0, 10);
+  const best = zones.filter(z => z.events >= 4).sort((a, b) => b.prob - a.prob)[0];
+  $('zoneList').innerHTML = list.length ? list.map(({ z, c }) => `<span class="zchip ${c > px ? 'r' : 's'} ${z === best ? 'top' : ''}">${c > px ? 'レジスタンス' : 'サポート'} ${fmt(c, dp)}  反転確率 ${Math.round(z.prob * 100)}%(${z.rev}/${z.events})  ${c > px ? '+' : ''}${fmt(c - px, dp)}${z === best ? '  ★最大' : ''}</span>`).join('') : '<span class="sub">反転ゾーンがまだ見つかりません(足の本数が足りない場合があります)</span>';
+}
+async function loadCandles() {
+  if (candleBusy) return; candleBusy = true;
+  try { candles = await getCandles(); recomputeZones(); drawChart(); } catch (e) { $('ohlc').textContent = String(e.message || e); }
+  candleBusy = false;
+}
+function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+const px2 = v => Math.round(v) + 0.5;
+
+function drawChart() {
+  if (!$('chartBox').clientWidth) return;
+  const cv = $('chart'), box = $('chartBox'), dpr = window.devicePixelRatio || 1;
+  const W = box.clientWidth, H = box.clientHeight; { const nw = Math.round(W * dpr), nh = Math.round(H * dpr); if (cv.width !== nw) cv.width = nw; if (cv.height !== nh) cv.height = nh; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if (!candles.length) { g.fillStyle = cssv('--sub'); g.font = '13px sans-serif'; g.fillText('読み込み中…', 20, 30); return; }
+  const off = chartOff(), padL = 8, padR = 84, padT = 10, padB = 28, labW = 168, pw = W - padL - padR - labW, ph = H - padT - padB, labs = [];
+  const showVol = $('showVol').checked, volH = showVol ? Math.round(ph * 0.16) : 0, priceH = ph - volH - (showVol ? 6 : 0);
+  const cw = view.cw, gap = Math.max(1, Math.round(cw * 0.3)), step = cw + gap, nVis = Math.max(10, Math.floor(pw / step));
+  const all = candles.map(c => ({ t: c.t, o: c.o + off, h: c.h + off, l: c.l + off, c: c.c + off, v: c.v }));
+  view.shift = Math.max(0, Math.min(view.shift, Math.max(0, all.length - 20)));
+  const end = all.length - view.shift, start = Math.max(0, end - nVis), vis = all.slice(start, end);
+  const closes = all.map(c => c.c), mas = { 20: emaArr(closes, 20), 50: emaArr(closes, 50), 100: emaArr(closes, 100), 200: emaArr(closes, 200) };
+  const lastC = all[all.length - 1].c, dpp = SYM.dp;
+  let lo = Math.min(...vis.map(c => c.l)), hi = Math.max(...vis.map(c => c.h));
+  const board = [];
+  if (lastLadder && $('showBoard').checked) lastLadder.L.rows.forEach(r => { if (r.askThick) board.push({ p: r.price + lastLadder.off, q: r.ask, side: 's' }); if (r.bidThick) board.push({ p: r.price + lastLadder.off, q: r.bid, side: 'b' }); });
+  { const padP = (hi - lo) * 0.08 || lastC * 0.001; let tLo = lo - padP, tHi = hi + padP; const key = SYM.id + tf + (view.shift ? 's' + Math.round(view.shift / 10) : '') + view.cw, yr = drawChart.yr;
+    if (!yr || yr.key !== key) drawChart.yr = { key, lo: tLo, hi: tHi };
+    else { if (tLo < yr.lo) yr.lo = tLo; else if (tLo > yr.lo + (yr.hi - yr.lo) * 0.12) yr.lo += (tLo - yr.lo) * 0.08; if (tHi > yr.hi) yr.hi = tHi; else if (tHi < yr.hi - (yr.hi - yr.lo) * 0.12) yr.hi += (tHi - yr.hi) * 0.08; }
+    lo = drawChart.yr.lo; hi = drawChart.yr.hi; }
+  const y = p => padT + (hi - p) / (hi - lo) * priceH, x = i => padL + i * step + step / 2, lab = (yy, text, col, prio) => { if (yy >= padT - 2 && yy <= padT + priceH + 2) labs.push({ y: yy, text, col, prio: prio || 5 }); };
+  scale = { lo, hi, padT, ph: priceH };
+  const grid = cssv('--line'), sub = cssv('--sub'), ink = cssv('--ink');
+  // 目盛り
+  g.font = '11.5px sans-serif'; g.textBaseline = 'middle';
+  const rawStep = (hi - lo) / 7, mag = Math.pow(10, Math.floor(Math.log10(rawStep))), nice = [1, 2, 5, 10].map(m => m * mag).find(s => s >= rawStep) || rawStep, gd = Math.max(0, -Math.floor(Math.log10(nice) + 1e-9));
+  for (let p = Math.ceil(lo / nice) * nice; p < hi; p += nice) { g.strokeStyle = grid; g.lineWidth = 1; g.beginPath(); g.moveTo(padL, px2(y(p))); g.lineTo(W - padR, px2(y(p))); g.stroke(); g.fillStyle = sub; g.fillText(p.toFixed(gd), W - padR + 6, y(p)); }
+  // 時刻と日付の区切り
+  g.textBaseline = 'top'; const every = Math.max(1, Math.ceil(80 / step)); let prevDay = null;
+  vis.forEach((c, i) => { const d = new Date(c.t), day = d.getDate();
+    if (prevDay !== null && day !== prevDay) { g.strokeStyle = grid; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(px2(x(i) - step / 2), padT); g.lineTo(px2(x(i) - step / 2), padT + ph); g.stroke(); g.setLineDash([]); g.fillStyle = ink; g.font = 'bold 11.5px sans-serif'; g.fillText((d.getMonth() + 1) + '/' + day, x(i) - 12, H - padB + 8); g.font = '11.5px sans-serif'; }
+    else if ((start + i) % every === 0) { g.fillStyle = sub; g.fillText(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), x(i) - 14, H - padB + 8); }
+    prevDay = day; });
+  // 反転の分布(左側の棒)
+  if ($('showZone').checked) {
+    const bins = 48, bh = priceH / bins, cnt = Array.from({ length: bins }, () => ({ h: 0, l: 0 })), { hi: ph2, lo: pl2 } = findPivots(candles, +$('revN').value);
+    const put = (arr, k) => arr.forEach(pv => { const p = pv.p + off; if (p < lo || p > hi) return; const b = Math.min(bins - 1, Math.floor((hi - p) / (hi - lo) * bins)); cnt[b][k]++; });
+    put(ph2, 'h'); put(pl2, 'l'); const mx = Math.max(1, ...cnt.map(c => c.h + c.l));
+    cnt.forEach((c, b) => { const yy = padT + b * bh; if (c.h) { g.fillStyle = 'rgba(214,69,69,.38)'; g.fillRect(padL, yy, 78 * c.h / mx, bh - 1); } if (c.l) { g.fillStyle = 'rgba(42,157,87,.38)'; g.fillRect(padL + 78 * c.h / mx, yy, 78 * c.l / mx, bh - 1); } });
+  }
+  // 反転ゾーン
+  if ($('showZone').checked) {
+    const zs = zones.map(z => ({ z, c: z.center + off, lo: z.lo + off, hi: z.hi + off })).filter(o => o.c >= lo && o.c <= hi);
+    const above = zs.filter(o => o.c > lastC).sort((a, b) => a.c - b.c).slice(0, 4), below = zs.filter(o => o.c <= lastC).sort((a, b) => b.c - a.c).slice(0, 4), best = zones.filter(z => z.events >= 4).sort((a, b) => b.prob - a.prob)[0];
+    const usedY = []; const free = yy => { if (usedY.some(v => Math.abs(v - yy) < 14)) return false; usedY.push(yy); return true; };
+    [...above, ...below].forEach(o => { const res = o.c > lastC, col = res ? '214,69,69' : '42,157,87', a = 0.08 + 0.22 * o.z.prob;
+      g.fillStyle = `rgba(${col},${a})`; g.fillRect(padL + 84, y(o.hi), (W - padR - padL - 84), Math.max(2, y(o.lo) - y(o.hi)));
+      if (o.z === best) { g.strokeStyle = '#e0a800'; g.lineWidth = 2; g.strokeRect(padL + 84 + 0.5, y(o.hi), (W - padR - padL - 84), Math.max(2, y(o.lo) - y(o.hi))); }
+      g.setLineDash([3, 3]); g.strokeStyle = `rgba(${col},.9)`; g.lineWidth = 1; g.beginPath(); g.moveTo(padL + 84, px2(y(o.c))); g.lineTo(W - padR, px2(y(o.c))); g.stroke(); g.setLineDash([]);
+      lab(y(o.c), (res ? '抵抗 ' : '支持 ') + Math.round(o.z.prob * 100) + '%(' + o.z.rev + '/' + o.z.events + ')' + (o.z === best ? ' ★' : ''), `rgb(${col})`, o.z === best ? 3 : 6); });
+  }
+  // 出来高
+  if (showVol) { const vm = Math.max(1e-9, ...vis.map(c => c.v)), top = padT + priceH + 6;
+    vis.forEach((c, i) => { const hh = Math.max(1, c.v / vm * volH); g.fillStyle = c.c >= c.o ? 'rgba(38,166,154,.45)' : 'rgba(239,83,80,.45)'; g.fillRect(Math.round(x(i) - cw / 2), top + volH - hh, cw, hh); }); }
+  // 移動平均
+  [[20, '#e53935', 'm20'], [50, '#fb8c00', 'm50'], [100, '#26c6da', 'm100'], [200, '#3949ab', 'm200']].forEach(([n, col, id]) => {
+    if (!$(id).checked) return; g.strokeStyle = col; g.lineWidth = 1.4; g.lineJoin = 'round'; g.beginPath(); vis.forEach((c, i) => { const v = mas[n][start + i]; i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)); }); g.stroke(); });
+  // ローソク足
+  vis.forEach((c, i) => { const up = c.c >= c.o, col = up ? '#26a69a' : '#ef5350', xc = px2(x(i)); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(xc, Math.round(y(c.h))); g.lineTo(xc, Math.round(y(c.l))); g.stroke();
+    const t = Math.round(y(Math.max(c.o, c.c))), b = Math.round(y(Math.min(c.o, c.c))); g.fillRect(Math.round(x(i) - cw / 2), t, cw, Math.max(1, b - t)); });
+  // 厚い板の線
+  board.forEach(b => { if (b.p < lo || b.p > hi) return; const col = b.side === 's' ? '#d64545' : '#2a9d57';
+    g.setLineDash([6, 4]); g.strokeStyle = col; g.lineWidth = 1.3; g.beginPath(); g.moveTo(padL + 84, px2(y(b.p))); g.lineTo(W - padR, px2(y(b.p))); g.stroke(); g.setLineDash([]);
+    lab(y(b.p), (b.side === 's' ? '売り指値 ' : '買い指値 ') + b.p.toFixed(dpp) + '·' + fmt(b.q, qtyDigits(b.q)), col, 2); });
+  // 前日の高値安値・出来高の山・フィボナッチ
+  if ($('showPD').checked || $('showPOC').checked || $('showFib').checked) { const P0 = computePoints(), want = { '前日高安': $('showPD').checked, 'POC': $('showPOC').checked, 'フィボ': $('showFib').checked }, cols = { '前日高安': '#00897b', 'POC': '#6d4c41', 'フィボ': '#7e57c2' }, seen = new Set();
+    P0.raw.forEach(o => { if (!want[o.tag] || o.p < lo || o.p > hi) return; const k = o.tag + o.p.toFixed(2); if (seen.has(k)) return; seen.add(k);
+      g.setLineDash(o.tag === 'フィボ' ? [3, 4] : [8, 3]); g.strokeStyle = cols[o.tag]; g.lineWidth = o.tag === 'POC' ? 2 : 1.4; g.beginPath(); g.moveTo(padL, px2(y(o.p))); g.lineTo(W - padR, px2(y(o.p))); g.stroke(); g.setLineDash([]); lab(y(o.p), o.tag + ' ' + o.p.toFixed(dpp), cols[o.tag], o.tag === 'フィボ' ? 7 : 3); }); }
+  // VWAP(日本時間の0時から積み上げ・日をまたぐと引き直す)
+  if ($('showVwap').checked && all.some(c => c.v > 0)) {
+    const jd = t => Math.floor((t + 9 * 3600e3) / 86400e3); let cp = 0, cv2 = 0, pd = null; const vw = all.map(c => { const d = jd(c.t); if (d !== pd) { cp = 0; cv2 = 0; pd = d; } const tp = (c.h + c.l + c.c) / 3; cp += tp * c.v; cv2 += c.v; return cv2 > 0 ? cp / cv2 : tp; });
+    g.strokeStyle = '#f5a623'; g.lineWidth = 1.8; g.beginPath(); let pen = false; vis.forEach((c, i) => { const gi = start + i, brk = i > 0 && jd(all[gi].t) !== jd(all[gi - 1].t); if (!pen || brk) { g.moveTo(x(i), y(vw[gi])); pen = true; } else g.lineTo(x(i), y(vw[gi])); }); g.stroke();
+    const lv = vw[end - 1]; if (lv >= lo && lv <= hi) { lab(y(lv), 'VWAP ' + lv.toFixed(dpp), '#f5a623', 4); }
+  }
+  // 流動性(同じ高値・安値が並ぶところ。その外側に注文が溜まりやすい=まだ抜かれていないものだけ)
+  if ($('showLiq').checked && candles.length > 30) {
+    const pv = findPivots(candles, 3), tolL = Math.max(atrOf(candles, 14) * 0.2, lastC * 0.00012), mk = (arr, hiSide) => { const a = arr.slice().sort((p, q) => p.p - q.p), groups = []; a.forEach(pt => { const gp = groups[groups.length - 1]; if (gp && Math.abs(pt.p - gp[gp.length - 1].p) <= tolL) gp.push(pt); else groups.push([pt]); });
+      return groups.filter(gp => gp.length >= 2).map(gp => { const lvl = hiSide ? Math.max(...gp.map(q => q.p)) : Math.min(...gp.map(q => q.p)), first = Math.min(...gp.map(q => q.i)), lastI = Math.max(...gp.map(q => q.i));
+        let swept = false; for (let k = lastI + 1; k < candles.length; k++) { if (hiSide ? candles[k].h > lvl + tolL * 0.3 : candles[k].l < lvl - tolL * 0.3) { swept = true; break; } } return { lvl: lvl + off, first, n: gp.length, swept }; }).filter(o => !o.swept && o.lvl >= lo && o.lvl <= hi).sort((p, q) => q.n - p.n).filter((o, i, arr) => !arr.slice(0, i).some(r => Math.abs(r.lvl - o.lvl) <= tolL * 2.5)); };
+    const bsl = mk(pv.hi, true).filter(o => o.lvl > lastC).sort((p, q) => p.lvl - q.lvl).slice(0, 3), ssl = mk(pv.lo, false).filter(o => o.lvl <= lastC).sort((p, q) => q.lvl - p.lvl).slice(0, 3);
+    const liqY = []; [[bsl, 'BSL 同値高値', '#e0a800'], [ssl, 'SSL 同値安値', '#ab47bc']].forEach(([list, nm, col]) => list.forEach(o => { const x0 = x(Math.max(0, Math.min(vis.length - 1, o.first - start)));
+      g.setLineDash([2, 3]); g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x0, px2(y(o.lvl))); g.lineTo(W - padR, px2(y(o.lvl))); g.stroke(); g.setLineDash([]);
+      lab(y(o.lvl), nm + ' ' + o.lvl.toFixed(dpp) + (o.n >= 3 ? '(' + o.n + '点)' : ''), col, 3); }));
+  }
+  // ロング案・ショート案の箱(緑=利益の側・赤=損失の側)
+  if ($('scShow').checked) { const pk = planPick(), cur = typeof scen !== 'undefined' && scen && scen.list ? scen.list[scen.sel] : null;
+    [[pk.L, 'ロング'], [pk.S, 'ショート']].forEach(([s, nm]) => { if (!s || s === cur) return; const x0 = W - padR - labW + 2, x1 = W - padR - 2, cl = v => Math.max(padT, Math.min(padT + priceH, v)), yE = y(s.entry), yS = y(s.sl), yT = y(s.tp2);
+      g.fillStyle = 'rgba(214,69,69,.13)'; g.fillRect(x0, cl(Math.min(yE, yS)), x1 - x0, Math.abs(cl(yS) - cl(yE))); g.fillStyle = 'rgba(42,157,87,.13)'; g.fillRect(x0, cl(Math.min(yE, yT)), x1 - x0, Math.abs(cl(yT) - cl(yE)));
+      [['入る', s.entry, '#1976d2', [6, 4]], ['損切り', s.sl, '#d64545', []], ['利確1', s.tp1, '#2a9d57', []], ['利確2', s.tp2, '#2a9d57', [2, 3]]].forEach(([n2, p, col, dash]) => { if (p < lo || p > hi) return; g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0, px2(y(p))); g.lineTo(x1, px2(y(p))); g.stroke(); g.setLineDash([]); lab(y(p), nm + ' ' + n2 + ' ' + p.toFixed(dpp), col, 1); }); }); }
+  // いちばん近い買い場・売り場(薄い点線)
+  if ($('scShow').checked) { const np = nearPlans(), pk2 = planPick(); [[np.L, 'ロング'], [np.S, 'ショート']].forEach(([q, nm]) => { if (!q) return; const m = nm === 'ロング' ? pk2.L : pk2.S; if (m && Math.abs(m.entry - q.entry) <= 0.3 * (scen.atr || 1)) return; if (q.entry < lo || q.entry > hi) return;
+      g.setLineDash([4, 4]); g.strokeStyle = nm === 'ロング' ? '#2a9d57' : '#d64545'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(padL, px2(y(q.entry))); g.lineTo(W - padR, px2(y(q.entry))); g.stroke(); g.setLineDash([]); lab(y(q.entry), '近い' + (nm === 'ロング' ? '買い場 ' : '売り場 ') + q.entry.toFixed(dpp), nm === 'ロング' ? '#2a9d57' : '#d64545', 2); }); }
+  // 自分の水平線
+  const tol = (+$('nearD').value || lastC * 0.00035) * 0.7;
+  userLines.forEach(l => { if (l.p < lo || l.p > hi) return; const hit = board.find(b => Math.abs(b.p - l.p) <= tol), zh = zones.find(z => Math.abs(z.center + off - l.p) <= tol && z.prob >= 0.4);
+    g.strokeStyle = l.color; g.lineWidth = hit || zh ? 3 : 2; g.beginPath(); g.moveTo(padL, px2(y(l.p))); g.lineTo(W - padR, px2(y(l.p))); g.stroke();
+    g.fillStyle = l.color; g.fillRect(W - padR, y(l.p) - 9, padR - 2, 18); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textBaseline = 'middle'; g.fillText(l.p.toFixed(dpp), W - padR + 5, y(l.p));
+    const msg = [hit ? (hit.side === 's' ? '売り' : '買い') + '板 ' + fmt(hit.q, qtyDigits(hit.q)) : '', zh ? '反転確率 ' + Math.round(zh.prob * 100) + '%' : ''].filter(Boolean).join(' + ');
+    if (msg) lab(y(l.p), '重なり ' + msg, l.color, 1); });
+  // 4時間足のトレンドライン(上昇の支持線/下降の抵抗線)
+  { const tr = typeof scen !== 'undefined' && scen && scen.trend; if (tr && tr.line && $('scShow').checked) { const ln = tr.line, sl = (ln.p2 - ln.p1) / (ln.t2 - ln.t1), pr = t => ln.p1 + sl * (t - ln.t1), t0 = all[start].t, t1 = all[end - 1].t;
+      const ya = y(pr(t0)), yb = y(pr(t1)); g.setLineDash([8, 5]); g.strokeStyle = '#8e24aa'; g.lineWidth = 2; g.beginPath(); g.moveTo(x(0), ya); g.lineTo(x(vis.length - 1), yb); g.stroke(); g.setLineDash([]);
+      lab(Math.max(padT, Math.min(padT + priceH, yb)), '4時間足 ' + tr.kind, '#8e24aa', 4); } }
+  // シナリオ(選んだ候補の 入る・損切り・利確1・利確2)
+  { const s = $('scShow').checked && typeof scen !== 'undefined' && scen && scen.list[scen.sel]; if (s) { const lines = [['入る', s.entry, '#1976d2', [6, 4]], ['損切り', s.sl, '#d64545', []], ['利確1(1対2)', s.tp1, '#2a9d57', []], ['利確2(1対3)', s.tp2, '#2a9d57', [2, 3]]];
+    lines.forEach(([nm, p, col, dash]) => { if (p < lo || p > hi) return; g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(padL, px2(y(p))); g.lineTo(W - padR, px2(y(p))); g.stroke(); g.setLineDash([]);
+      g.fillStyle = col; g.fillRect(W - padR, y(p) - 9, padR - 2, 18); g.fillStyle = '#fff'; g.font = 'bold 12px sans-serif'; g.textBaseline = 'middle'; g.fillText(p.toFixed(dpp), W - padR + 5, y(p));
+      lab(y(p), (s.dir === 1 ? '買い' : '売り') + ' ' + nm, col, 1); }); } }
+  // ラベル欄(ローソク足の右。重なるものは上下にずらして、元の線へ細い線で結ぶ)
+  { const L0 = W - padR - labW + 6, items = labs.sort((a, b) => a.prio - b.prio).slice(0, 16).sort((a, b) => a.y - b.y), gapY = 15; g.font = 'bold 11px sans-serif'; g.textBaseline = 'middle';
+    items.forEach((it, k) => { it.py = k && items[k - 1].py + gapY > it.y ? items[k - 1].py + gapY : it.y; });
+    for (let k = items.length - 1; k >= 0; k--) { const lim = k === items.length - 1 ? padT + priceH - 2 : items[k + 1].py - gapY; if (items[k].py > lim) items[k].py = lim; }
+    const bg = cssv('--card');
+    items.forEach(it => { const w = Math.min(labW - 8, g.measureText(it.text).width + 10);
+      if (Math.abs(it.py - it.y) > 2) { g.strokeStyle = it.col; g.globalAlpha = 0.5; g.lineWidth = 1; g.beginPath(); g.moveTo(L0 - 6, it.y); g.lineTo(L0, it.py); g.stroke(); g.globalAlpha = 1; }
+      g.fillStyle = bg; g.globalAlpha = 0.94; g.fillRect(L0, it.py - 8, w, 16); g.globalAlpha = 1; g.strokeStyle = it.col; g.lineWidth = 1; g.strokeRect(L0 + 0.5, it.py - 7.5, w - 1, 15);
+      g.save(); g.beginPath(); g.rect(L0, it.py - 8, w, 16); g.clip(); g.fillStyle = it.col; g.fillText(it.text, L0 + 5, it.py + 0.5); g.restore(); }); }
+  // 現在値
+  g.setLineDash([2, 3]); g.strokeStyle = ink; g.lineWidth = 1; g.beginPath(); g.moveTo(padL, px2(y(lastC))); g.lineTo(W - padR, px2(y(lastC))); g.stroke(); g.setLineDash([]);
+  g.fillStyle = ink; g.fillRect(W - padR, y(lastC) - 9, padR - 2, 18); g.fillStyle = cssv('--card'); g.font = 'bold 12px sans-serif'; g.textBaseline = 'middle'; g.fillText(lastC.toFixed(dpp), W - padR + 5, y(lastC));
+  const tfn = { '1m': '1分足', '5m': '5分足', '15m': '15分足', '1h': '1時間足' }[tf];
+  if (mouse && mouse.y >= padT && mouse.y <= padT + priceH) {
+    const p = hi - (mouse.y - padT) / priceH * (hi - lo), idx = Math.min(vis.length - 1, Math.max(0, Math.floor((mouse.x - padL) / step))), c = vis[idx];
+    g.strokeStyle = sub; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(padL, px2(mouse.y)); g.lineTo(W - padR, px2(mouse.y)); g.moveTo(px2(x(idx)), padT); g.lineTo(px2(x(idx)), padT + ph); g.stroke(); g.setLineDash([]);
+    g.fillStyle = drawMode ? $('lineColor').value : sub; g.fillRect(W - padR, mouse.y - 9, padR - 2, 18); g.fillStyle = '#fff'; g.font = '12px sans-serif'; g.textBaseline = 'middle'; g.fillText(p.toFixed(dpp), W - padR + 5, mouse.y);
+    if (c) { const lab = new Date(c.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), w = g.measureText(lab).width + 12; g.fillStyle = sub; g.fillRect(Math.min(W - padR - w, Math.max(padL, x(idx) - w / 2)), H - padB + 4, w, 18); g.fillStyle = '#fff'; g.fillText(lab, Math.min(W - padR - w, Math.max(padL, x(idx) - w / 2)) + 6, H - padB + 13);
+      $('ohlc').textContent = SYM.name + ' ' + tfn + '  ' + lab + '  始 ' + c.o.toFixed(dpp) + '  高 ' + c.h.toFixed(dpp) + '  安 ' + c.l.toFixed(dpp) + '  終 ' + c.c.toFixed(dpp) + '  出来高 ' + fmt(c.v, qtyDigits(c.v)); }
+  } else { const c = all[all.length - 1]; $('ohlc').textContent = SYM.name + ' ' + tfn + '  最新  始 ' + c.o.toFixed(dpp) + '  高 ' + c.h.toFixed(dpp) + '  安 ' + c.l.toFixed(dpp) + '  終 ' + c.c.toFixed(dpp) + (view.shift ? '  (過去を表示中・ダブルクリックで最新へ)' : ''); }
+}
+const px2price = yy => scale.hi - (yy - scale.padT) / scale.ph * (scale.hi - scale.lo);
+const cv = $('chart');
+cv.addEventListener('mousedown', e => { const r = cv.getBoundingClientRect(); drag = { x: e.clientX - r.left, shift: view.shift, moved: false }; });
+window.addEventListener('mouseup', () => { setTimeout(() => { drag = null; }, 0); });
+cv.addEventListener('mousemove', e => { const r = cv.getBoundingClientRect(); mouse = { x: e.clientX - r.left, y: e.clientY - r.top };
+  if (drag) { const dx = mouse.x - drag.x; if (Math.abs(dx) > 4) drag.moved = true; if (drag.moved) view.shift = Math.max(0, drag.shift + Math.round(dx / (view.cw + Math.max(1, Math.round(view.cw * 0.3))))); }
+  drawChart(); });
+cv.addEventListener('mouseleave', () => { mouse = null; drag = null; drawChart(); });
+cv.addEventListener('wheel', e => { e.preventDefault(); view.cw = Math.max(3, Math.min(20, view.cw + (e.deltaY < 0 ? 1 : -1))); store.set('cw', view.cw); drawChart(); }, { passive: false });
+cv.addEventListener('dblclick', () => { view.shift = 0; drawChart(); });
+cv.addEventListener('click', e => { if (!drawMode || !scale || (drag && drag.moved)) return; const r = cv.getBoundingClientRect(); const p = px2price(e.clientY - r.top);
+  userLines.push({ p: +p.toFixed(SYM.dp), color: $('lineColor').value }); saveLines(); drawMode = false; $('drawBtn').classList.remove('on'); drawChart(); });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (!scale) return; const r = cv.getBoundingClientRect(); const p = px2price(e.clientY - r.top), tol = 7 / scale.ph * (scale.hi - scale.lo);
+  let bi = -1, bd = 1e18; userLines.forEach((l, i) => { const d = Math.abs(l.p - p); if (d < bd) { bd = d; bi = i; } }); if (bi >= 0 && bd <= tol) { userLines.splice(bi, 1); saveLines(); drawChart(); } });
+$('drawBtn').addEventListener('click', () => { drawMode = !drawMode; $('drawBtn').classList.toggle('on', drawMode); });
+$('clearLines').addEventListener('click', () => { if (userLines.length && confirm('この銘柄の引いた線を全部消しますか?')) { userLines = []; saveLines(); drawChart(); } });
+if (store.get('uiver', '') !== 'v31') { ['showZone', 'showLiq', 'showFib'].forEach(k => store.set(k, false)); ['showPD', 'showPOC', 'showVwap', 'showBoard'].forEach(k => store.set(k, true)); store.set('uiver', 'v31'); }
+['m20', 'm50', 'm100', 'm200', 'showBoard', 'showPD', 'showPOC', 'showFib', 'showLiq', 'showVwap', 'showZone', 'showVol'].forEach(id => { const v = store.get(id, null); if (v !== null) $(id).checked = v; $(id).addEventListener('change', () => { store.set(id, $(id).checked); drawChart(); }); });
+{ const v = store.get('revN', null); if (v) $('revN').value = v; } $('revN').addEventListener('change', () => { store.set('revN', $('revN').value); recomputeZones(); drawChart(); });
+document.querySelectorAll('#tfBtns button').forEach(b => { b.classList.toggle('on', b.dataset.tf === tf); b.addEventListener('click', () => { tf = b.dataset.tf; store.set('tf', tf); view.shift = 0; document.querySelectorAll('#tfBtns button').forEach(x => x.classList.toggle('on', x.dataset.tf === tf)); candles = []; zones = []; loadCandles(); }); });
+window.addEventListener('resize', drawChart); document.addEventListener('visibilitychange', () => { if (!document.hidden) chartDirty = true; });
+$('zIn').addEventListener('click', () => { view.cw = Math.min(20, view.cw + 1); store.set('cw', view.cw); drawChart(); });
+$('zOut').addEventListener('click', () => { view.cw = Math.max(3, view.cw - 1); store.set('cw', view.cw); drawChart(); });
+$('sLeft').addEventListener('click', () => { view.shift += 15; drawChart(); });
+$('sRight').addEventListener('click', () => { view.shift = Math.max(0, view.shift - 15); drawChart(); });
+$('goLatest').addEventListener('click', () => { view.shift = 0; drawChart(); });
+function setH(h) { if (!CHARTONLY) $('chartBox').style.height = h + 'px'; store.set('ch', h); document.querySelectorAll('#hBtns button').forEach(b => b.classList.toggle('on', +b.dataset.h === h)); drawChart(); }
+document.querySelectorAll('#hBtns button').forEach(b => b.addEventListener('click', () => setH(+b.dataset.h)));
+setH(store.get('ch', 500));
+let chartHidden = store.get('chartHidden', false);
+function applyHide() { $('chartWrap').hidden = false; Array.from($('chartWrap').children).forEach(e => { if (e.id !== 'dowBox') e.classList.toggle('hidn', chartHidden); }); $('hideBtn').textContent = chartHidden ? 'チャートを表示' : 'チャートを隠す'; if (!chartHidden) drawChart(); }
+$('hideBtn').addEventListener('click', () => { chartHidden = !chartHidden; store.set('chartHidden', chartHidden); applyHide(); });
+applyHide();
+$('popBtn').addEventListener('click', () => { window.open(location.href.split('#')[0] + '#chart=1&sym=' + SYM.id, 'itachart', 'width=1100,height=780'); });
+
+// ---- 画面の操作 ----
+function changeSymbol() {
+  SYM = SYMS.find(s => s.id === $('sym').value); store.set('sym', SYM.id);
+  prev = new Map(); flow.clear(); scen.list = []; scen.t = 0; wallSeen.clear(); $('scList')._v = ''; $('step')._k = ''; autoOff = null; hlOracle = null; hlShift = null; hlMidPx = null; drIndex = null; $('ladderAsk')._m = new Map(); $('ladderBid')._m = new Map(); lastNear = {}; lastLadder = null; candles = []; zones = []; trades = []; seenTid = new Set(); ctxInfo = null; view.shift = 0; userLines = store.get('lines_' + SYM.id, []); srcMid = null; lastGood = null; hlMid = null; $('nearD').dataset.init = '';
+  $('ladderAsk').innerHTML = ''; $('ladderBid').innerHTML = ''; $('banner').style.display = 'none'; $('thinNote').style.display = 'none'; $('cVol').textContent = '-'; $('cVolN').textContent = '';
+  setRange(); drawChart(); applySymbolUI(null); refreshHLMid(); startFeed(); openTrades(); tick(); loadCandles(); pollTrades(); loadCtx();
+}
+$('sym').addEventListener('change', changeSymbol);
+['src', 'step', 'range'].forEach(id => $(id).addEventListener('change', () => { prev = new Map(); flow.clear(); lastGood = null; if (id === 'step') store.set('step2_' + SYM.id, +$('step').value); else if (id === 'range') store.set('range_' + SYM.id, $('range').value); else store.set(id, $(id).value); if (id !== 'range') startFeed(); refreshNow(); }));
+$('nearD').addEventListener('change', () => { store.set('nearD_' + SYM.id, +$('nearD').value); $('pxTol').textContent = '±' + niceNum(+$('nearD').value / 3); drawChart(); });
+$('fxIn').addEventListener('keydown', e => { if (e.key === 'Enter' && srcMid && $('fxIn').value) { setOff(+$('fxIn').value - srcMid); if (usedSrc !== 'hl' && hlMid != null) { offsets[offKey('hl')] = +$('fxIn').value - hlMid; store.set('offsets', offsets); } $('fxIn').value = ''; refreshNow(); loadCandles(); } });
+$('fxReset').addEventListener('click', () => { setOff(null); delete offsets[offKey('hl')]; store.set('offsets', offsets); $('fxIn').value = ''; refreshNow(); drawChart(); });
+$('testBeep').addEventListener('click', () => { beep(); notify('テストです'); });
+applySymbolUI(null);
+{ const v = store.get('src', null); if (v) $('src').value = v; }
+const setRange = () => { $('range').value = store.get('range_' + SYM.id, ['BTC', 'ETH'].includes(SYM.id) ? '2' : '0.3'); }; setRange();
+if (!$('src').value) $('src').value = 'auto';
+if (DEMO) setInterval(tick, 250); else { setInterval(tick, 1000); setInterval(liveTick, 70); }
+setInterval(feedWatch, 1500); setInterval(tradesWatch, 3000); setInterval(maybeDraw, 100); startFeed(); openTrades(); tick();
+setInterval(refreshHLMid, 3000); refreshHLMid();
+setInterval(pollTrades, 6000); pollTrades();
+setInterval(() => { if (tf === '1m' || tf === '5m' || DEMO) loadCandles(); }, 10000); setInterval(() => { if (tf === '15m' || tf === '1h') loadCandles(); }, 20000); loadCandles();
+setInterval(loadCtx, 60000); loadCtx(); loadRef(); setInterval(loadRef, 300000); setInterval(() => { try { renderPoints(); renderPlan(); candCreate(Date.now()); candRender(); } catch (e) {} }, 1500);
+
+// ================= 記録(検証用) =================
+var REC = { on: false, buf: [], last: 0, db: null, acc: null, n: 0 };
+function recAccReset() { REC.acc = { tb: 0, ts: 0, nb: 0, ns: 0, hi: null, lo: null, px: null }; }
+recAccReset();
+function recDB() {
+  return REC.db || (REC.db = new Promise((res, rej) => { try { const rq = indexedDB.open('ita_rec', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('snaps', { autoIncrement: true });
+    rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } }));
+}
+async function recFlush() {
+  if (!REC.buf.length) return; const items = REC.buf.splice(0, REC.buf.length);
+  try { const db = await recDB(), tx = db.transaction('snaps', 'readwrite'), st = tx.objectStore('snaps'); items.forEach(x => st.add(x));
+    await new Promise((r, j) => { tx.oncomplete = r; tx.onerror = () => j(tx.error); }); }
+  catch (e) { REC.buf.unshift(...items); $('recStat').textContent = '保存に失敗しました(ブラウザの保存領域を確認してください): ' + e; }
+}
+function recTrade(x) { if (!REC || !REC.on) return; const a = REC.acc, px = x.px + chartOff(); if (x.side === 'B') { a.tb += x.sz; a.nb++; } else { a.ts += x.sz; a.ns++; }
+  a.hi = a.hi == null ? px : Math.max(a.hi, px); a.lo = a.lo == null ? px : Math.min(a.lo, px); a.px = px; }
+function recSnap(L, step, rawOff) {
+  if (!REC || !REC.on) return; const now = Date.now(); if (now - REC.last < 15000) return; REC.last = now;
+  const base = Math.floor(L.mid / step + 1e-9) * step, m = new Map(L.rows.map(r => [+r.price.toFixed(6), r])), g = (p, k) => { const r = m.get(+p.toFixed(6)); return r ? +(+r[k]).toPrecision(3) : 0; };
+  const bid = [], ask = []; for (let k = 0; k < 30; k++) { bid.push(g(base - k * step, 'bid')); ask.push(g(base + k * step, 'ask')); }
+  const a = REC.acc, o = { t: now, sym: SYM.id, src: usedSrc, mid: +L.mid.toFixed(6), step, off: +rawOff.toFixed(6), ref: refPx(), dowc: dowSnap(), bid, ask,
+    tb: +a.tb.toPrecision(4), ts: +a.ts.toPrecision(4), nb: a.nb, ns: a.ns, hi: a.hi, lo: a.lo, px: a.px, th: L.thickBid ? +L.thickBid.p.toFixed(6) : null, ta: L.thickAsk ? +L.thickAsk.p.toFixed(6) : null };
+  recAccReset(); REC.buf.push(o); REC.n++; if (REC.buf.length >= 8) recFlush();
+}
+async function recCount() { try { const db = await recDB(); return await new Promise((r, j) => { const q = db.transaction('snaps').objectStore('snaps').count(); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); }); } catch (e) { return -1; } }
+async function recStatus() {
+  const n = await recCount(); let sz = ''; try { const e = await navigator.storage.estimate(); sz = ' / 使用 ' + (e.usage / 1048576).toFixed(1) + 'MB'; } catch (e) {}
+  $('recStat').textContent = (REC.on ? '● 記録中' : '○ 停止中') + '  ブラウザ内 ' + (n < 0 ? '?' : n.toLocaleString()) + '件' + (REC.saved ? ' / フォルダへ ' + REC.saved.toLocaleString() + '件(約' + (REC.saved * 15 / 86400).toFixed(1) + '日分)' : '') + sz + (REC.on && REC.last ? '  最後 ' + new Date(REC.last).toLocaleTimeString('ja-JP') : '');
+}
+async function recBuildExport() {
+  await recFlush(); const db = await recDB(), parts = []; let cur = [];
+  await new Promise((res, rej) => { const q = db.transaction('snaps').objectStore('snaps').openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return res(); cur.push(JSON.stringify(c.value)); if (cur.length >= 2000) { parts.push(cur.join('\n') + '\n'); cur = []; } c.continue(); }; q.onerror = () => rej(q.error); });
+  if (cur.length) parts.push(cur.join('\n') + '\n');
+  const raw = new Blob(parts, { type: 'text/plain' });
+  return await new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+}
+$('recOn').addEventListener('change', async () => { REC.on = $('recOn').checked; store.set('rec_on', REC.on); if (REC.on) { try { navigator.storage.persist && navigator.storage.persist(); } catch (e) {} recAccReset(); REC.last = 0; } else await recFlush(); recStatus(); });
+$('recExport').addEventListener('click', async () => { try { const blob = await recBuildExport(), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ita_rec_' + new Date().toISOString().slice(0, 10) + '.jsonl.gz'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); } catch (e) { $('recStat').textContent = '書き出しに失敗: ' + e; } });
+$('recClear').addEventListener('click', async () => { if (!confirm('記録したデータを全部消します。よろしいですか?(書き出していない分は戻せません)')) return; try { REC.buf = []; const db = await recDB(), tx = db.transaction('snaps', 'readwrite'); tx.objectStore('snaps').clear(); await new Promise(r => { tx.oncomplete = r; }); } catch (e) {} recStatus(); });
+window.addEventListener('beforeunload', () => { recFlush(); });
+setInterval(() => { recFlush(); recStatus(); }, 5000);
+if (store.get('rec_on', false)) { REC.on = true; $('recOn').checked = true; }
+recStatus();
+
+// ---- 保存先フォルダ(Googleドライブ for desktop の同期フォルダなど)へ書き出す ----
+var recDir = null;
+function cfgDB() { return new Promise((res, rej) => { try { const rq = indexedDB.open('ita_cfg', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv'); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } }); }
+async function kvGet(k) { const db = await cfgDB(); return new Promise((r, j) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result); q.onerror = () => j(q.error); }); }
+async function kvSet(k, v) { const db = await cfgDB(); return new Promise((r, j) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = r; tx.onerror = () => j(tx.error); }); }
+async function recDirPerm(ask) { if (!recDir) return false; try { let p = await recDir.queryPermission({ mode: 'readwrite' }); if (p !== 'granted' && ask) p = await recDir.requestPermission({ mode: 'readwrite' }); return p === 'granted'; } catch (e) { return false; } }
+async function recDirShow() {
+  const el = $('recDirStat'), btn = $('recDirBtn'); if (!recDir) { el.textContent = '保存先: 未設定(いまはこのブラウザの中に保存しています)'; btn.textContent = '保存先フォルダを選ぶ(Googleドライブ)'; return; }
+  const ok = await recDirPerm(false); el.textContent = '保存先: ' + recDir.name + (ok ? ' ✓ 5分ごとに書き出し' : ' ⚠ 接続が切れています(下のボタンで再接続)'); btn.textContent = ok ? '保存先フォルダを変える' : '保存先に再接続する(1クリック)';
+}
+let draining = false;
+async function recDrain() { // ブラウザ内の記録をフォルダへファイルとして書き出し、書けたらブラウザ内から消す
+  if (draining || !(await recDirPerm(false))) return false; draining = true;
+  try { await recFlush(); const db = await recDB(), keys = [], parts = []; let cur = [];
+    await new Promise((res, rej) => { const q = db.transaction('snaps').objectStore('snaps').openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return res(); keys.push(c.key); cur.push(JSON.stringify(c.value)); if (cur.length >= 2000) { parts.push(cur.join('\n') + '\n'); cur = []; } c.continue(); }; q.onerror = () => rej(q.error); });
+    if (!keys.length) return true; if (cur.length) parts.push(cur.join('\n') + '\n');
+    const blob = await new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).blob(), d = new Date(), z = n => String(n).padStart(2, '0');
+    const name = 'ita_rec_' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()) + '.jsonl.gz';
+    const fh = await recDir.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close();
+    const tx = db.transaction('snaps', 'readwrite'), st = tx.objectStore('snaps'); keys.forEach(k => st.delete(k)); await new Promise(r => { tx.oncomplete = r; });
+    REC.saved = (REC.saved || 0) + keys.length; return true;
+  } catch (e) { $('recStat').textContent = '保存先への書き出しに失敗: ' + e; return false; } finally { draining = false; }
+}
+$('recDirBtn').addEventListener('click', async () => {
+  try {
+    if (recDir && !(await recDirPerm(false))) { if (await recDirPerm(true)) await recDrain(); recDirShow(); recStatus(); return; } // 切れた接続を戻すだけ
+    recDir = await window.showDirectoryPicker({ id: 'ita-rec', mode: 'readwrite' }); await kvSet('dir', recDir); await recDrain();
+  } catch (e) { if (e && e.name !== 'AbortError') $('recStat').textContent = 'フォルダを選べませんでした: ' + e; }
+  recDirShow(); recStatus(); });
+(async () => { try { recDir = (await kvGet('dir')) || null; } catch (e) {} recDirShow(); })();
+setInterval(() => { recDrain().then(() => recDirShow()); }, 300000);
+
+// ================= シナリオ(5分ごとに更新) =================
+var scen = { list: [], t: 0, sel: 0, atr: 0, busy: false };
+var wallSeen = new Map();
+const wallAge = (k, p) => { const w = wallSeen.get(k + p.toFixed(4)); return w ? Date.now() - w.first : null; };
+var hist5 = { t: 0, sym: '', data: [] }, c4h = { t: 0, sym: '', data: [] };
+async function fetchHL(interval, ms, signal) { const now = Date.now(); return parseCandles(await hlPost({ type: 'candleSnapshot', req: { coin: SYM.coin, interval, startTime: Math.floor(now - ms), endTime: now } }, signal)); }
+async function scenData() {
+  const now = Date.now();
+  if (DEMO) { const keep = tf; tf = '5m'; const c5 = demoCandles(); tf = keep; const c4 = []; let p = SYM.base * 0.99, seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 120; i > 0; i--) { const o = p; p = o + (rnd() - 0.45) * SYM.base * 0.003; c4.push({ t: Math.floor((now - i * 14400e3) / 14400e3) * 14400e3, o, h: Math.max(o, p) + SYM.base * 0.0008, l: Math.min(o, p) - SYM.base * 0.0008, c: p, v: 1 }); }
+    const sh = SYM.base - p; c4.forEach(c => { c.o += sh; c.h += sh; c.l += sh; c.c += sh; }); return { c5, c4 }; }
+  if (now - hist5.t > 4.5 * 60e3 || hist5.sym !== SYM.id) { const d = await fetchHL('5m', 17 * 86400e3); hist5 = { t: now, sym: SYM.id, data: d }; }
+  if (now - c4h.t > 30 * 60e3 || c4h.sym !== SYM.id) { const d = await fetchHL('4h', 60 * 86400e3); c4h = { t: now, sym: SYM.id, data: d }; }
+  return { c5: hist5.data, c4: c4h.data };
+}
+async function scenUpdate() {
+  if (scen.busy || !lastLadder) return; scen.busy = true;
+  try {
+    const { c5, c4 } = await scenData(); if (!c5 || c5.length < 200) return;
+    const co = chartOff(), sh = c => ({ t: c.t, o: c.o + co, h: c.h + co, l: c.l + co, c: c.c + co }), cc = c5.map(sh), c4s = c4.map(sh), L = lastLadder.L, P = L.mid, A = atrOf(cc.slice(-60), 14), spread = Math.max(0, L.bestAsk - L.bestBid), yen = +$('scYen').value || 10000;
+    const recent = cc.slice(-2000), zs = reversalZones(recent, +$('revN').value, Math.max(P * 0.0005, lastBookStep * 2)), piv = findPivots(recent, 5), tr = trend4h(c4s);
+    let list = buildScenarios({ price: P, atr: A, rows: L.rows, zones: zs, piv, step: lastBookStep, slMult: +$('scSl').value, rr: [2, 3], wallAge, minKinds: $('scMulti').checked ? 2 : 1, max: 8, sideMax: 5 });
+    list.forEach(s => { s.h = histStats(cc, s.entry, s.dir, s.risk, [2, 3], A); const costR = spread / s.risk; s.ev2 = scenEV(s.h, 0, yen, costR); s.ev3 = scenEV(s.h, 1, yen, costR); s.best = s.ev3.evR > s.ev2.evR ? s.ev3 : s.ev2;
+      s.aligned = tr.state === 'range' || (tr.state === 'up' && s.dir === 1) || (tr.state === 'down' && s.dir === -1); s.go = s.best.n >= 5 && s.best.evR > 0 && s.aligned; });
+    list.sort((a, b) => b.best.evR - a.best.evR); list = list.slice(0, 5);
+    scen.list = list; scen.trend = tr; scen.t = Date.now(); scen.atr = A; scen.sel = 0; scen.cx = SYM.id; renderScen(true); chartDirty = true; paperAdd(scen.list, A); try { paperAddNear(A); } catch (e) {}
+  } catch (e) { $('scInfo').textContent = '作成に失敗: ' + (e.message || e); } finally { scen.busy = false; }
+}
+function renderScen(force) {
+  const box = $('scList'); if (!lastLadder) return; const P = lastLadder.L.mid, dp = Math.max(SYM.dp, decOf(lastBookStep)), A = scen.atr, size = ['oz', 'BTC', 'ETH'].includes(SYM.unit), rk = +$('scRisk').value || 0, yen = +$('scYen').value || 10000;
+  const left = scen.t ? Math.max(0, Math.ceil((Math.floor(scen.t / 300000) * 300000 + 300000 - Date.now()) / 1000)) : 0;
+  $('scInfo').textContent = scen.t ? `最終更新 ${new Date(scen.t).toLocaleTimeString('ja-JP')} / 次の更新まで ${Math.floor(left / 60)}分${String(left % 60).padStart(2, '0')}秒 / ATR(5分足)=${fmt(A, dp)}` : '';
+  const tr = scen.trend; if (tr) $('scTrend').textContent = '4時間足のトレンド: ' + ({ up: '上昇', down: '下降', range: 'レンジ' }[tr.state]) + '(' + tr.note + ')→ ' + ({ up: '買いを優先', down: '売りを優先', range: '買いも売りも候補' }[tr.state]);
+  const shown = scen.list.map((s, i) => ({ s, i })).filter(({ s }) => (!$('scEvOnly').checked || s.go) && (!$('scTrendOnly').checked || s.aligned));
+  if (shown.length && !shown.some(x => x.i === scen.sel)) scen.sel = shown[0].i;
+  if (!shown.length) { const m = scen.t ? `<span class="sub"><b>いまは「過去17日への当てはめで期待値がプラス(未検証)の場所」がありません。</b>当てはめの結果がプラスで、過去に5回以上試せた場所が見つからないためです(勝てる場所がない、という意味ではありません)。上の2つのチェックを外すと、ほかの候補(見送りの理由つき)も見られます。5分後に作り直します。</span>` : '<span class="sub">板とチャートを読み込み中…</span>'; if (box._v !== m) { box._v = m; box.innerHTML = m; } return; }
+  const stTxt = { far: 'まだ遠い', near: '接近中', at: '入る場所に来ています', dead: '無効(損切りの値を超えました)', passed: '入る場所を通り過ぎました' };
+  const evl = (e, nm) => `<div class="lv"><b>${nm}</b> ${e.wins}/${e.n}回が利確(${Math.round(e.p * 100)}%) → <b style="color:${e.evR > 0 ? 'var(--buy)' : 'var(--sell)'}">当てはめの期待値(未検証) ${e.evR >= 0 ? '+' : ''}${e.evR.toFixed(2)}R ≒ ${e.evYen >= 0 ? '+' : ''}${Math.round(e.evYen).toLocaleString()}円</b> <span class="sub">(分岐の勝率 ${(e.breakeven * 100).toFixed(1)}%)</span></div>`;
+  const html = shown.map(({ s, i }) => { const st = scenStatus(s, P, A), up = s.dir === 1, rs = s.risk, dist = (s.entry - P);
+    const qty = size && rk > 0 ? `・数量の目安 約${fmt(rk / rs, rk / rs < 1 ? 3 : 1)} ${SYM.unit}(損失が約$${rk}になる量)` : '';
+    const ob = s.ob1.length ? `<div class="warnt">⚠ 利確1の手前に壁があります(${s.ob1.map(p => fmt(p, dp)).join('・')})=途中で止まりやすい</div>` : (s.ob2.length ? `<div class="warnt">⚠ 利確2の手前に壁(${s.ob2.map(p => fmt(p, dp)).join('・')})</div>` : '');
+    const why = s.go ? '△ 参考: 過去17日への当てはめではプラス(未検証・先読みを含む)' : !s.aligned ? '✖ 見送り(4時間足のトレンドと逆向き)' : s.best.n < 5 ? `✖ 見送り(過去に試せた回数が少ない: ${s.best.n}回)` : '✖ 見送り(当てはめの期待値がマイナス)';
+    return `<div class="sc ${up ? 'b' : 's'} ${i === scen.sel ? 'sel' : ''} ${st === 'dead' || !s.go ? 'deadc' : ''}" data-i="${i}">
+      <div class="h">${'①②③④⑤'[i]} ${up ? '買い' : '売り'}(${up ? '下の支えで反発を狙う' : '上の壁で反落を狙う'})<span class="st ${st}">${stTxt[st]}</span></div>
+      <div class="h" style="color:${s.go ? 'var(--buy)' : 'var(--sub)'}">${why}</div>
+      <div class="lv"><b>入る</b>${fmt(s.entry, dp)}(指値)  <span class="sub">現在値から ${dist > 0 ? '+' : ''}${fmt(dist, dp)}(ATRの${s.d.toFixed(1)}倍)</span></div>
+      <div class="lv"><b style="color:var(--sell)">損切り</b>${fmt(s.sl, dp)}  <span class="sub">損失幅 ${fmt(rs, dp)}</span></div>
+      <div class="lv"><b style="color:var(--buy)">利確1</b>${fmt(s.tp1, dp)}  <span class="sub">利益幅 ${fmt(2 * rs, dp)}(1対2)</span></div>
+      <div class="lv"><b style="color:var(--buy)">利確2</b>${fmt(s.tp2, dp)}  <span class="sub">利益幅 ${fmt(3 * rs, dp)}(1対3)</span></div>
+      <div class="sub">過去17日の5分足で、この線に来た回数: <b>${s.h.n}回</b>(同じ入り方をして)</div>
+      ${evl(s.ev2, '1対2')}${evl(s.ev3, '1対3')}
+      <div class="sub">根拠の照合: ${[['board', '板'], ['zone', '反転ゾーン'], ['pivot', '過去の山谷']].map(([k, n]) => `<b style="color:${s.kinds.includes(k) ? 'var(--buy)' : 'var(--sub)'}">${n}${s.kinds.includes(k) ? '✓' : '–'}</b>`).join('  ')}${s.kinds.length >= 3 ? '  ★3つ一致' : ''}</div>
+      <div class="sub">根拠: ${s.ev.join(' / ')}${qty}</div>${ob}</div>`; }).join('');
+  try { renderPlan(); } catch (e) {}
+  if (force || box._v !== html) { box._v = html; box.innerHTML = html; box.querySelectorAll('.sc').forEach(el => el.addEventListener('click', () => { scen.sel = +el.dataset.i; box._v = ''; renderScen(true); chartDirty = true; })); }
+}
+$('scNow').addEventListener('click', () => scenUpdate());
+$('scSl').addEventListener('change', () => scenUpdate());
+$('scMulti').addEventListener('change', () => scenUpdate());
+['scEvOnly', 'scTrendOnly'].forEach(id => { const v = store.get(id, null); if (v !== null) $(id).checked = v; $(id).addEventListener('change', () => { store.set(id, $(id).checked); renderScen(true); chartDirty = true; }); });
+$('scYen').addEventListener('change', () => { store.set('scYen', +$('scYen').value); scenUpdate(); });
+{ const v = store.get('scYen', null); if (v) $('scYen').value = v; }
+$('scRisk').addEventListener('change', () => { store.set('scRisk', +$('scRisk').value); renderScen(true); });
+$('scShow').addEventListener('change', () => { drawChart(); });
+{ const v = store.get('scRisk', null); if (v) $('scRisk').value = v; }
+function scenLoop() { // 5分の区切りで作り直す
+  const c = scen.cx && scen.cx !== SYM.id; if (c) { scen.list = []; scen.t = 0; scen.cx = SYM.id; }
+  if (lastLadder && (!scen.t || Math.floor(Date.now() / 300000) > Math.floor(scen.t / 300000))) scenUpdate(); else renderScen(false); }
+setInterval(scenLoop, 1000);
+
+// ================= デモ売買(仮想の注文で自動検証) =================
+var paper = { list: [], acc: { hi: null, lo: null }, db: null };
+function pDB() { return paper.db || (paper.db = new Promise((res, rej) => { try { const rq = indexedDB.open('ita_paper', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('t', { keyPath: 'id' }); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } })); }
+async function pSave(t) { try { const db = await pDB(), tx = db.transaction('t', 'readwrite'); tx.objectStore('t').put(t); } catch (e) {} }
+async function pLoad() { try { const db = await pDB(); paper.list = await new Promise((r, j) => { const q = db.transaction('t').objectStore('t').getAll(); q.onsuccess = () => r(q.result || []); q.onerror = () => j(q.error); }); paper.list.forEach(t => { if (t.v === 'cand' && t.status === 'cand') { t.status = 'cand_done'; t.res = 'lost'; t.doneT = Date.now(); pSave(t); } }); } catch (e) {} paperRender(); }
+function paperTrade(x) { if (!paper) return; const a = paper.acc, px = x.px + chartOff(); a.hi = a.hi == null ? px : Math.max(a.hi, px); a.lo = a.lo == null ? px : Math.min(a.lo, px); candAcc.hi = candAcc.hi == null ? px : Math.max(candAcc.hi, px); candAcc.lo = candAcc.lo == null ? px : Math.min(candAcc.lo, px); }
+const candAcc = { hi: null, lo: null }, candSeen = new Map();
+
+
+// ===== 候補の的中記録(挙げた場所が、結果として正しかったか)=====
+// 画面に出した場所(ポイント一覧)と、ランダムな場所(対照)を、取引とは関係なく、すべて追跡する。
+//  触れたあと30分以内に、元の向きへ1ATR戻れば『反転(的中)』、反対へ1ATR抜ければ『突破(外れ)』、どちらでもなければ『中立』。触れなければ『未到達』。
+function candCreate(now) {
+  if (!paper || !$('paperOn').checked || typeof scen === 'undefined' || !scen || !scen.atr || !lastLadder) return; const A = scen.atr, P = lastLadder.L.mid, PP = computePoints(), pk = planPick(), np = nearPlans(), tolM = 0.3 * A;
+  const live = paper.list.filter(t => t.v === 'cand' && t.status === 'cand' && t.sym === SYM.id);
+  PP.pts.forEach(o => { const side = o.p > P ? 'res' : 'sup', key = SYM.id + side + Math.round(o.p / tolM), seen = candSeen.get(key); if (seen && now - seen < 45 * 60e3) return; if (Math.abs(o.p - P) < 0.25 * A || live.length >= 60) return;
+    candSeen.set(key, now); const main = (pk.L && Math.abs(pk.L.entry - o.p) <= tolM) ? 'L' : (pk.S && Math.abs(pk.S.entry - o.p) <= tolM) ? 'S' : '', near = !!((np.L && Math.abs(np.L.entry - o.p) <= tolM) || (np.S && Math.abs(np.S.entry - o.p) <= tolM));
+    const t = { id: 'c_' + now + '_' + SYM.id + '_' + Math.round(o.p / tolM), v: 'cand', status: 'cand', t0: now, sym: SYM.id, level: o.p, side, tags: o.tags, ntags: o.n, dist0: +(Math.abs(o.p - P) / A).toFixed(2), atr: A, trend: scen.trend ? scen.trend.state : '', main, near, rnd: false, off: +chartOff().toFixed(4), src: usedSrc, ver: 'v39', dow: dowFull(), dowc: dowSnap(), cfix: cfixInfo(), touched: false, fav: 0, adv: 0 };
+    paper.list.push(t); pSave(t); });
+  // 対照: 各候補と「同じ時刻・同じ向き・近い距離」で、近くに根拠のない位置を1つずつ(位置の分布を候補とそろえる)
+  paper.list.filter(t => t.v === 'cand' && !t.rnd && t.status === 'cand' && t.t0 === now && !t.ctl).forEach(c => { t0c(c); });
+  function t0c(c) { for (let k = 0; k < 8; k++) { const dd = Math.max(0.3, c.dist0 + (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.4)), lv = c.side === 'res' ? P + dd * A : P - dd * A; if (PP.pts.some(o => Math.abs(o.p - lv) <= tolM)) continue;
+      const t = { id: 'cr_' + now + '_' + SYM.id + '_' + c.id.slice(-8) + '_' + k, v: 'cand', status: 'cand', t0: now, sym: SYM.id, level: lv, side: c.side, tags: [], ntags: 0, dist0: +dd.toFixed(2), atr: A, trend: scen.trend ? scen.trend.state : '', main: '', near: false, rnd: true, ctlFor: c.id, off: +chartOff().toFixed(4), src: usedSrc, ver: 'v39', dow: dowFull(), dowc: dowSnap(), cfix: cfixInfo(), touched: false, fav: 0, adv: 0 }; paper.list.push(t); pSave(t); c.ctl = true; return; } }
+}
+function candTick(L, now) {
+  if (!paper) return; const lowAll = Math.min(L.bestBid, L.bestAsk, candAcc.lo == null ? Infinity : candAcc.lo), highAll = Math.max(L.bestBid, L.bestAsk, candAcc.hi == null ? -Infinity : candAcc.hi); candAcc.hi = null; candAcc.lo = null; let changed = false;
+  for (const t of paper.list) {
+    if (t.v !== 'cand' || t.status !== 'cand' || t.sym !== SYM.id) continue; const A = t.atr, res = t.side === 'res';
+    if (!t.touched) {
+      if (now - t.t0 > 90 * 60e3) { t.status = 'cand_done'; t.res = 'untouched'; t.doneT = now; pSave(t); changed = true; continue; }
+      if (res ? highAll >= t.level : lowAll <= t.level) { t.touched = true; t.touchT = now; t.tt = +((now - t.t0) / 60e3).toFixed(1); pSave(t); changed = true; } continue; }
+    if (t.touchT === now) continue;
+    const fav = (res ? t.level - lowAll : highAll - t.level) / A, adv = (res ? highAll - t.level : t.level - lowAll) / A; t.fav = Math.max(t.fav, +fav.toFixed(2)); t.adv = Math.max(t.adv, +adv.toFixed(2));
+    const fin = r => { t.status = 'cand_done'; t.res = r; t.doneT = now; t.mins = +((now - t.touchT) / 60e3).toFixed(1); pSave(t); changed = true; };
+    if (t.adv >= 1) fin('break'); else if (t.fav >= 1) fin('bounce'); else if (now - t.touchT > 30 * 60e3) fin('neutral'); }
+  if (changed) candRender();
+}
+let candHtml = '';
+function candRender() {
+  const el = $('candInfo'); if (!el || !paper) return; const c = paper.list.filter(t => t.v === 'cand' && t.sym === SYM.id), act = c.filter(t => t.status === 'cand').length, dn = c.filter(t => t.status === 'cand_done'), cnt = (r, rnd) => dn.filter(t => t.res === r && !!t.rnd === rnd).length;
+  const fmtG = rnd => { const b = cnt('bounce', rnd), k = cnt('break', rnd), n = cnt('neutral', rnd), u = cnt('untouched', rnd), tt = b + k + n; return `${tt ? '触れた' + tt + '件 → 反転 ' + b + '(' + Math.round(b / tt * 100) + '%)・突破 ' + k + '(' + Math.round(k / tt * 100) + '%)・中立 ' + n : '触れた0件'}・未到達 ${u}`; };
+  const html = `候補の的中記録(画面に出した場所): ${fmtG(false)}　／　対照(ランダムな場所): ${fmtG(true)}　／　追跡中 ${act}件`; if (html !== candHtml) { candHtml = html; el.textContent = html; }
+}
+// 近い案(いちばん近い買い場・売り場)を、別枠(v='n_rr2' / 'n_rr3')で記録する。既存の記録とは混ぜない
+function paperAddNear(A) {
+  if (!$('paperOn').checked) return; const np = nearPlans(), pk = planPick(), list = [];
+  [[np.L, pk.L], [np.S, pk.S]].forEach(([q, m]) => { if (!q || q.d > 2.5) return; if (m && Math.abs(m.entry - q.entry) <= 0.3 * A) return;   // 通常のシナリオと同じ場所は、そちらで記録済み
+    list.push({ dir: q.dir, entry: q.entry, sl: q.sl, tp1: q.tp1, tp2: q.tp2, risk: q.risk, kinds: ['near'], score: 0, ev: [], d: q.d, w: 0, ob1: [], ob2: [], go: false, aligned: false, h: null }); });
+  if (list.length) paperAdd(list, A, true);
+}
+function paperAdd(list, A, near) {
+  if (!$('paperOn').checked) return; const now = Date.now(), isN = t => String(t.v).startsWith('n_');
+  list.forEach((s, i) => {
+    const dup = paper.list.some(t => t.sym === SYM.id && t.dir === s.dir && Math.abs(t.entry - s.entry) < 0.3 * A && (t.status === 'pending' || t.status === 'open' || now - t.t0 < 10 * 60e3) && (near || !isN(t))); if (dup) return;
+    const ext = (() => { try { const Lx = lastLadder && lastLadder.L, mid = Lx ? Lx.mid : null; let imb = null, flow = null;
+        if (Lx && Lx.rows) { let b = 0, a = 0; Lx.rows.forEach(r => { if (Math.abs(r.price - mid) <= A) { b += r.bid || 0; a += r.ask || 0; } }); if (b + a > 0) imb = +(((b - a) / (b + a)) * s.dir).toFixed(3); }
+        const cut = now - 5 * 60e3; let buy = 0, sell = 0; trades.forEach(x => { if (x.t >= cut) { if (x.side === 'B') buy += x.sz; else sell += x.sz; } }); if (buy + sell > 0) flow = +(((buy - sell) / (buy + sell)) * s.dir).toFixed(3);
+        return { w: +(s.w || 0).toFixed(2), ob1: (s.ob1 || []).length, ob2: (s.ob2 || []).length, d0: +(s.d || 0).toFixed(2), sp0: Lx ? +Math.max(0, Lx.bestAsk - Lx.bestBid).toFixed(4) : null, imb, flow, slSel: $('scSl').value, multi: $('scMulti').checked, imbRaw: imb == null ? null : +(imb * s.dir).toFixed(3), off: +chartOff().toFixed(4), ver: 'v39', dow: dowFull(), dowc: dowSnap(), cfix: cfixInfo(), ...(() => { try { const P = computePoints(), tg = [...new Set(P.raw.filter(o => Math.abs(o.p - s.entry) <= P.tol).map(o => o.tag))]; return { tags: tg, ntags: tg.length }; } catch (e) { return {}; } })() }; } catch (e) { return { ver: 'v39' }; } })();
+    (near ? [['n_rr2', s.tp1, 2, null], ['n_rr3', s.tp2, 3, null]] : [['rr2', s.tp1, 2, s.ev2], ['rr3', s.tp2, 3, s.ev3]]).forEach(([v, tp, rr, ev]) => { const t = { nh: s.h ? s.h.n : 0, estP: ev ? +ev.p.toFixed(3) : null, estEV: ev ? +ev.evR.toFixed(3) : null, go: !!s.go, aligned: !!s.aligned, trend: scen.trend ? scen.trend.state : '', id: now + '_' + i + '_' + v, t0: now, sym: SYM.id, v, rr, dir: s.dir, entry: s.entry, sl: s.sl, tp, risk: s.risk, kinds: s.kinds, nk: s.kinds.length, rank: i + 1, score: +s.score.toFixed(2), atr: A, status: 'pending', src: usedSrc };
+      Object.assign(t, ext); paper.list.push(t); pSave(t); });
+    // 半分ずつ2ロットで入る版: 第一利確=1R(半分決済)→残りの損切りを動かして第二利確=3Rを狙う
+    (near ? [] : [['sp_e', '建値へ'], ['sp_c', '建値+スプレッド'], ['sp_t', '第一利確へ']]).forEach(([v, be]) => { const t = { nh: s.h ? s.h.n : 0, estP: null, estEV: null, go: !!s.go, aligned: !!s.aligned, trend: scen.trend ? scen.trend.state : '', id: now + '_' + i + '_' + v, t0: now, sym: SYM.id, v, be, rr: 3, dir: s.dir, entry: s.entry, sl: s.sl, tp: s.entry + s.dir * 3 * s.risk, tp1: s.entry + s.dir * s.risk, risk: s.risk, kinds: s.kinds, nk: s.kinds.length, rank: i + 1, score: +s.score.toFixed(2), atr: A, status: 'pending', stage: 0, src: usedSrc };
+      Object.assign(t, ext); paper.list.push(t); pSave(t); });
+  });
+  paperRender();
+}
+function paperTick(L, now) {
+  if (!paper) return; const a = paper.acc, lowAll = Math.min(L.bestBid, L.bestAsk, a.lo == null ? Infinity : a.lo), highAll = Math.max(L.bestBid, L.bestAsk, a.hi == null ? -Infinity : a.hi), mid = L.mid, spread = Math.max(0, L.bestAsk - L.bestBid);
+  paper.acc = { hi: null, lo: null }; let changed = false;
+  paper.mids = (paper.mids || []).filter(x => x[0] >= now - 6 * 60e3); paper.mids.push([now, mid]);
+  for (const t of paper.list) {
+    if (t.sym !== SYM.id || (t.status !== 'pending' && t.status !== 'open')) continue;
+    const up = t.dir === 1;
+    if (t.status === 'pending') {
+      if (now - t.t0 > 20 * 60e3) { t.status = 'cancel'; t.why = '期限切れ'; changed = true; pSave(t); continue; }
+      if (up ? lowAll <= t.entry : highAll >= t.entry) { t.status = 'open'; t.fillT = now; t.spread = spread; try { let b = 0, a = 0; L.rows.forEach(r => { if (Math.abs(r.price - L.mid) <= (t.atr || 1)) { b += r.bid || 0; a += r.ask || 0; } }); if (b + a > 0) { t.imbRawF = +((b - a) / (b + a)).toFixed(3); t.imbF = +(t.imbRawF * t.dir).toFixed(3); } const cut = now - 5 * 60e3; let bu = 0, se = 0; trades.forEach(x => { if (x.t >= cut) { if (x.side === 'B') bu += x.sz; else se += x.sz; } }); if (bu + se > 0) t.flowF = +(((bu - se) / (bu + se)) * t.dir).toFixed(3); t.offF = +chartOff().toFixed(4); t.srcF = usedSrc; } catch (e) {} { const m5 = paper.mids.find(x => x[0] < now - 60e3); t.appr = m5 ? +(((m5[1] - t.entry) * t.dir) / t.risk).toFixed(2) : null; } changed = true; } else continue;
+    }
+    const fav = (up ? highAll - t.entry : t.entry - lowAll) / t.risk, adv = (up ? t.entry - lowAll : highAll - t.entry) / t.risk, upd = () => { if (t.fillT !== now && t.status === 'open') { t.mfe = Math.max(t.mfe || 0, +fav.toFixed(3)); t.mae = Math.max(t.mae || 0, +adv.toFixed(3)); } };
+    if (t.v.startsWith('sp_')) { // 2ロット版(同じ瞬間に損切りと利確なら損切りを優先)
+      const cost = (t.spread || 0) / t.risk, to2 = now - t.fillT > 3 * 3600e3, fin = (r1, r2, res) => { t.r1 = +(r1 - cost).toFixed(3); t.r2 = +(r2 - cost).toFixed(3); t.R = +((t.r1 + t.r2) / 2).toFixed(3); t.res = res; t.status = 'done'; t.doneT = now; changed = true; pSave(t); };
+      if (!t.stage) {
+        if (up ? lowAll <= t.sl : highAll >= t.sl) fin(-1, -1, 'sl');
+        else if (up ? highAll >= t.tp1 : lowAll <= t.tp1) { t.stage = 1; t.fill1T = now; t.be = t.be || '建値へ'; t.beP = t.v === 'sp_t' ? t.tp1 : t.v === 'sp_c' ? t.entry + t.dir * (t.spread || 0) : t.entry; changed = true; pSave(t); }
+        else if (to2) fin((mid - t.entry) * t.dir / t.risk, (mid - t.entry) * t.dir / t.risk, 'to');
+      } else if (t.fill1T !== now) {
+        const beHit = up ? lowAll <= t.beP : highAll >= t.beP, tp2Hit = up ? highAll >= t.tp : lowAll <= t.tp, br = (t.beP - t.entry) * t.dir / t.risk;
+        if (beHit) fin(1, br, 'tp1be'); else if (tp2Hit) fin(1, 3, 'tp2'); else if (to2) fin(1, (mid - t.entry) * t.dir / t.risk, 'to1');
+      }
+      upd(); continue;
+    }
+    const slHit = up ? lowAll <= t.sl : highAll >= t.sl, tpHit = up ? highAll >= t.tp : lowAll <= t.tp, to = now - t.fillT > 3 * 3600e3;
+    if (slHit || tpHit || to) { // 同じ瞬間に両方なら損切りを優先(厳しめ)
+      const raw = slHit ? -1 : tpHit ? t.rr : (mid - t.entry) * t.dir / t.risk;
+      t.R = +(raw - (t.spread || 0) / t.risk).toFixed(3); t.res = slHit ? 'sl' : tpHit ? 'tp' : 'to'; t.status = 'done'; t.doneT = now; changed = true; pSave(t);
+    } else { upd(); if (changed) pSave(t); }
+  }
+  if (changed) paperRender();
+}
+let paperRT = 0;
+function paperRender() {
+  const fm = (n, d = 2) => (n >= 0 ? '+' : '') + n.toFixed(d), cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+  const done = paper.list.filter(t => t.status === 'done' && t.sym === SYM.id);
+  const sess = t => { const h = new Date(t.t0 || t.doneT).getUTCHours(); return h < 7 ? 0 : h < 13 ? 1 : h < 21 ? 2 : 3; }, atrs = done.map(t => t.atr).filter(x => x > 0).sort((a, b) => a - b), atrMed = atrs.length ? atrs[Math.floor(atrs.length / 2)] : 0;
+  const groups = [['すべて', t => true], ['当てはめプラス&トレンド一致(未検証)', t => t.go === true], ['当てはめでは見送りと判定したもの', t => t.go === false], ['根拠3つ一致(★)', t => t.nk >= 3], ['根拠2つ一致', t => t.nk === 2], ['上位2位の候補だけ', t => t.rank <= 2],
+    ['板が根拠に入っている', t => (t.kinds || []).includes('board')], ['板は根拠に入っていない', t => !(t.kinds || []).includes('board')],
+    ['反転ゾーンが根拠に入っている', t => (t.kinds || []).includes('zone')], ['反転ゾーンは入っていない', t => !(t.kinds || []).includes('zone')],
+    ['過去の山谷が根拠に入っている', t => (t.kinds || []).includes('pivot')], ['過去の山谷は入っていない', t => !(t.kinds || []).includes('pivot')],
+    ['買い', t => t.dir === 1], ['売り', t => t.dir === -1],
+    ['アジア時間(日本9〜16時)', t => sess(t) === 0], ['ロンドン時間(日本16〜22時)', t => sess(t) === 1], ['NY時間(日本22〜翌6時)', t => sess(t) === 2], ['閑散(日本6〜9時)', t => sess(t) === 3],
+    ['値動きが大きい(ATR上位半分)', t => t.atr >= atrMed], ['値動きが小さい(ATR下位半分)', t => t.atr < atrMed],
+    ['50ドル刻みの数字の近く(±1ドル)', t => t.entry > 1000 && Math.abs(t.entry - Math.round(t.entry / 50) * 50) <= 1], ['50ドル刻みの数字から遠い', t => t.entry > 1000 && Math.abs(t.entry - Math.round(t.entry / 50) * 50) > 1],
+    ['[v27〜] 勢いよく突っ込んだ(5分前が1R以上 離れていた)', t => t.appr != null && t.appr >= 1], ['[v27〜] ゆっくり来た(1R未満)', t => t.appr != null && t.appr < 1],
+    ['[v27〜] 板の偏りが取引に有利', t => t.imb != null && t.imb > 0.1], ['[v27〜] 板の偏りが取引に不利', t => t.imb != null && t.imb < -0.1],
+    ['[v27〜] 約定の流れが取引に有利', t => t.flow != null && t.flow > 0.1], ['[v27〜] 約定の流れが取引に不利', t => t.flow != null && t.flow < -0.1],
+    ['[v27〜] 利確方向に厚い壁なし', t => t.ob1 != null && t.ob1 === 0], ['[v27〜] 利確方向に厚い壁あり', t => t.ob1 != null && t.ob1 > 0], ['4時間足のトレンドと同じ向き', t => t.aligned === true], ['トレンドと逆向き・横ばい', t => t.aligned === false]];
+  const VS = [['rr2', '1対2で全部'], ['rr3', '1対3で全部'], ['sp_e', '半分ずつ→建値へ'], ['sp_c', '半分ずつ→建値+スプレッド'], ['sp_t', '半分ずつ→第一利確へ']];
+  $('paperHead').innerHTML = '<tr><th rowspan="2">集計(終わった取引)</th>' + VS.map(([v, n]) => `<th colspan="3">${n}</th>`).join('') + '</tr><tr>' + VS.map(() => '<th>回数</th><th>勝率</th><th>平均R</th>').join('') + '</tr>';
+  $('paperBody').innerHTML = groups.map(([n, f]) => { const cell = v => { const r = done.filter(t => t.v === v && f(t)).map(t => t.R); if (!r.length) return '<td>0</td><td>-</td><td>-</td>'; const m = r.reduce((s, x) => s + x, 0) / r.length;
+      return `<td>${r.length}</td><td>${Math.round(r.filter(x => x > 0).length / r.length * 100)}%</td><td class="${cls(m)}">${fm(m, 3)}</td>`; };
+    return `<tr><td>${n}</td>${VS.map(([v]) => cell(v)).join('')}</tr>`; }).join('');
+  { const sp = done.filter(t => t.v.startsWith('sp_')), n1 = sp.filter(t => t.v === 'sp_e'), cnt = (v, r) => done.filter(t => t.v === v && t.res === r).length;
+    $('paperSplit').textContent = n1.length ? `半分ずつ入った結果の内訳(建値へ版): 損切り${cnt('sp_e', 'sl')}件 / 第一利確のあと建値で止まった${cnt('sp_e', 'tp1be')}件 / 第二利確まで届いた${cnt('sp_e', 'tp2')}件 / 時間切れ${cnt('sp_e', 'to') + cnt('sp_e', 'to1')}件。1対2・1対3の全部利確と、平均Rを見比べてください。` : '半分ずつ入る版の結果は、終わった取引が出たら出ます。'; }
+  { const sl = done.filter(t => t.v === 'rr2' && t.res === 'sl' && t.mfe != null), n = sl.length, c = x => sl.filter(t => t.mfe >= x).length;
+    $('paperMfe').textContent = n ? `損切りになった取引(1対2)${n}件が、損切りの前に利益側へ動いた最大の幅(平均${(sl.reduce((a, t) => a + t.mfe, 0) / n).toFixed(2)}R): 0.5R以上 ${c(0.5)}件 / 1R以上 ${c(1)}件 / 1.5R以上 ${c(1.5)}件。1R以上に届いてから損切りになった取引が多いなら、第一利確で半分取る形が効きます。ほとんど動かず損切りなら、入り方の見直しです。` : '損切りの前にどこまで利益側へ動いたかは、この版から記録します(損切りの取引がたまると出ます)。'; }
+  { const w = done.filter(t => t.v === 'rr2' && t.res === 'tp' && t.mae != null), n = w.length;
+    $('paperMae').textContent = n ? `1対2で勝った取引${n}件が、勝つ前に損切り側へ逆行した最大の幅(平均${(w.reduce((a, t) => a + t.mae, 0) / n).toFixed(2)}R): 0.5R以上 ${w.filter(t => t.mae >= 0.5).length}件 / 0.8R以上 ${w.filter(t => t.mae >= 0.8).length}件。0.8R以上まで逆行して勝つ取引が多いなら、損切りを少し浅くすると勝ちが減ります(損切りは動かさない前提)。` : '勝った取引が損切り側へどこまで逆行したかは、この版から記録します(勝った取引がたまると出ます)。'; }
+  { const cal = v => { const r = done.filter(t => t.v === v && t.estP != null && t.nh >= 5); if (r.length < 5) return null; return { n: r.length, est: r.reduce((s, t) => s + t.estP, 0) / r.length, act: r.filter(t => t.R > 0).length / r.length }; }, c2 = cal('rr2'), c3 = cal('rr3');
+    $('paperCal').textContent = (c2 || c3) ? '見積もりの答え合わせ(過去の同じ入り方から見積もった勝率 対 実際の勝率): ' + [c2 && `1対2 見積もり${Math.round(c2.est * 100)}% → 実際${Math.round(c2.act * 100)}%(${c2.n}件)`, c3 && `1対3 見積もり${Math.round(c3.est * 100)}% → 実際${Math.round(c3.act * 100)}%(${c3.n}件)`].filter(Boolean).join(' / ') : '見積もりの答え合わせは、終わった取引が5件以上になったら出ます。'; }
+  const pend = paper.list.filter(t => t.status === 'pending' && t.v === 'rr2' && t.sym === SYM.id).length, open = paper.list.filter(t => t.status === 'open' && t.v === 'rr2' && t.sym === SYM.id).length;
+  { const el = $('paperNear'); if (el) { const nr = v => done.filter(t => t.v === v && t.sym === SYM.id).map(t => t.R), f = (nm, r) => r.length ? `${nm}: ${r.length}件・勝率${Math.round(r.filter(x => x > 0).length / r.length * 100)}%・平均${(r.reduce((a, b) => a + b, 0) / r.length >= 0 ? '+' : '') + (r.reduce((a, b) => a + b, 0) / r.length).toFixed(2)}R` : `${nm}: まだ0件`; el.textContent = '近い案(別枠・参考): ' + f('1対2', nr('n_rr2')) + ' / ' + f('1対3', nr('n_rr3')); } }
+  $('paperInfo').textContent = `待ち ${pend}件 / 保有 ${open}件 / 終了 ${done.filter(t => t.v === 'rr2').length}件`;
+  const dp = Math.max(SYM.dp, decOf(lastBookStep || 1));
+  $('paperList').innerHTML = paper.list.filter(t => t.status === 'done' && t.sym === SYM.id && t.v === 'rr2').slice(-12).reverse().map(t => { const t3 = paper.list.find(x => x.id === t.id.replace('rr2', 'rr3'));
+    return `<div><span>${new Date(t.doneT).toLocaleTimeString('ja-JP')}</span><span>${t.dir === 1 ? '買い' : '売り'} ${fmt(t.entry, dp)}</span><span>根拠${t.nk}つ・${t.rank}位</span><span class="${t.R > 0 ? 'pos' : 'neg'}" style="font-weight:700">1対2: ${t.res === 'tp' ? '利確' : t.res === 'sl' ? '損切り' : '時間切れ'} ${fm(t.R, 2)}R</span>${(() => { const q = paper.list.find(x => x.id === t.id.replace('rr2', 'sp_e')); return q && q.status === 'done' ? `<span>半分ずつ(建値へ): ${{ sl: '損切り', tp1be: '第一利確→建値', tp2: '第二利確まで', to: '時間切れ', to1: '第一利確→時間切れ' }[q.res]} ${fm(q.R, 2)}R</span>` : ''; })()}${t3 && t3.status === 'done' ? `<span>1対3: ${t3.res === 'tp' ? '利確' : t3.res === 'sl' ? '損切り' : '時間切れ'} ${fm(t3.R, 2)}R</span>` : ''}</div>`; }).join('') || '<span class="sub">まだ終わった取引はありません。候補が価格に届いて、利確か損切りになるまで待ちます。</span>';
+}
+$('paperOn').addEventListener('change', () => store.set('paperOn', $('paperOn').checked)); { const v = store.get('paperOn', null); if (v !== null) $('paperOn').checked = v; }
+$('paperExport').addEventListener('click', () => { const blob = new Blob([paper.list.map(t => JSON.stringify(t)).join('\n') + '\n'], { type: 'text/plain' }), a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ita_paper_' + new Date().toISOString().slice(0, 10) + '.jsonl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); });
+$('paperClear').addEventListener('click', async () => { if (!confirm('デモ売買の結果を全部消します。よろしいですか?(書き出していない分は戻せません)')) return; paper.list = []; try { const db = await pDB(), tx = db.transaction('t', 'readwrite'); tx.objectStore('t').clear(); } catch (e) {} paperRender(); });
+async function paperWriteFolder() { try { if (!recDir || !(await recDirPerm(false)) || !paper.list.length) return; const fh = await recDir.getFileHandle('ita_paper_' + SYM.id + '.jsonl', { create: true }), w = await fh.createWritable(); await w.write(paper.list.filter(t => t.sym === SYM.id).map(t => JSON.stringify(t)).join('\n') + '\n'); await w.close(); } catch (e) {} }
+setInterval(() => { paperWriteFolder(); }, 300000);
+setInterval(() => { if (Date.now() - paperRT > 3000) { paperRT = Date.now(); paperRender(); } }, 3000);
+pLoad();
+
+// ================= 板を広く見る / 動かし続ける仕組み =================
+let wideSaved = null;
+$('wideBtn').addEventListener('click', () => {
+  if (!wideSaved) { wideSaved = { range: $('range').value, step: $('step').value }; $('range').value = '2';
+    const mid = srcMid || SYM.base, span = mid * 0.04; let pick = null; for (const o of $('step').options) { if (span / +o.value <= 70) { pick = o.value; break; } } if (pick) $('step').value = pick; $('wideBtn').textContent = '元の表示に戻す'; }
+  else { $('range').value = wideSaved.range; $('step').value = wideSaved.step; wideSaved = null; $('wideBtn').textContent = '板を広く見る(±2%)'; }
+  prev = new Map(); flow.clear(); startFeed(); refreshNow();
+});
+var wl = null;
+async function wake() { try { if ($('wakeOn').checked && !wl && document.visibilityState === 'visible' && navigator.wakeLock) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => { wl = null; }); } else if (!$('wakeOn').checked && wl) { await wl.release(); wl = null; } } catch (e) {} }
+{ const v = store.get('wakeOn', null); if (v !== null) $('wakeOn').checked = v; }
+$('wakeOn').addEventListener('change', () => { store.set('wakeOn', $('wakeOn').checked); wake(); });
+document.addEventListener('visibilitychange', () => { wake(); if (!document.hidden) { liveTick(); chartDirty = true; } });
+wake();
+(function keepAlive() {
+  try { navigator.locks && navigator.locks.request('ita-keepalive', () => new Promise(() => {})); } catch (e) {}
+  try { const w = new Worker(URL.createObjectURL(new Blob(['let n=0;setInterval(()=>postMessage(++n),500)'], { type: 'text/javascript' })));
+    w.onmessage = e => { const n = e.data; try { liveTick(); maybeDraw(); if (n % 2 === 0) { tick(); scenLoop(); } if (n % 3 === 0) feedWatch(); if (n % 6 === 0) tradesWatch(); } catch (x) {} }; } catch (e) {}
+})();
+
+// ================= ダウ理論パネル(時間足ごとの向き・境界ライン・出来高・板) =================
+// 定義バージョン: dow2(記録の dow.v に入る)。判定コードの正本は dow.js(ビルドでこのファイルの前に取り込む)。
+var DOW_TFS = [['4h', '4時間', 14400e3, 60 * 86400e3, 30 * 60e3], ['1h', '1時間', 3600e3, 21 * 86400e3, 8 * 60e3], ['30m', '30分', 1800e3, 10 * 86400e3, 4 * 60e3], ['15m', '15分', 900e3, 5 * 86400e3, 2 * 60e3], ['5m', '5分', 300e3, 17 * 86400e3, 60e3]];
+var dow = { res: [], cache: {}, sym: null, busy: false, busyT: 0, pending: false, gen: 0, open: store.get('dowOpen', {}), show: store.get('dowShow', true), int: store.get('dowInt', 15), sig: null, sigOn: store.get('sigOn', false), sigSince: {}, sigOff: {}, last: 0, err: '', chg: {}, prevK: {}, timer: null, nfetch: 0 };
+function dowDemo(step, n) {
+  let seed = step / 1000 % 9973 + 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, out = [], now = Date.now(); let p = SYM.base * 0.985, drift = 0.0006;
+  for (let i = n; i > 0; i--) { if (i % 23 === 0) drift = -drift * (0.6 + rnd()); const o = p; p = o * (1 + drift * (step / 3600e3) ** 0.5 + (rnd() - 0.5) * 0.004 * (step / 3600e3) ** 0.5); out.push({ t: Math.floor((now - i * step) / step) * step, o, h: Math.max(o, p) * 1.0006, l: Math.min(o, p) * 0.9994, c: p, v: 50 + rnd() * 100 }); }
+  const sh = SYM.base - p; out.forEach(c => { c.o += sh; c.h += sh; c.l += sh; c.c += sh; }); return out;
+}
+async function dowData(tf, force) {
+  const now = Date.now(), c = dow.cache[tf[0]], lastT = c && c.data.length ? c.data[c.data.length - 1].t : 0;
+  // 取り直すのは: 初回 / 「今すぐ更新」/ 新しい足が始まった(山谷が確定するため)/ 古くなったとき
+  const stale = !c || force || (now >= lastT + tf[2] + 2000 && now - c.t > 10000) || now - c.t > tf[4];
+  if (!stale) return c.data;
+  let d; if (DEMO) d = dowDemo(tf[2], 300);
+  else { const ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000); try { d = await fetchHL(tf[0], tf[3], ac.signal); } finally { clearTimeout(to); } }
+  dow.cache[tf[0]] = { t: Date.now(), data: d }; dow.nfetch++; return d;
+}
+function dowLivePx() { // いま板に出ている値段を、ローソク足の値段(取引所の素の値)に直す
+  try { if (lastLadder && lastLadder.L && isFinite(lastLadder.L.mid)) return lastLadder.L.mid + lastLadder.off - chartOff(); } catch (e) {}
+  return (typeof hlMidPx === 'number' && isFinite(hlMidPx)) ? hlMidPx : null;
+}
+// いまの値段を判定に反映する。★最後の足が「いまの足」のときだけ上書きする。
+// 取引の無い時間はAPIが足を返さないので、最後の足が閉じた足のことがある(実機で確認)=その場合は新しい足を足す。
+function dowWithLive(d, lp, step, now) {
+  if (!d || !d.length || lp == null) return { arr: d, appended: false };
+  const L = d[d.length - 1], cur = Math.floor(now / step) * step;
+  if (L.t >= cur) { const n = d.slice(0, -1); n.push({ t: L.t, o: L.o, h: Math.max(L.h, lp), l: Math.min(L.l, lp), c: lp, v: L.v }); return { arr: n, appended: false }; }
+  const n = d.slice(); n.push({ t: cur, o: L.c, h: Math.max(L.c, lp), l: Math.min(L.c, lp), c: lp, v: 0, syn: 1 }); return { arr: n, appended: true };
+}
+function dowBoard() { // 板から使える情報(厚い壁・板の偏り・約定の流れ)。★全時間足に共通の情報
+  const out = { walls: [], imb: null, flow: null }; try {
+    const Lx = lastLadder && lastLadder.L; if (!Lx || !Lx.rows) return out; const mid = Lx.mid, A5 = (dow.res.find(x => x.tf[0] === '5m') || {}).r; const a = A5 && A5.A ? A5.A : mid * 0.001;
+    Lx.rows.forEach(r => { if (r.bidThick) out.walls.push({ p: r.price + lastLadder.off, side: 'buy' }); if (r.askThick) out.walls.push({ p: r.price + lastLadder.off, side: 'sell' }); });
+    let b = 0, s = 0; Lx.rows.forEach(r => { if (Math.abs(r.price - mid) <= a) { b += r.bid || 0; s += r.ask || 0; } }); if (b + s > 0) out.imb = (b - s) / (b + s);
+    const cut = Date.now() - 5 * 60e3; let buy = 0, sell = 0; trades.forEach(x => { if (x.t >= cut) { if (x.side === 'B') buy += x.sz; else sell += x.sz; } }); if (buy + sell > 0) out.flow = (buy - sell) / (buy + sell);
+  } catch (e) {} return out;
+}
+async function dowUpdate(force) {
+  if (dow.busy && Date.now() - dow.busyT < 60000) { if (force) dow.pending = true; return; }
+  if (dow.sym !== SYM.id) { dow.cache = {}; dow.res = []; dow.sym = SYM.id; dow.chg = {}; dow.prevK = {}; }
+  dow.busy = true; dow.busyT = Date.now(); const gen = ++dow.gen; let nerr = 0;
+  try {
+    const res = [], lp = dowLivePx(), now = Date.now();
+    for (const tf of DOW_TFS) {
+      let failed = false; try { await dowData(tf, force); } catch (e) { failed = true; nerr++; }
+      if (gen !== dow.gen) return;
+      const c = dow.cache[tf[0]]; if (!c) { res.push({ tf, r: { state: 'na', text: '取得できません' }, meta: { failed: true } }); continue; }
+      const w = dowWithLive(c.data, lp, tf[2], now), ageS = Math.round((now - c.t) / 1000), lastBarT = c.data.length ? c.data[c.data.length - 1].t : null;
+      res.push({ tf, r: dowAnalyze(w.arr, { step: tf[2] }), ind: sigInd(w.arr), meta: { failed, fetchedAt: c.t, ageS, lastBarT, appended: w.appended, missing: lastBarT ? Math.max(0, Math.round((Math.floor(now / tf[2]) * tf[2] - lastBarT) / tf[2])) : null, stale: failed || (now - c.t) > tf[4] * 1.5 + 30000, lp } });
+    }
+    res.forEach(x => { const k = x.tf[0], key = x.r.state + (x.r.broke ? '!' : '') + (x.r.near ? '~' : ''); if (dow.prevK[k] != null && dow.prevK[k] !== key) dow.chg[k] = { t: Date.now(), from: dow.prevK[k], to: key }; dow.prevK[k] = key; });
+    dow.res = res; dow.sig = sigEvents(res); sigTrack(); dow.err = nerr ? nerr + '本の取得に失敗(前のデータで計算中・該当の行に⚠)' : ''; if (!nerr) dow.last = Date.now(); dowRender();
+  } finally { dow.busy = false; if (dow.pending) { dow.pending = false; setTimeout(() => dowUpdate(true), 0); } }
+}
+function dowSchedule() { clearTimeout(dow.timer); dow.timer = setTimeout(async () => { try { await dowUpdate(false); } catch (e) {} dowSchedule(); }, Math.max(3, dow.int) * 1000); }
+const dowJa = { up: '上昇', down: '下降', range: '横ばい', na: '—' };
+function dowPx(v) { return v.toLocaleString('en-US', { minimumFractionDigits: SYM.dp || 1, maximumFractionDigits: SYM.dp || 1 }); }
+function dowAge(s) { return s == null ? '—' : s < 90 ? s + '秒前' : Math.round(s / 60) + '分前'; }
+function dowRow(x, co, bd) {
+  const r = x.r, tfn = x.tf[1], meta = x.meta || {}; if (r.state === 'na') return { tfn, dir: '—', stage: '', line: '', vol: '', board: '', cls: 'na', meta, exp: tfn + '足: ' + (r.text || '判定できません') };
+  const d = r.dist, A = r.A, near = r.near, brk = r.broke; let dir = dowJa[r.state] + (r.state === 'range' ? '(' + r.shape + ')' : ''), stage, cls = r.state;
+  const px = v => dowPx(v + co), dd = v => '$' + dowPx(Math.abs(v));
+  const how = r.brokeClosed ? '前の足の終値も越え' : '現在値だけ(足の途中)';
+  let line = '', exp = '';
+  if (r.state === 'up' || r.state === 'down') {
+    const dn = r.state === 'down', opp = dn ? '上抜け' : '割れ', nextLine = dn ? '押し安値を作り、高値を切り上げる' : '戻り高値を作り、安値を切り下げる';
+    stage = brk ? 'ライン' + opp + '(' + how + ')' : near ? '注意(ライン近い)' : '継続';
+    line = r.lineName + ' ' + px(r.line) + (brk ? '(' + dd(d) + (dn ? '上' : '下') + 'へ越え)' : '(あと' + dd(d) + '・ATR' + r.distAtr.toFixed(1) + '倍)');
+    exp = tfn + '足は' + dowJa[r.state] + '(直近の高値も安値も切り' + (dn ? '下がり' : '上がり') + ')。' + (brk ? r.lineName + ' ' + px(r.line) + ' を、いまの値段が越えています(' + how + ')。★これは「ダウ構造が反転した」という意味ではありません。構造が反転したとみなすのは「' + nextLine + '」が確認できてからです。' : r.lineName + ' ' + px(r.line) + ' を越えると、構造の反転を疑い始める段階になります。いまの値段から' + dd(d) + (dn ? '上' : '下') + '(ATRの' + r.distAtr.toFixed(1) + '倍)。');
+  } else {
+    stage = r.brokeDir ? (r.brokeDir === 'up' ? '上抜け' : '下抜け') + '(' + how + ')' : 'どちらか待ち'; cls = r.brokeDir || 'range';
+    const sd = v => v >= 0 ? 'あと' + dd(v) : '越えた' + dd(v);
+    line = '上 ' + px(r.upLine) + '(' + sd(r.dUp) + ') / 下 ' + px(r.dnLine) + '(' + sd(r.dDn) + ')';
+    exp = tfn + '足は山と谷が' + r.shape + 'しています。' + (r.brokeDir === 'up' ? '高値 ' + px(r.upLine) + ' を、いまの値段が上抜けています(' + how + ')。上昇の初動かは、押し安値を作り高値を切り上げるかで確認します。' : r.brokeDir === 'down' ? '安値 ' + px(r.dnLine) + ' を、いまの値段が割っています(' + how + ')。下降の初動かは、戻り高値を作り安値を切り下げるかで確認します。' : '高値 ' + px(r.upLine) + ' を上抜けると上昇、安値 ' + px(r.dnLine) + ' を割ると下降の初動候補です(上まであと' + dd(r.dUp) + '・下まであと' + dd(r.dDn) + ')。');
+  }
+  let vol = '—'; if (r.vol) { vol = '比 ' + r.vol.ratio.toFixed(2) + (r.vol.ok === 'good' ? ' (高め)' : r.vol.ok === 'weak' ? ' (低め)' : ' (同程度)'); exp += ' 出来高: トレンド方向の波の1本あたり出来高が、調整の波の' + r.vol.ratio.toFixed(2) + '倍(この定義での比。1.15以上=高め・0.87以下=低めは仮の目安で、裏付けの保証ではありません)。'; }
+  let board = '—';
+  if (bd && r.line != null) {
+    const tol = Math.max(A * 0.25, 1e-9), wall = bd.walls.filter(w => Math.abs(w.p - (r.line + co)) <= tol).sort((a, b) => Math.abs(a.p - (r.line + co)) - Math.abs(b.p - (r.line + co)))[0];
+    if (wall) { board = (wall.side === 'buy' ? '買い' : '売り') + '壁あり'; exp += ' 板: ' + r.lineName + 'の近く(' + dowPx(wall.p) + ')に、いま表示されている' + (wall.side === 'buy' ? '買い' : '売り') + 'の厚い板があります(取り消しや移動もあり、守られる根拠とは限りません)。'; }
+  }
+  if (meta.stale) exp += ' ⚠この行のデータは古い可能性があります(取得 ' + dowAge(meta.ageS) + (meta.failed ? '・取得失敗' : '') + ')。';
+  return { tfn, dir, stage, line, vol, board, cls, brk, near, meta, exp };
+}
+function dowRender() {
+  const box = $('dowBox'); if (!box) return; const disc = '<span class="sub">参考表示・勝てる保証はありません</span>';
+  if (!dow.show) { box.innerHTML = '<div class="dowHead"><b>ダウ理論</b>' + disc + '<button id="dowTog">表示する</button></div>'; $('dowTog').onclick = () => { dow.show = true; store.set('dowShow', true); dowRender(); }; return; }
+  if (!dow.res.length) { box.innerHTML = '<div class="dowHead"><b>ダウ理論</b>' + disc + '<span class="sub">読み込み中…</span></div>'; return; }
+  const co = chartOff(), bd = dowBoard(), al = dowAlign(dow.res);
+  const rows = dow.res.map(x => { const o = dowRow(x, co, bd), i = x.ind; o.ind = i ? (i.dev >= 0 ? '+' : '') + i.dev.toFixed(2) + 'ATR' : '—'; o.pos = i ? Math.round(i.pos * 100) + '%' : '—'; o.rsi = i ? i.rsi.toFixed(0) : '—'; const ex = (v, hi, lo) => v >= hi ? 'exH' : v <= lo ? 'exL' : ''; o.ci = i ? ex(i.dev, 1, -1) : ''; o.cp = i ? ex(i.pos, 0.9, 0.1) : ''; o.cr = i ? ex(i.rsi, 70, 30) : ''; return o; });
+  const imbT = bd.imb == null ? '—' : (bd.imb > 0.1 ? '買い優勢' : bd.imb < -0.1 ? '売り優勢' : '均衡') + ' ' + (bd.imb >= 0 ? '+' : '') + bd.imb.toFixed(2), flT = bd.flow == null ? '—' : (bd.flow > 0.1 ? '買い優勢' : bd.flow < -0.1 ? '売り優勢' : '均衡') + ' ' + (bd.flow >= 0 ? '+' : '') + bd.flow.toFixed(2);
+  const ageS = dow.last ? Math.round((Date.now() - dow.last) / 1000) : null, lateS = Math.max(60, dow.int * 4), late = ageS == null || ageS > lateS, hh = dow.last ? new Date(dow.last).toLocaleTimeString('ja-JP') : '—';
+  let h = '<div class="dowHead"><b>ダウ理論(時間足ごと)</b>' + disc
+    + '<span class="dowCtl">更新 <select id="dowInt">' + [[5, '5秒'], [15, '15秒'], [30, '30秒'], [60, '1分'], [300, '5分']].map(([v, t]) => '<option value="' + v + '"' + (dow.int === v ? ' selected' : '') + '>' + t + 'ごと</option>').join('') + '</select> <button id="dowNow">今すぐ更新</button> '
+    + '<span class="' + (late ? 'dowLate' : 'sub') + '">最終更新 ' + hh + (ageS != null ? '(' + ageS + '秒前)' : '') + (late ? ' ⚠ 更新が止まっています' : '') + '</span>' + (dow.err ? '<span class="dowLate"> ' + dow.err + '</span>' : '') + '</span>'
+    + '<button id="dowTog">隠す</button></div>';
+  h += sigBanner() + '<div class="dowAl">' + al.txt + '</div><div class="sub" style="margin-bottom:4px">共通の板情報(全時間足で同じ値・5分足基準): 板の偏り(±1ATR)' + imbT + ' ・ 約定の流れ(5分)' + flT + '</div>';
+  h += '<table class="dowT"><thead><tr><th>時間足</th><th>向き</th><th>段階</th><th>境界ライン</th><th>出来高の比</th><th>平均線との差</th><th>レンジ内位置</th><th>RSI</th><th>近くの板</th></tr></thead><tbody>';
+  rows.forEach((o, i) => { const k = dow.res[i].tf[0], op = dow.open[k], m = o.meta || {};
+    h += '<tr class="dowR ' + o.cls + (o.brk ? ' brk' : o.near ? ' near' : '') + (m.stale ? ' stl' : '') + '" data-k="' + k + '"><td>' + o.tfn + '<div class="sub dowAge">' + (m.stale ? '⚠古い ' : '') + 'データ' + dowAge(m.ageS) + '</div></td><td>' + o.dir + '</td><td>' + o.stage + (dow.chg[k] && Date.now() - dow.chg[k].t < 10 * 60e3 ? ' <span class="dowChg">◀ ' + new Date(dow.chg[k].t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + 'に変化</span>' : '') + '</td><td class="ln">' + o.line + '</td><td>' + o.vol + '</td><td class="' + o.ci + '">' + o.ind + '</td><td class="' + o.cp + '">' + o.pos + '</td><td class="' + o.cr + '">' + o.rsi + '</td><td>' + o.board + '</td></tr>';
+    if (op) h += '<tr class="dowX"><td colspan="9">' + o.exp + '</td></tr>'; });
+  h += '</tbody></table><div class="sub" style="margin-top:4px">行を押すと解説が開きます。定義: 山谷=左3本以上・右3本より高い(低い)足(確定は3本遅れ)、ATRの0.5倍未満の揺れは数えない。境界ライン=上昇中は押し安値・下降中は戻り高値。ラインを越えても、それだけでは「構造の反転」ではありません。同値は越えていない扱い。</div>';
+  box.innerHTML = h; if ($('sigOn')) $('sigOn').onchange = e => { dow.sigOn = e.target.checked; store.set('sigOn', dow.sigOn); };
+  $('dowInt').onchange = e => { dow.int = +e.target.value; store.set('dowInt', dow.int); dowSchedule(); dowUpdate(false); }; $('dowNow').onclick = async e => { e.target.disabled = true; e.target.textContent = '更新中…'; try { await dowUpdate(true); } catch (x) {} };
+  $('dowTog').onclick = () => { dow.show = false; store.set('dowShow', false); dowRender(); };
+  box.querySelectorAll('.dowR').forEach(tr => tr.onclick = () => { const k = tr.dataset.k; dow.open[k] = !dow.open[k]; store.set('dowOpen', dow.open); dowRender(); });
+}
+// ---- 合図(定義 sig1。しきい値は固定) ----
+// 過去6年(PAXG・1分足から作った5つの時間足)の測定結果。最初の合図だけを、費用込み・5分遅れで入った場合の先1時間(ATR(1h)単位)。
+var SIG_TXT = {
+  E1: { long: '押し目(買い方向)', short: '戻り売り(売り方向)' }, E2: '高値圏そろい', E3: '安値圏そろい',
+  note: { E1long: '過去の成績: 平均+0.04ATR(約$0.3)・勝率54%。5分遅れでは、ほぼ差なし=★優位は確認できず', E1short: '過去の成績: 平均+0.13ATR(約$0.8)・勝率58%・t=3.7。15分遅れでも+0.10。ただし直近(2024年末〜)は+0.05で弱い=★薄い優位の可能性(未確定)', E2: '過去の成績: 逆張り(売り)は平均−0.03ATR=★優位なし', E3: '過去の成績: 買いは5分遅れで平均+0.01ATR=★優位なし(即入れても+0.07)' }
+};
+function sigTrack() { // 合図の出始めを覚える(出てから消えるまで)
+  const now = Date.now(), ev = dow.sig; if (!ev) return; const cur = { E1: ev.E1 ? 'E1' + ev.E1 : null, E2: ev.E2 ? 'E2' : null, E3: ev.E3 ? 'E3' : null };
+  Object.keys(cur).forEach(k => { const id = cur[k]; if (id) { if (!dow.sigSince[k] || dow.sigSince[k].id !== id) { const re = !dow.sigOff[k] || now - dow.sigOff[k] > 10 * 60e3; dow.sigSince[k] = { id, t: now }; if (re && dow.sigOn) { try { notify('合図: ' + (k === 'E1' ? SIG_TXT.E1[ev.E1] : SIG_TXT[k]) + '(参考・勝てる保証なし)'); } catch (e) {} } } } else if (dow.sigSince[k]) { dow.sigOff[k] = now; dow.sigSince[k] = null; } });
+}
+function sigBanner() {
+  const ev = dow.sig; let h = '<div class="sigBox"><b>合図(時間足がそろったとき)</b> <label class="sub"><input type="checkbox" id="sigOn"' + (dow.sigOn ? ' checked' : '') + '> 出たときに音と通知</label>';
+  const items = []; if (ev) { if (ev.E1) items.push(['E1' + ev.E1, 'E1 ' + SIG_TXT.E1[ev.E1], '4時間・1時間のダウが' + (ev.E1 === 'long' ? '上昇' : '下降') + '、かつ15分・5分が平均線から' + (ev.E1 === 'long' ? '下' : '上') + 'へ1ATR以上離れている', SIG_TXT.note['E1' + ev.E1], 'E1']); if (ev.E2) items.push(['E2', 'E2 ' + SIG_TXT.E2, '5本中4本以上が、直近50本のレンジの上位10%', SIG_TXT.note.E2, 'E2']); if (ev.E3) items.push(['E3', 'E3 ' + SIG_TXT.E3, '5本中4本以上が、直近50本のレンジの下位10%', SIG_TXT.note.E3, 'E3']); }
+  if (!items.length) h += '<div class="sub">いまは、そろっていません(' + (ev ? '条件: E1=4時間・1時間のダウが同じ向き+15分・5分が平均線から1ATR以上離れる / E2・E3=5本中4本が高値圏・安値圏' : '計算中') + ')</div>';
+  items.forEach(([id, ti, cond, note, k]) => { const since = dow.sigSince[k] ? new Date(dow.sigSince[k].t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) : '—'; h += '<div class="sigItem"><span class="sigTag">' + ti + '</span> <span class="sub">' + since + 'から ・ ' + cond + '</span><div class="sub">' + note + '(ここでの成績は売買の約束ではなく、費用・滑りの前提つきの過去の測定です)</div></div>'; });
+  return h + '</div>';
+}
+// ---- 記録用 ----
+function dowSnap() { try { if (!dow.res.length) return null; return { tfs: dow.res.map(x => x.tf[0]), d: dow.res.map(x => x.r.state === 'up' ? 'u' : x.r.state === 'down' ? 'd' : x.r.state === 'range' ? 'r' : 'n').join(''), s: dow.res.map(x => x.r.broke ? (x.r.brokeClosed ? 'B' : 'b') : x.r.near ? 'n' : 'k').join(''), da: dow.res.map(x => x.r.distAtr != null ? +x.r.distAtr.toFixed(2) : null) }; } catch (e) { return null; } }
+function dowFull() { // あとから判定を再現・監査できるだけの状態(定義 dow2)
+  try {
+    if (!dow.res.length) return null; const f = (v, k) => v == null ? null : +v.toFixed(k || 3), sw = s => s ? { p: f(s.p), t: s.t, a: s.a } : null, bd = dowBoard(), tfs = {};
+    dow.res.forEach(x => { const r = x.r, m = x.meta || {}; tfs[x.tf[0]] = { st: r.state, shape: r.shape || null, line: f(r.line), up: f(r.upLine), dn: f(r.dnLine), dist: f(r.dist), da: f(r.distAtr, 2), A: f(r.A), live: r.broke ? 1 : 0, pc: f(r.prevClose), cc: r.brokeClosed ? 1 : 0, dir: r.brokeDir || null, near: r.near ? 1 : 0, vr: r.vol ? f(r.vol.ratio, 2) : null, vt: r.vol ? f(r.vol.vt, 3) : null, vc: r.vol ? f(r.vol.vc, 3) : null, h1: sw(r.h1), h2: sw(r.h2), l1: sw(r.l1), l2: sw(r.l2), dev: x.ind ? f(x.ind.dev) : null, pos: x.ind ? f(x.ind.pos) : null, rsi: x.ind ? f(x.ind.rsi, 1) : null, px: f(r.close), barT: m.lastBarT, fAt: m.fetchedAt, age: m.ageS, miss: m.missing, add: m.appended ? 1 : 0, stl: m.stale ? 1 : 0, fail: m.failed ? 1 : 0 }; });
+    return { v: 'dow2', sv: SIG_VER, sig: dow.sig, h: 'ac9ea607', t: Date.now(), n: 3, ma: 0.5, off: f(chartOff(), 4), lp: dow.res[0].meta ? f(dow.res[0].meta.lp, 3) : null, src: usedSrc, imb: f(bd.imb), flow: f(bd.flow), walls: bd.walls.length, tfs };
+  } catch (e) { return null; }
+}
+function cfixInfo() { try { return { ctf: tf, syn: candles.filter(c => c.syn).length }; } catch (e) { return null; } }
+setTimeout(() => { try { dowUpdate(false); } catch (e) {} dowSchedule(); }, 3000);
+setInterval(() => { try { if (dow.res.length) dowRender(); } catch (e) {} }, 3000);
+
+// ================= 各ツールの「隠す」ボタン(状態は覚えます) =================
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '.hidn{display:none!important}.hbtn{float:right;padding:1px 10px;font-size:12px;margin:0}.hbar{display:flex;align-items:center;gap:8px;margin:6px 0 4px;font-size:12.5px;font-weight:700;color:var(--sub)}.hbar button{margin-left:auto;padding:1px 10px;font-size:12px}';
+  document.head.appendChild(st);
+  const hidSt = store.get('hidden', {}); const save = () => store.set('hidden', hidSt);
+  function apply(key, els, btn) { const h = !!hidSt[key]; els.forEach(e => e && e.classList.toggle('hidn', h)); if (btn) btn.textContent = h ? '表示' : '隠す'; }
+  function wire(key, els, btn, after) { apply(key, els, btn); btn.addEventListener('click', e => { e.preventDefault(); hidSt[key] = !hidSt[key]; save(); apply(key, els, btn); if (after) after(!hidSt[key]); }); }
+  const redraw = shown => { if (shown) { try { chartDirty = true; drawChart(); } catch (e) {} } };
+  // 1) 見出し(h3)のあるパネル: 見出しの右に「隠す」。中身だけ畳む
+  document.querySelectorAll('.panel').forEach(p => {
+    const h3 = p.firstElementChild; if (!h3 || h3.tagName !== 'H3') return;
+    const key = 'p_' + (p.id || h3.textContent.trim().slice(0, 12)), btn = document.createElement('button'); btn.className = 'hbtn'; h3.appendChild(btn);
+    const els = []; for (let e = h3.nextElementSibling; e; e = e.nextElementSibling) els.push(e); wire(key, els, btn);
+  });
+  // 2) 見出しの無い所: 細い帯をつけて、その下を畳む
+  function bar(key, label, before, els, after) { const b = document.createElement('div'); b.className = 'hbar'; b.innerHTML = '<span>' + label + '</span>'; const btn = document.createElement('button'); b.appendChild(btn); before.parentNode.insertBefore(b, before); wire(key, els, btn, after); }
+  const q = s => document.querySelector(s), g = id => document.getElementById(id);
+  const cards = q('.cards'); if (cards) bar('cards', '数値カード', cards, [cards]);
+  const pb = g('planBoard'); if (pb) bar('plan', 'プラン(ロング案・ショート案・近い買い場/売り場)', pb, [pb]);
+  const cb = g('chartBox'); if (cb) bar('chart', 'チャート', g('ohlc') || cb, [g('ohlc'), cb], redraw);
+  const pt = g('ptBox'); if (pt) bar('points', 'ポイント一覧', pt, [pt, g('zoneList')]);
+  const lad = q('.main > .panel'); if (lad) { const kids = Array.from(lad.children); const b0 = document.createElement('div'); b0.className = 'hbar'; b0.innerHTML = '<span>板(ラダー)</span>'; const btn = document.createElement('button'); b0.appendChild(btn); lad.insertBefore(b0, lad.firstChild); wire('ladder', kids, btn); }
+})();
+
+</script>
+</body>
+</html>
