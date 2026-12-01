@@ -62,7 +62,19 @@ try:
     assert M.parse_invoice_name("南九州福山通運株式会社¥6,710.pdf")[:2] == ("", "南九州福山通運株式会社")
     assert M.key("(株)八幡ねじ") in M.key("八幡ねじﾊﾟｰﾂEX") and M.key("さこ電空工業株") == M.key("さこ電空工業(株)")
     a = os.path.join(tmp, "a"); os.makedirs(a); build(a); check(M.run(a)["sh"])
-    b = os.path.join(tmp, "b"); os.makedirs(b); build(b, as_zip=True); check(M.run(b)["sh"])
+    # 6) 金額が違う仕入先は、請求書の中身(明細)まで読んで、どの行がずれているかを出す(読み取りは、作りものの行で代用)
+    assert M.line_nums("2026/10/13 26553021 売上 水栓 2. 00 2, 800. 00 5, 600 559-1552232") == [2.0, 2800.0, 5600.0]
+    assert M.line_amount([2.0, 2800.0, 5600.0]) == 5600 and M.line_amount([520.0, 520.0]) == 520 and M.line_amount([1.0, 99000.0]) is None
+    LINES = {"イプシロン": ["部品 1 式 40,000 40,000", "合計 44,000"],                          # 60,000 の作業費が、請求書に無い
+             "ゼータ": ["部品 1 式 100000 10%", "値引き3% 1 式 -3000 10%", "売上合計 106700"],       # 値引きが、仕入リストに無い
+             "イータ": ["部品 2 25,000 50,000", "取消 1 -8,000 -8,000", "TEL 0995-55-1701 FAX 0995-55-1702"]}   # 取消が、仕入リストに1回 多い
+    rd = lambda p: (next(v for k, v in LINES.items() if k in os.path.basename(p)), [])
+    by = {r["pay"]: r for r in M.run(a, reader=rd)["sh"]["rows"]}
+    e = by["イプシロン"]["detail"]; assert e["verdict"] == "full" and [x["net"] for x in e["only_list"]] == [60000] and not e["only_inv"], e
+    z = by["ゼータ"]["detail"]; assert z["verdict"] == "full" and [x["a"] for x in z["only_inv"]] == [-3000] and not z["only_list"], z
+    t = by["イータ"]["detail"]; assert t["verdict"] == "full" and [x["net"] for x in t["only_list"]] == [-8000] and not t["only_inv"], t
+    assert "detail" not in by["(株)アルファ"]   # 合っている仕入先は、中身まで読まない(時間をかけない)
+    b = os.path.join(tmp, "b"); os.makedirs(b); build(b, as_zip=True); check(M.run(b, reader=None)["sh"])
     # サーバーを通した形(画面に渡す形)
     import mc_core as C, server as S
     v = C.run_vendor(a, name="今月分", mode="sh"); res = S.serialize([v]); json.dumps(res)
