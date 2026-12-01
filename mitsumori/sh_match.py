@@ -149,13 +149,25 @@ def expand_zip(path, outdir):
 
 
 def default_reader(path):
-    """請求書を1枚 読んで、行の文字を返す(文字入りのPDFは そのまま・スキャンは2種類の読み取り)"""
+    """請求書を1枚 読んで、行(文字と位置)を返す(文字入りのPDF・Excel・CSVは そのまま / スキャンは2種類の読み取り)"""
     import mc_core as C
     d = C.read_doc(path, "請求書")
-    return [l["text"] for l in d.lines], [l["text"] for l in d.lines2]
+    return d.lines, d.lines2
+
+
+def _as_lines(x):
+    return [({"text": l} if isinstance(l, str) else l) for l in (x or [])]
+
+
+def _stem_name(fn):
+    """金額の無いファイル名から、会社名だけを取り出す(先頭の日付・末尾のかっこ書きは外す)"""
+    b = nf(os.path.splitext(fn)[0])
+    b = re.sub(r"^\d{6,8}[_\-\s]*", "", b); b = re.sub(r"[((][^))]*[))]\s*$", "", b)
+    return b.strip(" _-")
 
 
 def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "請求書"), reader=default_reader):
+    """流れ: ①仕入リストをデータ化 → ②請求書を1枚ずつデータ化(文字 or OCR)し、合計の検算をする → ③仕入先ごとに、合計と、行を、照合する"""
     out = {"vendor": name or os.path.basename(vdir), "pairs": [], "warnings": [], "seconds": 0}
     ld, idr = os.path.join(vdir, roles[0]), os.path.join(vdir, roles[1])
     lists = [os.path.join(ld, f) for f in sorted(os.listdir(ld))] if os.path.isdir(ld) else []
@@ -172,7 +184,6 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "
         for n in notes: out["warnings"].append(f"「{os.path.basename(p)}」: {n}")
     if not lists: out["warnings"].append("仕入リストが、入っていません")
     if not invs: out["warnings"].append("請求書が、1枚も入っていません(全部の仕入先が『請求書なし』になります)")
-    # 支払先ごとに合計
     sup = {}
     for r in rows:
         s = sup.setdefault(r["pay"], {"pay": r["pay"], "n": 0, "net": 0.0, "tax": 0.0, "gross": 0.0, "rows": [], "inv": [], "unchecked": 0})
@@ -180,21 +191,43 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "
         if "未" in r["chk"]: s["unchecked"] += 1
         s["rows"].append({"d": r["date"][5:] if len(r["date"]) >= 10 else r["date"], "m": r["model"][:30], "n": r["name"][:30], "q": r["qty"], "p": r["price"], "net": r["net"], "g": r["gross"], "c": r["chk"]})
     pays = {p: key(p) for p in sup}
-    # 請求書
-    orphan, unread = [], []
+    # ② 請求書を、1枚ずつ、データ化する
+    read = {}
+    if reader is default_reader and invs:   # 並列に読む(スキャンの読み取りが遅いので)
+        try:
+            import mc_core as C
+            for d in C.read_many([(p, "請求書") for p in invs], C.auto_workers(), (lambda a, b: progress(len(lists) + a, len(lists) + len(invs))) if progress else None, cancel):
+                read[d.path] = (d.lines, d.lines2)
+        except Exception as e:
+            if type(e).__name__ == "Cancelled": raise
+            out["warnings"].append(f"請求書の読み取りで、問題がありました({type(e).__name__})。読めた分だけで、比べています")
+    orphan, unread, LN = [], [], {}
     for k, p in enumerate(invs):
         if cancel and cancel(): break
-        if progress: progress(len(lists) + k + 1, len(lists) + len(invs))
         fn = os.path.basename(p)
         got = parse_invoice_name(fn)
-        if not got:
+        dat = None
+        if reader:
+            try:
+                l1, l2 = read[p] if p in read else reader(p)
+                l1, l2 = _as_lines(l1), _as_lines(l2); LN[fn] = (l1, l2)
+                dat = datify(l1, got[2] if got else None)
+                if got and not dat["in_doc"] and any(got[2] in line_nums(l.get("text", "")) for l in l2): dat["in_doc"] = True
+            except Exception as e:
+                out["warnings"].append(f"「{fn}」の中身を、読めませんでした({type(e).__name__})")
+            if progress and p not in read: progress(len(lists) + k + 1, len(lists) + len(invs))
+        if got: date, nm, amt = got; from_doc = False
+        elif dat and dat["amt"]: date, nm, amt, from_doc = "", _stem_name(fn), int(dat["amt"]), True   # ファイル名に金額が無い: 書類の中の『税抜+消費税=税込』から、合計を読む
+        else:
             unread.append(fn); continue
-        date, nm, amt = got
-        chk = pdf_has_amount(p, amt)
+        if dat is None: intext = pdf_has_amount(p, amt)
+        else: intext = True if dat["in_doc"] else (False if (LN.get(fn) and LN[fn][0]) else None)
         tgt, sure = match_name(key(nm), pays)
-        item = {"file": fn, "date": date, "name": nm, "amt": amt, "intext": chk, "near": sure == "near"}
+        item = {"file": fn, "date": date, "name": nm, "amt": amt, "intext": intext, "near": sure == "near", "amt_from_doc": from_doc,
+                "dat": ({"check": dat["check"], "net": dat["net"], "target": dat["target"], "rows": dat["rows"], "n": len(dat["rows"])} if dat else None)}
         if tgt: sup[tgt]["inv"].append(item)
         else: orphan.append(item)
+    # ③ 照合
     res = []
     for s in sup.values():
         s["net"], s["tax"], s["gross"] = round(s["net"]), round(s["tax"]), round(s["gross"])
@@ -209,32 +242,39 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "
                 if d: r["hints"].append("1円の差(消費税の端数)")
             else:
                 r["status"] = "DIFF"; r["hints"] = hints(s, inv_total)
-                if reader and not (cancel and cancel()):   # 金額が違う仕入先だけ、請求書の中身(明細)まで読んで、何がずれているかを出す
-                    try:
-                        L1, L2 = [], []
-                        for i in s["inv"]:
-                            l1, l2 = reader(os.path.join(idr, i["file"])); L1 += l1; L2 += l2
-                        dt = detail(s["rows"], L1, L2, inv_total)
-                        near = lambda v: abs(v - d) <= max(5, len(s["rows"]) // 5) or abs(round(v * 1.1) - d) <= max(5, len(s["rows"]) // 5)
-                        if not dt["read"]: dt["verdict"] = "unread"
-                        elif (dt["only_list"] or dt["only_inv"]) and near(dt["d_net"]): dt["verdict"] = "full"
-                        elif dt["only_inv"] and near(dt["s_inv"]): dt["verdict"] = "inv"
-                        elif dt["only_list"] and near(-dt["s_list"]): dt["verdict"] = "list"
-                        elif dt["only_list"] or dt["only_inv"]: dt["verdict"] = "part"
-                        else: dt["verdict"] = "none"
-                        r["detail"] = dt
-                        if dt["verdict"] in ("full", "inv", "list"): r["hints"] = [h for h in r["hints"] if not h.startswith("税抜が同じなら")]   # 行で説明がついたら、当て推量の手がかりは出さない
-                    except Exception as e:
-                        out["warnings"].append(f"「{s['pay']}」の請求書の中身を、読めませんでした({type(e).__name__})。合計だけ、比べています")
+            if reader and all(i["file"] in LN for i in s["inv"]):
+                try:
+                    verified = all(i["dat"] and i["dat"]["check"] == "ok" for i in s["inv"])
+                    if verified:   # 検算が通った請求書: データ化した行どうしを、そのまま突き合わせる
+                        dt = detail(s["rows"], [], (), inv_total, inv_rows=[x for i in s["inv"] for x in i["dat"]["rows"]])
+                    else:          # 検算が通らなかった請求書: 読めた文字の中に、仕入リストの金額があるかで、突き合わせる(手がかり)
+                        dt = detail(s["rows"], [l.get("text", "") for i in s["inv"] for l in LN[i["file"]][0]], [l.get("text", "") for i in s["inv"] for l in LN[i["file"]][1]], inv_total)
+                    dt["verified"] = verified
+                    tol = max(5, len(s["rows"]) // 5)
+                    near = lambda v: abs(v - d) <= tol or abs(round(v * 1.1) - d) <= tol
+                    has = bool(dt["only_list"] or dt["only_inv"])
+                    if not dt["read"]: dt["verdict"] = "unread"
+                    elif r["status"] == "OK": dt["verdict"] = "rows_differ" if has else "all"
+                    elif has and near(dt["d_net"]): dt["verdict"] = "full"
+                    elif dt["only_inv"] and near(dt["s_inv"]): dt["verdict"] = "inv"
+                    elif dt["only_list"] and near(-dt["s_list"]): dt["verdict"] = "list"
+                    elif has: dt["verdict"] = "part"
+                    else: dt["verdict"] = "none"
+                    r["detail"] = dt
+                    if dt["verdict"] in ("full", "inv", "list"): r["hints"] = [h for h in r["hints"] if not h.startswith("税抜が同じなら")]   # 行で説明がついたら、当て推量の手がかりは出さない
+                except Exception as e:
+                    out["warnings"].append(f"「{s['pay']}」の請求書の行を、比べられませんでした({type(e).__name__})。合計だけ、比べています")
             if any(i["near"] for i in s["inv"]): r["hints"].append("請求書のファイル名と、仕入先の名前が、少し違います(同じ会社か、目で確かめてください)")
-            if any(i["intext"] is False for i in s["inv"]): r["hints"].append("ファイル名の金額が、請求書の中に見つかりません(ファイル名の打ち間違いかもしれません)")
+            if any(i["intext"] is False for i in s["inv"]): r["hints"].append("ファイル名の金額が、請求書の中に見つかりません(ファイル名の打ち間違いか、読み取りもれかもしれません)")
+            if any(i.get("amt_from_doc") for i in s["inv"]): r["hints"].append("ファイル名に金額が無いので、請求書の中から、合計を読みました(合っているか、目で確かめてください)")
         res.append(r)
     order = {"DIFF": 0, "NOINV": 1, "OK": 2}
     res.sort(key=lambda r: (order[r["status"]], -abs(r["gross"])))
     tl = sum(r["gross"] for r in res)
+    allinv = [i for r in res for i in r["inv"]] + orphan
     out["sh"] = {"rows": res, "orphan": orphan, "unread": unread, "n_list": len(rows), "n_inv": len(invs), "list_total": tl, "list_net": sum(r["net"] for r in res),
+                 "n_checked": sum(1 for i in allinv if i.get("dat") and i["dat"]["check"] == "ok"), "n_read": sum(1 for i in allinv if i.get("dat")),
                  "count": {k: sum(1 for r in res if r["status"] == k) for k in ("OK", "DIFF", "NOINV")}}
-    for it in orphan: pass
     return out
 
 
@@ -299,11 +339,14 @@ def line_amount_unit(text, nums):
     return big[0] if len(set(big)) == 1 else None
 
 
-def detail(rows, lines, lines2=(), inv_total=None):
+def detail(rows, lines, lines2=(), inv_total=None, inv_rows=None):
     """仕入リストの行(税抜の金額)と、請求書の行を、金額で突き合わせる。書式に頼らない(どの会社の請求書でも同じやり方)。
     返すもの: only_list=仕入リストにあるが請求書に見当たらない行 / only_inv=請求書にあるが仕入リストに無い行 / explained=その差し引きで、合計の差の説明がつくか"""
-    L = [{"t": t, "n": line_nums(t)} for t in lines if not re.search(r"TEL|FAX|ＴＥＬ|ＦＡＸ|〒|登録番号|登绿番号", t)]
-    for x in L:
+    if inv_rows is not None:   # データ化が済んだ行(検算が通ったもの)を、そのまま使う
+        L = [{"t": x["t"], "n": [x["a"]], "a": x["a"], "used": False} for x in inv_rows]
+    else:
+        L = [{"t": t, "n": line_nums(t)} for t in lines if not re.search(r"TEL|FAX|ＴＥＬ|ＦＡＸ|〒|登録番号|登绿番号", t)]
+    for x in ([] if inv_rows is not None else L):
         x["used"] = False
         x["a"] = None if (inv_total and inv_total in x["n"]) else line_amount(x["n"])   # 請求額そのものが載っている行は、合計の行
         if x["a"] is None and not (inv_total and inv_total in x["n"]): x["a"] = line_amount_unit(x["t"], x["n"])
@@ -325,11 +368,134 @@ def detail(rows, lines, lines2=(), inv_total=None):
     weak = []
     for r in rs:   # 1つ目の読み取りで見つからなくても、2つ目の読み取りに、その金額があれば、「無い」とは言わない
         if not r["_hit"] and r["net"] and any(r["net"] in s or r["g"] in s for s in n2): r["_hit"] = True; weak.append(r)
+    # 分け方の違い: 請求書の1行が、仕入リストの2〜3行の合計になっている(またはその逆)
+    from itertools import combinations
+    grouped = 0
+    def _group(singles, sval, parts, pval, mark_s, mark_p):
+        n = 0
+        for x in singles:
+            pool = [p for p in parts if not p.get(mark_p)]
+            if x.get(mark_s) or sval(x) is None or len(pool) > 40: continue
+            for k in (2, 3):
+                hit = next((c for c in combinations(pool, k) if abs(sum(pval(p) for p in c) - sval(x)) < 0.5), None)
+                if hit:
+                    x[mark_s] = True
+                    for p in hit: p[mark_p] = True
+                    n += 1; break
+        return n
+    Lu = [x for x in L if not x["used"] and x["a"] is not None]
+    Ru = [r for r in rs if not r["_hit"] and r["net"]]
+    grouped += _group(Lu, lambda x: x["a"], Ru, lambda r: r["net"], "used", "_hit")
+    grouped += _group([r for r in Ru if not r["_hit"]], lambda r: r["net"], [x for x in Lu if not x["used"]], lambda x: x["a"], "_hit", "used")
+    Lu = [x for x in Lu if not x["used"]]; Ru = [r for r in Ru if not r["_hit"]]
+    if inv_rows is not None and Lu and Ru and abs(sum(x["a"] for x in Lu) - sum(r["net"] for r in Ru)) < 0.5:   # 残り全部の合計が同じ = まとめ方が違うだけ
+        for x in Lu: x["used"] = True
+        for r in Ru: r["_hit"] = True
+        grouped += 1
     only_list = [r for r in rs if not r["_hit"] and r["net"]]
     skip = set()
     if inv_total: skip = {inv_total, round(inv_total / 1.1), inv_total - round(inv_total / 1.1)}
-    only_inv = [{"t": x["t"][:90], "a": x["a"]} for x in L if not x["used"] and x["a"] is not None and x["a"] not in skip and not any(w in nf(x["t"]) for w in _TOTAL_WORDS)]
+    only_inv = [{"t": x["t"][:90], "a": x["a"]} for x in L if not x["used"] and x["a"] is not None and (inv_rows is not None or (x["a"] not in skip and not any(w in nf(x["t"]) for w in _TOTAL_WORDS)))]
     d_net = sum(i["a"] for i in only_inv) - sum(r["net"] for r in only_list)
     n_detail = sum(1 for x in L if x["a"] is not None)
-    return {"only_list": [{k: r[k] for k in ("d", "m", "n", "q", "p", "net", "g", "c")} for r in only_list], "only_inv": only_inv, "n_weak": len(weak), "d_net": d_net, "s_inv": sum(i["a"] for i in only_inv), "s_list": sum(r["net"] for r in only_list),
+    return {"only_list": [{k: r[k] for k in ("d", "m", "n", "q", "p", "net", "g", "c")} for r in only_list], "only_inv": only_inv, "n_weak": len(weak), "n_grouped": grouped, "d_net": d_net, "s_inv": sum(i["a"] for i in only_inv), "s_list": sum(r["net"] for r in only_list),
             "n_inv_lines": n_detail, "n_matched": sum(1 for x in L if x["used"]), "read": bool(L)}
+
+
+# ---------- 土台: 請求書を『データ化』する(どの書式でも)。合計の検算が通ったものだけ、『読めた』とする ----------
+_SKIP_LINE = re.compile(r"TEL|FAX|ＴＥＬ|ＦＡＸ|〒|登録番号|登绿番号")
+
+
+def _tok_nums(L):
+    """1行の中の数と、その右端の位置。位置が無い行(CSV・Excel)は、順番を位置の代わりにする"""
+    toks = L.get("toks") or []
+    if not toks:
+        return [(v, 1000.0 * (k + 1)) for k, v in enumerate(line_nums(L.get("text", "")))]
+    s, pos = "", []
+    for i, tk in enumerate(toks):
+        t = nf(tk[0])
+        if s: s += " "; pos.append(None)
+        for ch in t: s += ch; pos.append(i)
+    s2 = _ID_RE.sub(lambda m: "#" * len(m.group(0)), s)
+    out = []
+    for m in _NUM_RE.finditer(s2):
+        v = line_nums(m.group(0))
+        idx = [p for p in pos[m.start():m.end()] if p is not None]
+        if v and idx: out.append((v[0], float(toks[idx[-1]][2])))
+    return out
+
+
+def _is_total_line(text):
+    t = nf(text)
+    return any(w in t for w in _TOTAL_WORDS)
+
+
+def datify(lines, amt=None):
+    """請求書の行(文字と位置)から、明細の行を取り出す。
+    やり方: 金額は、右端がそろった『列』に並ぶ。列ごとに、小計・合計の行を外し、続いた行の合計が、請求書の税抜(または税込)の合計と、ぴったり合う並びを探す。
+    合う並びが見つかったときだけ check="ok"(=読みもれ・読み違いが無いと、検算で確かめられた)。見つからなければ check="ng"(行は、手がかりとしてだけ使う)。
+    lines: [{"text":..., "toks":[(文字,x0,x1)...], "page":n}] / amt: 請求書の合計(税込。ファイル名から。無ければ、書類の中から探す)"""
+    P = []
+    for li, L in enumerate(lines):
+        if _SKIP_LINE.search(L.get("text", "")): continue
+        for v, xr in _tok_nums(L): P.append((li, v, xr))
+    S = {p[1] for p in P}
+    found_amt = None
+    if amt is None:   # 合計を、書類の中から探す: 税抜 + 消費税 = 税込 が成り立つ、いちばん大きい三つ組
+        tri = [(g, n) for g in S for n in S if 100 <= n < g and (g - n) in S and abs((g - n) - n * 0.1) <= max(2, n * 0.002)]
+        if tri: amt = found_amt = max(tri)[0]
+    nets = set()
+    if amt:
+        for n in S:
+            if n >= 100 and any(abs(n + t - amt) <= 1 for t in (round(n * 0.1), int(n * 0.1), round(n * 0.08), int(n * 0.08))): nets.add(n)
+        for t in S:   # 税抜の合計が書いていない請求書(消費税と、税込だけ)
+            n = amt - t
+            if t >= 1 and n >= 100 and abs(n * 0.1 - t) <= max(2, n * 0.002): nets.add(n)
+    res = {"amt": amt, "amt_from_doc": found_amt is not None, "net": (max(nets) if nets else None), "rows": [], "check": "ng", "target": None, "in_doc": bool(amt and amt in S)}
+    if not P or not amt: return res
+    targets = sorted(nets, reverse=True) + [amt]
+    special = set(targets) | {amt - n for n in nets}
+    W = max(p[2] for p in P) or 1.0
+    xs = sorted({p[2] for p in P}); best = None
+    for tol in (0.012, 0.02, 0.035):
+        clusters, cur = [], [xs[0]]
+        for x in xs[1:]:
+            if x - cur[-1] <= tol * W: cur.append(x)
+            else: clusters.append(cur); cur = [x]
+        clusters.append(cur)
+        for c in clusters:
+            col = [p for p in P if c[0] <= p[2] <= c[-1] and p[1] == int(p[1])]
+            seq, run, cnt = [], 0.0, 0   # 小計・合計の行を外す(合計の言葉がある / 請求書の合計と同じ数 / それまでの行の合計と同じ数=小計)
+            for p in col:
+                txt = lines[p[0]].get("text", "")
+                if p[1] in special or _is_total_line(txt): run, cnt = 0.0, 0; continue
+                if cnt >= 1 and abs(p[1] - run) < 0.5 and (cnt >= 2 or "計" in nf(txt) or "计" in txt): run, cnt = 0.0, 0; continue
+                seq.append(p); run += p[1]; cnt += 1
+            n = len(seq)
+            for i in range(n):
+                s = 0.0
+                for j in range(i, n):
+                    s += seq[j][1]
+                    for t in targets:
+                        if abs(s - t) < 0.5:
+                            k = j - i + 1
+                            if k == 1 and line_amount(line_nums(lines[seq[i][0]].get("text", ""))) != seq[i][1]: continue   # 1行だけの明細は、数量×単価=金額 が成り立つ行に限る(合計の行を、明細と取り違えない)
+                            cand = (t in nets, k, t, seq[i:j + 1])
+                            if best is None or cand[:2] > best[:2]: best = cand
+        if best: break
+    if best:
+        res["check"], res["target"] = "ok", best[2]
+        res["rows"] = [{"t": lines[li].get("text", "")[:120], "a": v, "page": lines[li].get("page", 0)} for li, v, _ in best[3]]
+        return res
+    for L in lines:   # 検算が通らなかったとき: 行ごとの手がかり(数量×単価=金額 など)で拾えるだけ拾う。『読めた』とは言わない
+        t = L.get("text", "")
+        if _SKIP_LINE.search(t) or _is_total_line(t): continue
+        n = line_nums(t)
+        if amt in n: continue
+        a = line_amount(n)
+        if a is None: a = line_amount_unit(t, n)
+        if a is not None: res["rows"].append({"t": t[:120], "a": a, "page": L.get("page", 0)})
+    s = sum(r["a"] for r in res["rows"])
+    for t in targets:
+        if res["rows"] and abs(s - t) < 0.5: res["check"], res["target"] = "ok", t
+    return res
