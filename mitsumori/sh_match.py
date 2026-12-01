@@ -451,12 +451,13 @@ def datify(lines, amt=None):
         for t in S:   # 税抜の合計が書いていない請求書(消費税と、税込だけ)
             n = amt - t
             if t >= 1 and n >= 100 and abs(n * 0.1 - t) <= max(2, n * 0.002): nets.add(n)
+            if t >= 1 and n in S and 0.02 * n <= t <= 0.1 * n + 2: nets.add(n)   # 税抜・消費税・税込が、3つとも書いてある(経過措置などで、10%ちょうどでない税額も)
     res = {"amt": amt, "amt_from_doc": found_amt is not None, "net": (max(nets) if nets else None), "rows": [], "check": "ng", "target": None, "in_doc": bool(amt and amt in S)}
     if not P or not amt: return res
     targets = sorted(nets, reverse=True) + [amt]
-    special = set(targets) | {amt - n for n in nets}
+    hard = {amt} | {amt - n for n in nets}
     W = max(p[2] for p in P) or 1.0
-    xs = sorted({p[2] for p in P}); best = None
+    xs = sorted({p[2] for p in P}); best = None; single = None
     for tol in (0.012, 0.02, 0.035):
         clusters, cur = [], [xs[0]]
         for x in xs[1:]:
@@ -468,7 +469,8 @@ def datify(lines, amt=None):
             seq, run, cnt = [], 0.0, 0   # 小計・合計の行を外す(合計の言葉がある / 請求書の合計と同じ数 / それまでの行の合計と同じ数=小計)
             for p in col:
                 txt = lines[p[0]].get("text", "")
-                if p[1] in special or _is_total_line(txt): run, cnt = 0.0, 0; continue
+                if p[1] in hard or _is_total_line(txt): run, cnt = 0.0, 0; continue
+                if p[1] in nets and (cnt >= 1 or len(line_nums(txt)) < 2): run, cnt = 0.0, 0; continue   # 税抜の合計と同じ数: 明細が1行だけの請求書では、それが明細の行(数量などが同じ行にある)
                 if cnt >= 1 and abs(p[1] - run) < 0.5 and (cnt >= 2 or "計" in nf(txt) or "计" in txt): run, cnt = 0.0, 0; continue
                 seq.append(p); run += p[1]; cnt += 1
             n = len(seq)
@@ -479,10 +481,18 @@ def datify(lines, amt=None):
                     for t in targets:
                         if abs(s - t) < 0.5:
                             k = j - i + 1
-                            if k == 1 and line_amount(line_nums(lines[seq[i][0]].get("text", ""))) != seq[i][1]: continue   # 1行だけの明細は、数量×単価=金額 が成り立つ行に限る(合計の行を、明細と取り違えない)
+                            if k == 1:   # 1行だけの明細: 合計の行を、明細と取り違えない(数量×単価=金額 が成り立つ行か、数量などが同じ行にあって『計』の字が無い行に限る)
+                                tx = lines[seq[i][0]].get("text", ""); nn = line_nums(tx)
+                                if any(h in nn for h in hard) or sum(1 for v in nn if v in nets) > 1: continue   # 税込・消費税も載っている行は、合計をまとめた行
+                                if line_amount(nn) != seq[i][1] and (len(nn) < 2 or "計" in nf(tx) or "计" in tx): continue
+                                cand = (t in nets, 1, t, seq[i:j + 1])
+                                if single is None or cand[:1] > single[:1]: single = cand
+                                continue
+                            if any(q[1] in nets for q in seq[i:j + 1]): continue   # 税抜の合計そのものが混ざった並びは、明細ではない(たまたま足して合っただけ)
                             cand = (t in nets, k, t, seq[i:j + 1])
                             if best is None or cand[:2] > best[:2]: best = cand
         if best: break
+    best = best or single   # 明細が1行だけ、という読み方は、何行かの並びが見つからなかったときだけ
     if best:
         res["check"], res["target"] = "ok", best[2]
         res["rows"] = [{"t": lines[li].get("text", "")[:120], "a": v, "page": lines[li].get("page", 0)} for li, v, _ in best[3]]
