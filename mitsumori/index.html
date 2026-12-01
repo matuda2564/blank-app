@@ -76,7 +76,7 @@ button.sm.pri{background:var(--pri);color:#fff}
 <b>✅ 確実に一致</b>=文字入りPDF・Excelで型式・品名が一致 / <b>☑ 画像で一致</b>=画像を2種類の読み取りで確認(<b>画像は、品名を機械では判定しません。目で確認してください</b>) / <b>❌ 違い</b>=片方の見積にしかない品目など / <b>⚠ 要確認</b>=読み取れない・自信がない。<b>✅以外は、必ず人が見てください。</b>
 </div>
 <div class="note" id="note-sh" hidden>
-<b>使い方(月に1回・仕入リストと、仕入先からの請求書の突き合わせ)</b>: ①<b>仕入リスト</b>の枠に、その月の仕入リスト(Excel か CSV)を入れる → ②<b>請求書</b>の枠に、仕入先からの請求書を、まとめて入れる(<b>PDFを何枚でも。zip のままでも入ります</b>) → ③<b>「照合する」</b>。<br>
+<b>使い方(月に1回・仕入リストと、仕入先からの請求書の突き合わせ)</b>: ①<b>仕入リスト</b>の枠に、その月の仕入リスト(<b>Excel・CSV・PDF のどれでも</b>)を入れる → ②<b>請求書</b>の枠に、仕入先からの請求書を、まとめて入れる(<b>PDFを何枚でも。zip のままでも入ります</b>) → ③<b>「照合する」</b>。<br>
 <b>📭 仕入れがあるのに、請求書が無い仕入先</b>と、<b>❌ 請求書の金額が、仕入リストの合計と違う仕入先</b>が、出ます。違うときは、<b>請求書の中身(明細)まで読んで、どの行がずれているか</b>(請求書にあるのに仕入リストに無い行=入荷の処理もれ など)と、考えられる理由を、出します。<br>
 <b>請求書のファイル名は、「仕入先の名前￥金額.pdf」にしてください</b>(例: <b>20261031(株)日伝￥1,101,474.pdf</b>)。スキャンの請求書が多いので、金額は、ファイル名から読みます。同じ仕入先の請求書が何枚かあるときは、足して比べます。
 </div>
@@ -189,7 +189,7 @@ function shDraw(){
   for(const r of rows)window.SHCSV.push([r.status==='NOINV'&&sk.has(r.pay)?'請求書は要らない先':lab[r.status],r.pay,r.n,r.net,r.gross,r.status==='NOINV'?'':r.inv_total,r.diff==null?'':r.diff,r.inv.map(i=>i.file).join(' / '),r.hints.join(' / ')]);
   h+=`<div class="vendor"><h2>${esc(v.vendor)}</h2><div class="chips"><span class="chip c-rv">📭 仕入れがあるのに、請求書が無い <b>${noinv.length}</b>社</span><span class="chip c-ng">❌ 金額が違う <b>${diff.length}</b>社</span><span class="chip c-ok">✅ 一致 <b>${ok.length}</b>社</span><span class="chip c-np">請求書は要らない先 <b>${skp.length}</b>社</span></div>
   <div class="meta">仕入リスト: ${s.n_list}行・${rows.length}社・税込 ${yen(s.list_total)}円(税抜 ${yen(s.list_net)}円) / 請求書: ${s.n_inv}枚${s.n_read?`(データ化して、<b>検算が通ったもの ${s.n_checked}枚</b> / 検算できなかったもの ${s.n_read-s.n_checked}枚)`:''}</div>`;
-  v.warnings.forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
+  v.warnings.forEach(w=>h+=/^✅/.test(w)?`<div class="meta">${esc(w)}</div>`:`<div class="warn">${/^⚠/.test(w)?'':'⚠ '}${esc(w)}</div>`);
   if(s.unread.length)h+=`<div class="warn">⚠ <b>ファイル名から、金額を読めない請求書が、${s.unread.length}枚あります</b>(比べていません)。ファイル名を「<b>仕入先の名前￥金額.pdf</b>」(例: 20261031(株)日伝￥1,101,474.pdf)にして、入れ直してください:<br>${s.unread.map(esc).join('<br>')}</div>`;
   if(s.orphan.length)h+=`<h3>請求書はあるが、仕入リストに、その仕入先が無い(${s.orphan.length}枚)</h3><div class="meta">ファイル名の会社名が、仕入リストの「支払先」と違うか、仕入の入力もれの可能性があります。</div><table class="rd"><tr><th>ファイル</th><th>ファイル名の会社</th><th>金額</th></tr>${s.orphan.map(i=>`<tr><td>${esc(i.file)}</td><td>${esc(i.name)}</td><td style="text-align:right">${yen(i.amt)}</td></tr>`).join('')}</table>`;
   h+=`<h3>❌ 金額が違う(${diff.length}社)</h3>`+(diff.length?diff.map(r=>`<div class="pair"><div class="tt">${esc(r.pay)}　<span style="color:#b00020">差 ${r.diff>0?'+':''}${yen(r.diff)}円</span></div><div class="meta">仕入リスト 税込 ${yen(r.gross)}円(税抜 ${yen(r.net)}円・${r.n}行) / 請求書 ${yen(r.inv_total)}円(${r.inv.map(i=>esc(i.file)).join(' ・ ')})</div>${r.hints.map(x=>`<div class="warn">💡 ${esc(x)}</div>`).join('')}${shDat(r)}${shDt(r)}${shDetail(r)}</div>`).join(''):'<div class="meta">ありません</div>');
