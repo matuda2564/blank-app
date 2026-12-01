@@ -1,6 +1,7 @@
 {
  "name": "板ラダー",
  "short_name": "板ラダー",
+ "id": "./",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",

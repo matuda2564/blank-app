@@ -1,0 +1,419 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>指値の集まりレーダー v3(見るだけの画面)</title>
+<style>
+:root{--bg:#0b1020;--pn:#10172b;--ln:#26325a;--tx:#dfe6f5;--mu:#8ea0c8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:'Noto Sans CJK JP','Noto Sans JP','Hiragino Sans',sans-serif}
+#bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;background:var(--pn);border-bottom:1px solid var(--ln)}
+select,button,input{background:#1a2342;color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:5px 9px;font:inherit;font-size:13px}
+button{cursor:pointer}button.b{background:#12513a}button.s{background:#5a1f2e}button:hover{filter:brightness(1.2)}
+#stats{display:flex;gap:10px;padding:8px 12px;flex-wrap:wrap}.card{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:6px 12px;min-width:130px}
+.card small{color:var(--mu);display:block;font-size:11px}.card b{font-size:18px}.pos{color:#35d07f}.neg{color:#ff5470}
+#w{position:relative;margin:0 12px}canvas{width:100%;height:auto;display:block;border:1px solid var(--ln);border-radius:8px;background:var(--bg);touch-action:none;cursor:crosshair;user-select:none}
+#tb{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:2px 12px 8px;font-size:12px}.grp{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.grp label{display:flex;gap:3px;align-items:center;color:var(--mu);cursor:pointer}.grp input[type=checkbox]{padding:0;width:auto}button.on{background:#223466;border-color:#6aa8ff}
+#dow{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 6px;font-size:12px}.chip{border:1px solid var(--ln);border-radius:14px;padding:3px 10px;background:var(--pn)}.chip b{margin-left:4px}
+#help{padding:0 12px 6px;font-size:11px;color:var(--mu)}
+#cal{padding:0 12px 4px;font-size:12px;line-height:1.7}#cal .ev{display:flex;gap:8px;flex-wrap:wrap}#cal .h{color:#ffd23f}#cal .m{color:#c8d3f5}#cal small{color:var(--mu)}
+#tip{position:absolute;display:none;background:#141b30;border:1px solid #3a4a78;border-radius:6px;padding:8px 10px;font-size:12px;line-height:1.5;max-width:340px;z-index:5;pointer-events:none}
+#pf{padding:8px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}#pf input{width:92px}
+#pl{padding:0 12px 6px;font-size:13px}#lg,#st{padding:6px 12px;font-size:12px;color:var(--mu);line-height:1.6}
+b.y{color:#ffd23f}b.r{color:#ff5470}b.g{color:#35d07f}b.b{color:#6aa8ff}
+a.tab{color:#9fc1ff;text-decoration:none;border:1px solid var(--ln);padding:5px 10px;border-radius:6px}a.cur{background:#223466;color:#fff}
+/* v3: データが止まったときの赤い帯・古い画面を薄くする・取得できないときの案内 */
+#warn{position:sticky;top:0;z-index:9;background:#b3152d;color:#fff;font-weight:bold;font-size:15px;line-height:1.5;padding:10px 12px;border-bottom:2px solid #ff8095}#warn.amber{background:#7a4f00;border-bottom-color:#ffc04d}#warn[hidden]{display:none}
+body.stale canvas{opacity:.35}body.stale #px{color:#ff5470;opacity:.65}body.stale #pl{opacity:.5}
+#nd{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;font-size:17px;font-weight:bold;line-height:1.8;color:#ffd0d6;pointer-events:none}#nd[hidden]{display:none}#nd small{display:block;font-size:13px;font-weight:normal;color:var(--mu)}#nd.wait{color:var(--mu);font-weight:normal}
+#cal .old{color:#ffb020;font-weight:bold}
+/* v3: スマホ(幅640px以下)では、押すところを高さ40px以上・文字を14px以上にする */
+@media (max-width:640px){
+ select,button,input{min-height:40px;font-size:14px}a.tab{min-height:40px;display:inline-flex;align-items:center;font-size:14px}
+ #tb,#dow,#cal,#lg,#st,#help,#pl,#pf,#upd,#mxg,#tip{font-size:14px!important}.card small{font-size:14px}.chip{padding:6px 10px}
+ .grp label{min-height:40px;padding:0 4px}.grp input[type=checkbox]{min-height:0;width:20px;height:20px}
+ #help summary{min-height:40px;display:flex;align-items:center}#cal small,#nd small{font-size:14px}#mxg{flex-wrap:wrap}#pf input{width:84px}#tip{max-width:92vw}
+}
+</style>
+<div id=bar>
+ <a class=tab href="#" id=hub title="板ラダーの画面へ" onclick="parent.postMessage({ita:'tab',to:'ladder'},'*');return false">⇄ 板ラダーへ</a><a class="tab cur">指値の集まり</a>
+ <select id=coin>
+  <optgroup label="為替"><option value="xyz:JPY">ドル円 (USD/JPY)</option><option value="xyz:EUR">ユーロドル (EUR/USD)</option><option value="xyz:GBP">ポンドドル (GBP/USD)</option></optgroup>
+  <optgroup label="金・商品"><option value="xyz:GOLD">ゴールド (金)</option><option value="xyz:SILVER">銀</option><option value="xyz:PLATINUM">プラチナ</option><option value="xyz:COPPER">銅</option><option value="xyz:CL">原油 (WTI)</option><option value="xyz:BRENTOIL">原油 (ブレント)</option><option value="xyz:NATGAS">天然ガス</option></optgroup>
+  <optgroup label="株価指数"><option value="xyz:JP225">日経225</option><option value="xyz:SP500">S&amp;P500</option><option value="xyz:XYZ100">ナスダック100相当 (XYZ100)</option></optgroup>
+  <optgroup label="暗号資産"><option value="BTC">BTC</option><option value="ETH">ETH</option><option value="SOL">SOL</option><option value="HYPE">HYPE</option><option value="XRP">XRP</option><option value="DOGE">DOGE</option></optgroup>
+  <optgroup label="個別株"><option value="xyz:NVDA">NVIDIA</option><option value="xyz:TSLA">テスラ</option><option value="xyz:AAPL">アップル</option><option value="xyz:MSFT">マイクロソフト</option><option value="xyz:AMZN">アマゾン</option><option value="xyz:GOOGL">グーグル</option><option value="xyz:META">メタ</option></optgroup>
+ </select>
+ <select id=tf><option value="1m">1分足</option><option value="5m">5分足</option><option value="15m">15分足</option><option value="30m">30分足</option><option value="1h">1時間足</option><option value="2h">2時間足</option><option value="3h">3時間足</option><option value="4h">4時間足</option></select>
+ <span id=mxg style="display:flex;gap:4px;align-items:center;font-size:12px;color:var(--mu)">松井の現在値 <input id=mx type=number step=any style="width:96px" placeholder="例 155.123"><button id=mxset title="いまの松井証券の値段を入れて押すと、この画面の値段をそれに合わせます">合わせる</button><button id=mxclr title="ずれの補正をやめる">解除</button><span id=mxinfo></span></span><button id=snap>📷 チャート画面を保存</button><span id=upd style="color:var(--mu);font-size:12px"></span>
+</div>
+<div id=warn role=alert hidden></div>
+<div id=stats>
+ <div class=card><small>今日の損益(紙の上・実際の口座ではありません)</small><b id=dpl>$0.00</b></div>
+ <div class=card><small>決済した回数</small><b id=dn>0</b></div>
+ <div class=card><small>いまの値段</small><b id=px>-</b></div>
+ <div class=card><small>板の壁(検出数)</small><b id=nw>-</b></div>
+</div>
+<div id=cal></div>
+<div id=dow></div>
+<div id=tb>
+ <span class=grp><button id=zin title="拡大">＋</button><button id=zout title="縮小">－</button><button id=latest title="最新の足へ戻る">最新へ</button><button id=fitall title="読み込んだ全部を表示">全体</button><button id=reset title="拡大・縮小を元に戻す">リセット</button><button id=yauto title="縦軸を自動に戻す">縦:自動</button></span>
+ <span class=grp><button id=th data-tool=h title="クリックした高さに水平線">━ 水平線</button><button id=tt data-tool=t title="2回クリックでトレンドライン">╱ トレンドライン</button><button id=undo>↩ 1つ戻す</button><button id=clr>🗑 描画を消す</button></span>
+ <span class=grp id=ind><label><input type=checkbox data-k=bands checked>指値の集まり帯</label><label><input type=checkbox data-k=dow checked>ダウ理論</label><label><input type=checkbox data-k=vol checked>出来高</label><label><input type=checkbox data-k=ma20>MA20</label><label><input type=checkbox data-k=ma50 checked>MA50</label><label><input type=checkbox data-k=ma200>MA200</label><label><input type=checkbox data-k=bb>ボリンジャー</label><label><input type=checkbox data-k=vwap>VWAP</label><label><input type=checkbox data-k=ob checked>板ラベル</label><label><input type=checkbox data-k=cx checked>取り消された指値</label><label><input type=checkbox data-k=pd checked>前日高安・当日始値</label><label><input type=checkbox data-k=ev checked>経済指標</label><label><input type=checkbox data-k=fib checked>自動フィボナッチ</label></span>
+</div>
+<div id=help><details><summary style="cursor:pointer">操作と表示の説明(クリックで開く)</summary>操作: <b>ホイール</b>=拡大・縮小(カーソル位置が中心) / <b>ドラッグ</b>=左右・上下に移動 / <b>右の価格軸をドラッグ</b>または<b>Altを押しながらホイール</b>=縦の拡大・縮小 / <b>ダブルクリック</b>=表示をリセット / スマホは2本指でピンチ<br><b>この表示で売買して儲かるか</b>(2026-11-19 検証・約52日・7銘柄): 前日高安・山谷の外・フィボ・上位足ゾーンは、ずらした偽の水準と区別できず、利益にもならなかった。きりのいい値段だけ、反発がわずかに多かった(差は小さく、コスト後はマイナス)。第2弾: 触れてから反発する割合は43〜50%で偽の水準と±3pt以内・置き方18通りでも後半は利益なし・損切り後のやり直し(ドテン・再挑戦)でも利益なし。板の壁は、記録が足りず未検証。<b>売買の根拠にはしないでください。</b>(結果: data/ita_book/結果_水準検証_2026-11-19.md)<br><b>板ラベルの⏱</b>=その壁を、いまの取引ペースで食い切るのにかかる時間。<b>ラベルにカーソルを合わせる(スマホはタップ)</b>と、突破された場合の次の壁と、そこまでの板の厚みが出ます。<br><b>配信画面から取り入れた表示</b>: 右に「売り板・買い板」の大きい注文 / 「レジスタンス・サポート」 / 「買い(売り)の指値 取り消された(約定なし)」(この画面を開いている間の10秒ごとの比較で検知) / 前日高値・安値・当日始値 / 経済指標のカウントダウンと縦線</details></div>
+<div id=w><canvas id=c width=1000 height=560></canvas><div id=nd class=wait>読み込み中…</div><div id=tip></div></div>
+<div id=pf>
+ <b>デモ建玉(紙の上の練習・注文は出ません):</b> 数量 <input id=qty type=number step=0.001 value=0.1> 利確 <input id=tp type=number placeholder="価格"> 損切り <input id=sl type=number placeholder="価格">
+ <button class=b id=buy>買い</button><button class=s id=sell>売り</button><button id=cls>決済</button> <button id=exp title="決済の記録(この端末にだけ保存されています)を、ファイルに書き出します">記録を書き出す</button>
+</div>
+<div id=pl></div>
+<div id=lg><b>【1時間足】【15分足】</b>の印がついた太枠は、上位足で見つけたゾーン(マルチタイムフレーム)。<br><b class=r>■赤の四角</b> <b>売りゾーン</b>=過去にここから下がった場所(近づくと売りが出やすい。ここを買いで持つ人の損切りも溜まりやすい) <b style="color:#4d8bff">■青の四角</b> <b>買いゾーン</b>=過去にここから上がった場所(近づくと買いが入りやすい。売りで持つ人の損切りも溜まりやすい)<br><b class=y>■黄</b> 板の壁(Hyperliquidの実際の指値。長く続いている壁ほど濃い) <b class=r>■薄い赤帯</b> 直近の山のすぐ上=売りの損切り(買い戻し)が出やすい帯 <b class=g>■薄い緑帯</b> 直近の谷のすぐ下=買いの損切りが出やすい帯(どちらも推定) <b style='color:#8c96af'>■灰</b> 出来高の山(過去の実績) <b>┄白</b> きりのいい値段</div>
+<div id=st>※これは<b>世界の市場全体ではなく、1つの業者(Hyperliquid)の板</b>と過去の値動きからの推定です。本物の注文ではありません。<b>誰が出した注文か(マイナー・個人など)は公開データから分かりません</b>ので表示しません。売買の助言ではありません。見るだけの画面(注文はできません)。<span style="opacity:.7">指値の集まりレーダー v3</span></div>
+<script>
+const API='https://api.hyperliquid.xyz/info',$=id=>document.getElementById(id);
+// v3: 取りに行く処理を丈夫にした(8秒で打ち切る・サーバーの返事が正常かを確かめる・混雑(429)やサーバー側の不調(5xx)のときは間をあける)
+let NET_UNTIL=0,NET_HIT=0,NET_T=0;const POST_TIMEOUT=8000;
+async function post(b){const now=Date.now();if(now<NET_UNTIL)throw new Error('取引所が混んでいるので、間をあけています');
+ const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),POST_TIMEOUT);
+ try{const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),signal:ac.signal});
+  if(!r.ok){if(r.status===429||r.status>=500){const t=Date.now();if(t-NET_T>3000){NET_T=t;NET_HIT=Math.min(NET_HIT+1,5);NET_UNTIL=t+Math.min(120000,5000*Math.pow(2,NET_HIT))}} /* 間のあけ方: 10→20→40→80→120秒(同時に出した問い合わせは、まとめて1回と数える) */throw new Error(r.status===429?'取引所が混んでいます(429)':'取引所の返事が異常です('+r.status+')')}
+  const j=await r.json();if(j==null)throw new Error('取引所の返事が空です');NET_HIT=0;return j}
+ catch(e){if(e&&e.name==='AbortError')throw new Error('時間切れ('+POST_TIMEOUT/1000+'秒 返事なし)');if(e instanceof TypeError)throw new Error('つながりません');throw e}
+ finally{clearTimeout(tm)}}
+// 時間足: [表示名, APIの足, まとめる本数, ミリ秒]。3時間足はAPIに無いので1時間足を3本ずつまとめて作る
+const TFS={'1m':['1分','1m',1,60000],'5m':['5分','5m',1,300000],'15m':['15分','15m',1,900000],'30m':['30分','30m',1,1800000],'1h':['1時間','1h',1,3600000],'2h':['2時間','2h',1,7200000],'3h':['3時間','1h',3,10800000],'4h':['4時間','4h',1,14400000]};
+const TFMS=Object.fromEntries(Object.entries(TFS).map(([k,v])=>[k,v[3]]));
+const NCS=500; // 読み込む足の本数(ここまでさかのぼって動かせる)
+let W=1000,H=560,DPR=1;const cv=$('c'),ctx=cv.getContext('2d'),PL=10,PR=96,PT=22,PB=22;
+function fit(){DPR=Math.min(2,window.devicePixelRatio||1);W=Math.max(320,$('w').clientWidth);H=Math.max(560,Math.round(innerHeight*0.78));cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
+fit();addEventListener('resize',()=>{fit();if(typeof draw==='function')draw()});
+const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+let S={cs:[],bk:{},px:0,bands:[],lo:0,hi:1,flo:0,fhi:1,tfMs:60000,dowAll:[]};
+// v3: 「データがどれだけ新しいか」を数えるための時刻(ミリ秒)。T_WS=取引所から何か届いた / T_WSDATA=値動きが届いた / T_DATA=値段を確かめられた / T_LOAD=板と足の取り直しに成功した
+let VIS=true,SHELL_ON=true,STALE=false,STALE_SEC=0,T_WS=0,T_WSDATA=0,T_DATA=0,T_LOAD=0,WS_T0=0,WS_FAILS=0,GRACE=0,LOAD_FAILS=0,LOAD_BUSY=false,LOAD_AGAIN=false,NEXT_LOAD=0,LAST_ERR='',loadTimer=0;
+// v3: 「今日」の区切りは日本時間の0時(以前は世界標準時で数えていて、日本の朝9時に日付が変わっていた)。端末の時刻設定(タイムゾーン)には左右されない
+const dayKeyJST=t=>new Date((t==null?Date.now():+t)+9*3600000).toISOString().slice(0,10);
+const today=()=>dayKeyJST();
+const trDay=x=>x&&x.t?dayKeyJST(x.t):(x&&x.day); // 記録には時刻(t)が入っているので、古い記録も日本時間で数え直す
+// v3: 損益の単位は銘柄ごと(ドル円・日経225は、値段が円なので「円」。ほかは「$」)
+const unitOf=c=>(c==='xyz:JPY'||c==='xyz:JP225')?'円':'$';
+const fmtPL=(v,u)=>{const a=Math.abs(v),sg=v>=0?'+':'-';return u==='円'?sg+a.toLocaleString('ja-JP',{maximumFractionDigits:a<1000?1:0})+'円':sg+'$'+a.toFixed(2)};
+const coinName=c=>{const o=[...$('coin').options].find(o=>o.value===c);return o?o.textContent:(c||'')};
+// ---- 表示設定(チェックボックス)と描画 ----
+const OPT=Object.assign({bands:true,dow:true,vol:true,ma20:false,ma50:true,ma200:false,bb:false,vwap:false,ob:true,cx:true,pd:true,ev:true,fib:true},LS('ita_radar_opt')||{});
+document.querySelectorAll('#ind input').forEach(e=>{e.checked=!!OPT[e.dataset.k];e.onchange=()=>{OPT[e.dataset.k]=e.checked;LS('ita_radar_opt',OPT);if(typeof renderEv==='function')renderEv();draw()}});
+const DK=()=>'ita_radar_draw_'+$('coin').value;let DR=LS(DK())||[];let TOOL=null,PEND=null;
+const saveDR=()=>LS(DK(),DR);
+function setTool(t){TOOL=TOOL===t?null:t;PEND=null;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===TOOL));cv.style.cursor=TOOL?'copy':'crosshair'}
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+$('undo').onclick=()=>{DR.pop();saveDR();draw()};$('clr').onclick=()=>{DR=[];saveDR();draw()};
+// ---- デモ建玉(この端末にだけ保存) ----
+let POS=LS('ita_radar_pos')||null, TR=LS('ita_radar_tr')||[];
+const save=()=>{LS('ita_radar_pos',POS);LS('ita_radar_tr',TR)};
+function closePos(px,why){if(!POS)return;const d=(px-POS.entry)*POS.qty*(POS.side==='buy'?1:-1);TR.push({day:today(),pnl:d,why,t:Date.now(),coin:POS.coin,u:unitOf(POS.coin)});POS=null;save();ui()} // v3: 銘柄と単位も記録する
+const posHere=()=>!!POS&&(!POS.coin||POS.coin===$('coin').value); // v3: 建玉は、建てた銘柄を表示しているときだけ計算する(別の銘柄の値段で損益や利確・損切りを判定しない)
+function checkPos(){if(!POS||!S.cs.length||!posHere())return;const hi=Math.max(...S.cs.filter(c=>c.t>=POS.t).map(c=>c.h),S.px),lo=Math.min(...S.cs.filter(c=>c.t>=POS.t).map(c=>c.l),S.px);
+ if(POS.side==='buy'){if(POS.sl&&lo<=POS.sl)closePos(POS.sl,'損切り');else if(POS.tp&&hi>=POS.tp)closePos(POS.tp,'利確')}else{if(POS.sl&&hi>=POS.sl)closePos(POS.sl,'損切り');else if(POS.tp&&lo<=POS.tp)closePos(POS.tp,'利確')}}
+function ui(){const td=today(),tr=TR.filter(x=>trDay(x)===td),here=posHere(),un=POS&&here&&S.px?(S.px-POS.entry)*POS.qty*(POS.side==='buy'?1:-1):0,cu=unitOf($('coin').value);
+ // v3: 単位ごとに合計する(円と$を足し合わせない)。単位の記録が無い古い記録は、以前の表示どおり「$」として数える
+ const sum={};tr.forEach(x=>{const u=x.u||'$';sum[u]=(sum[u]||0)+x.pnl});const us=Object.keys(sum).sort((a,b)=>(a===cu?-1:0)-(b===cu?-1:0));if(!us.length){us.push(cu);sum[cu]=0}
+ const e=$('dpl');e.innerHTML=us.map(u=>`<span class="${sum[u]>=0?'pos':'neg'}">${fmtPL(sum[u],u)}</span>`).join(' <span style="color:var(--mu);font-size:12px">/</span> ');e.className='';$('dn').textContent=tr.length;$('px').textContent=S.px?fmtP(S.px):'-';
+ $('pl').innerHTML=!POS?'保有なし(紙の上)':here?`保有(紙の上): <b>${POS.side==='buy'?'買い':'売り'}</b> ${POS.qty} @ ${fmtP(POS.entry)} / 含み損益 <b class="${un>=0?'pos':'neg'}">${S.px?fmtPL(un,unitOf(POS.coin||$('coin').value)):'-'}</b>`:`保有(紙の上): <b>${POS.side==='buy'?'買い':'売り'}</b> ${POS.qty} @ ${fmtR(POS.entry)}(${coinName(POS.coin)})/ 含み損益は、その銘柄に切り替えると出ます`;}
+$('buy').onclick=()=>open('buy');$('sell').onclick=()=>open('sell');$('cls').onclick=()=>{if(POS&&!posHere()){alert('この建玉は「'+coinName(POS.coin)+'」のものです。その銘柄に切り替えてから、決済してください');return}if(!S.px||STALE){alert('いまの値段が取れていないので、決済できません');return}closePos(S.px,'手動')};
+// v3: 決済の記録を、ファイル(JSON)に書き出す
+$('exp').onclick=()=>{const d={what:'指値の集まりレーダーの決済記録(紙の上)',key:'ita_radar_tr',made:new Date().toISOString(),day_jst:today(),note:'pnl の単位は u($ または 円)。u が無い古い記録は単位不明。t は時刻(ミリ秒)',tr:TR,pos:POS},a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));a.href=url;a.download='ita_radar_tr_'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);window.__exp=d};
+function open(side){if(POS||!S.px||STALE)return;POS={side,entry:S.px,qty:+$('qty').value||0.1,tp:+$('tp').value||0,sl:+$('sl').value||0,t:Date.now(),coin:$('coin').value};save();ui();draw()}
+// ---- 板の記録(長く続く壁ほど濃く) ----
+const HK=()=>'ita_radar_hist_'+$('coin').value;
+function pushHist(walls){const h=LS(HK())||[];h.push({t:Date.now(),w:walls});while(h.length>360)h.shift();LS(HK(),h);return h}
+
+// ---- 取り消された指値の検知: 大きな板が、値段が届かないまま消えたら記録する(この端末にだけ保存・10秒ごとの比較) ----
+function trackCancel(coin,bk){const lv=[...bk.levels[0].map(x=>({p:+x.px,s:+x.sz,sd:'B'})),...bk.levels[1].map(x=>({p:+x.px,s:+x.sz,sd:'S'}))];
+ if(lv.length<6)return;const med=lv.map(x=>x.s).sort((a,b)=>a-b)[Math.floor(lv.length/2)]||1,big=lv.filter(x=>x.s>=2.5*med),now=Date.now(),kw='ita_radar_ws_'+coin,kc='ita_radar_cx_'+coin,prev=LS(kw);
+ const bp=bk.levels[0].map(x=>+x.px),ap=bk.levels[1].map(x=>+x.px),bidMin=Math.min(...bp),bidMax=Math.max(...bp),askMin=Math.min(...ap),askMax=Math.max(...ap),sp=Math.abs(bp[0]-bp[1])||1e-9;let cx=(LS(kc)||[]).filter(e=>now-e.t<6*3600000);
+ if(prev&&now-prev.t<60000){const px=S.px;prev.big.forEach(w=>{const tol=sp*1.5,still=lv.some(x=>x.sd===w.sd&&Math.abs(x.p-w.p)<=tol&&x.s>=0.3*w.s);if(still)return;
+   const inRange=w.sd==='B'?w.p>=bidMin+0.15*(bidMax-bidMin):w.p<=askMax-0.15*(askMax-askMin),untouched=w.sd==='B'?(px>w.p*1.0001&&prev.px>w.p*1.0001):(px<w.p*0.9999&&prev.px<w.p*0.9999);
+   if(inRange&&untouched)cx.push({t:now,p:w.p,s:w.s,sd:w.sd})})}
+ S.prevBig=prev&&now-prev.t<60000?prev.big:null;S.bookSp=sp;LS(kc,cx.slice(-40));LS(kw,{t:now,px:S.px,big:big.map(x=>({p:x.p,s:x.s,sd:x.sd}))});S.cx=cx}
+// ---- 経済指標 ---- v3: 同じ場所に置いた data/events.json を読む(tools/ita_events_fetch.py が作る)。無ければ内蔵のデータを使う。どちらも、古ければ「古い」と表示する
+const EV_FALLBACK=[[1794848400000,"USD","Fed Chairman Warsh Speaks","H","",""],[1794898800000,"GBP","Average Earnings Index 3m/y","M","3.5%","3.7%"],[1794922200000,"USD","Core Retail Sales m/m","H","0.4%","0.9%"],[1794922200000,"USD","Retail Sales m/m","H","0.1%","0.8%"],[1794985200000,"GBP","CPI y/y","H","3.6%","3.5%"],[1794987000000,"GBP","BOE Gov Bailey Speaks","M","",""],[1794992400000,"EUR","ECB Financial Stability Review","M","",""],[1795011900000,"EUR","ECB President Lagarde Speaks","M","",""],[1795014000000,"GBP","BOE Gov Bailey Speaks","H","",""],[1795028400000,"USD","FOMC Meeting Minutes","H","",""],[1795095000000,"EUR","ECB President Lagarde Speaks","M","",""],[1795095000000,"USD","Philly Fed Manufacturing Index","M","20.6","20.9"],[1795095000000,"USD","Unemployment Claims","M","198K","200K"],[1795158000000,"GBP","Retail Sales m/m","M","0.0%","-0.4%"],[1795162500000,"EUR","ECB President Lagarde Speaks","M","",""],[1795186800000,"USD","Revised UoM Consumer Sentiment","M","51.7","51.0"],[1795186800000,"USD","Revised UoM Inflation Expectations","M","","4.3%"]];
+const EV_FALLBACK_MADE=Date.UTC(2026,10,19,3); // 内蔵データを取った日(2026-11-19)
+const evRow=r=>({t:+r[0],c:r[1],ti:r[2],im:r[3],f:r[4]||'',p:r[5]||''}),mdJST=t=>{const d=new Date(t+9*3600000);return (d.getUTCMonth()+1)+'/'+d.getUTCDate()};
+let EV=EV_FALLBACK.map(evRow),EVMADE=EV_FALLBACK_MADE,EVSRC='内蔵データ';
+// v3: 指標のデータが古いか(作ってから3日より古い、または、載っている最後の指標がもう過ぎている)
+function evOld(now){now=now||Date.now();const last=EV.reduce((m,e)=>Math.max(m,e.t),0);return !EV.length||!(EVMADE>0)||now-EVMADE>3*86400000||last<now}
+const EV_JA=[[/FOMC Meeting Minutes/i,'FOMC議事録'],[/FOMC Statement|Federal Funds Rate/i,'FOMC政策金利'],[/FOMC Press/i,'FOMC議長会見'],[/Unemployment Claims/i,'新規失業保険申請'],[/Philly Fed/i,'フィラデルフィア連銀景況指数'],[/UoM Consumer Sentiment/i,'ミシガン大消費者信頼感'],[/UoM Inflation Expectations/i,'ミシガン大期待インフレ率'],[/Non-Farm|NFP/i,'雇用統計(非農業部門雇用者数)'],[/Unemployment Rate/i,'失業率'],[/Core CPI/i,'コアCPI'],[/CPI/i,'消費者物価指数(CPI)'],[/PPI/i,'生産者物価指数(PPI)'],[/Retail Sales/i,'小売売上高'],[/ISM Manufacturing/i,'ISM製造業景況指数'],[/ISM Services/i,'ISM非製造業景況指数'],[/GDP/i,'GDP'],[/PCE/i,'PCE物価指数'],[/Crude Oil/i,'原油在庫'],[/Powell Speaks/i,'パウエル議長発言'],[/Lagarde Speaks/i,'ラガルド総裁発言'],[/Bailey Speaks/i,'ベイリー総裁発言'],[/Ueda|BOJ/i,'日銀関連'],[/Financial Stability/i,'金融安定報告'],[/Existing Home Sales/i,'中古住宅販売'],[/JOLTS/i,'JOLTS求人件数'],[/ADP/i,'ADP雇用統計']];
+const CJ={USD:'米',JPY:'日',EUR:'欧',GBP:'英'};
+const evJa=e=>{const m=EV_JA.find(([r])=>r.test(e.ti));return (CJ[e.c]||e.c)+' '+(m?m[1]:e.ti)};
+function evCountries(coin){return coin==='xyz:JPY'||coin==='xyz:JP225'?['USD','JPY']:coin==='xyz:EUR'?['USD','EUR']:coin==='xyz:GBP'?['USD','GBP']:['USD']}
+const evList=()=>{const cs=evCountries($('coin').value);return EV.filter(e=>cs.includes(e.c)&&(e.im==='H'||e.im==='M'||e.im==='High'||e.im==='Medium')).sort((a,b)=>a.t-b.t)};
+const evStar=e=>(e.im==='H'||e.im==='High')?'★★★':'★★';
+const fmtLeft=ms=>{const m=Math.round(ms/60000);if(m<60)return m+'分';const h=Math.floor(m/60);return h<24?h+'時間'+(m%60)+'分':Math.floor(h/24)+'日'+(h%24)+'時間'};
+function renderEv(){const el=$('cal');if(!OPT.ev){el.innerHTML='';return}const now=Date.now(),old=evOld(now),l=evList(),up=l.filter(e=>e.t>now-10*60000).slice(0,5),fp=n=>new Date(n).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+ el.innerHTML='<div class=ev><b style="color:var(--mu)">経済指標:</b>'+(up.length?up.map(e=>{const d=e.t-now,lab=d>0?'あと'+fmtLeft(d):'発表から'+fmtLeft(-d);return `<span class="${e.im==='H'||e.im==='High'?'h':'m'}">${evStar(e)} ${fp(e.t)} ${evJa(e)} <b>${lab}</b>${e.f||e.p?` <small>予想 ${e.f||'-'} / 前回 ${e.p||'-'}</small>`:''}</span>`}).join('<span style="color:var(--ln)">｜</span>'):(old?'':'<span style="color:var(--mu)">この先の重要指標は、いま持っているデータの中にはありません</span>'))+(old?`<span class=old>⚠ 指標のデータが古いです(${mdJST(EVMADE)}時点)。この先の指標は、載っていない可能性があります</span>`:'')+`<small>(${EVSRC}・${mdJST(EVMADE)}取得)</small></div>`}
+// v3: 外のサイトへ直接取りに行くのは、ブラウザからは必ず失敗する(許可が無い)のでやめた
+async function loadEv(){try{const r=await fetch('data/events.json',{cache:'no-cache'});if(!r.ok)throw 0;const d=await r.json(),made=Date.parse(d&&d.made),ev=(d&&Array.isArray(d.ev)?d.ev:[]).map(evRow).filter(e=>isFinite(e.t)&&e.t>0&&e.c&&e.ti);if(!ev.length||!isFinite(made))throw 0;
+  if(made>=EVMADE||EVSRC==='内蔵データ'){EV=ev;EVMADE=made;EVSRC='data/events.json'}}catch(e){}renderEv()}
+// ---- 壁の強さ(いまの取引ペースで食い切るのに何分か)と、突破された場合の次の壁 ----
+function volPerMin(){const k=Math.min(30,S.cs.length);if(!k)return 0;let v=0;for(let i=S.cs.length-k;i<S.cs.length;i++)v+=S.cs[i].v;return v/(k*S.tfMs/60000)}
+function wallInfo(x,ask){const vpm=volPerMin(),all=[...S.bookF.asks,...S.bookF.bids].map(q=>q.s).sort((a,b)=>a-b),med=all[Math.floor(all.length/2)]||1,mins=vpm>0?x.s/vpm:null;let nx=null,depth=0;
+ for(const key of ['b4','b3']){const bk=S.bookW&&S.bookW[key];if(!bk)continue;const side=ask?bk.asks:bk.bids,m=side.map(q=>q.s).sort((a,b)=>a-b),md=m[Math.floor(m.length/2)]||1,cand=side.filter(q=>(ask?q.p>x.p*1.0002:q.p<x.p*0.9998)&&q.s>=2.5*md);
+  if(!cand.length)continue;cand.sort((a,b)=>ask?a.p-b.p:b.p-a.p);const c=cand[0];
+  if(!nx||Math.abs(c.p-x.p)<Math.abs(nx.p-x.p)){nx=c;depth=side.filter(q=>ask?(q.p>x.p&&q.p<c.p):(q.p<x.p&&q.p>c.p)).reduce((a,q)=>a+q.s,0)}}
+ return{mins,mult:x.s/med,nx,depth,vpm,dm:(nx&&vpm>0)?depth/vpm:null}}
+const fmtMin=v=>v==null?'-':v<1?'1分未満':v<60?Math.round(v)+'分':v<1440?(v/60).toFixed(1)+'時間':Math.round(v/1440)+'日';
+const fmtQ=v=>v>=100?String(Math.round(v)):v.toFixed(1);
+function wallHtml(x,ask,wi){return `<div><b>${ask?'売り板':'買い板'} ${fmtQ(x.s)} @ ${fmtP(x.p)}</b>(まわりの板の中央値の${wi.mult.toFixed(1)}倍)</div>
+<div>・<b>食い切るのに必要な時間</b>: いまの取引ペース(1分あたり${fmtQ(wi.vpm)})で約<b>${fmtMin(wi.mins)}</b>。長いほど、止まりやすい壁(ただし、ペースが上がれば短くなる)</div>
+${wi.nx?`<div>・<b>突破された場合の次の壁</b>: ${fmtP(wi.nx.p)}(${Math.abs((wi.nx.p-x.p)/x.p*100).toFixed(2)}%先・量${fmtQ(wi.nx.s)})。そこまでの板の厚みは約${fmtMin(wi.dm)}ぶん</div>`:'<div>・次の壁: 見えている板の範囲には、見つからない</div>'}
+<div style="color:#ffb0a0;margin-top:4px">・<b>反発・突破の確率は出せません</b>。板の壁の過去データがまだ無く、検証できていないためです(価格の水準では、反発率は約50%で、ずらした偽の水準と同じでした)。</div>`}
+// ---- ダウ理論: 山(H)と谷(L)を見つけて、高値・安値の切り上げ/切り下げで目線を決める ----
+function pivots(cs,n=3){const raw=[];for(let i=n;i<cs.length-n;i++){let hh=true,ll=true;for(let k=1;k<=n;k++){if(cs[i].h<cs[i-k].h||cs[i].h<=cs[i+k].h)hh=false;if(cs[i].l>cs[i-k].l||cs[i].l>=cs[i+k].l)ll=false}
+  if(hh)raw.push({i,t:cs[i].t,s:'H',p:cs[i].h});if(ll)raw.push({i,t:cs[i].t,s:'L',p:cs[i].l})}
+ const out=[];for(const z of raw){const l=out[out.length-1];if(l&&l.s===z.s){if((z.s==='H'&&z.p>l.p)||(z.s==='L'&&z.p<l.p))out[out.length-1]=z}else out.push(z)}
+ let ph=null,pl=null;out.forEach(z=>{if(z.s==='H'){z.lab=ph==null?'H':(z.p>ph?'HH':'LH');ph=z.p}else{z.lab=pl==null?'L':(z.p>pl?'HL':'LL');pl=z.p}});return out}
+function dowState(cs,px){const pv=pivots(cs,3),h=pv.filter(z=>z.s==='H'),l=pv.filter(z=>z.s==='L');
+ if(h.length<2||l.length<2)return{txt:'判定できない(山・谷が足りない)',col:'#8ea0c8',ar:'・'};
+ const h1=h[h.length-1],h0=h[h.length-2],l1=l[l.length-1],l0=l[l.length-2],hh=h1.p>h0.p,hl=l1.p>l0.p,f=v=>fmtP(v);
+ const d=`直近の高値 ${f(h0.p)}→${f(h1.p)} / 安値 ${f(l0.p)}→${f(l1.p)}`;
+ if(hh&&hl){return px<l1.p?{txt:'上目線が崩れた(直近の安値'+f(l1.p)+'を割った・転換注意)',col:'#ffa94d',ar:'⚠',d}:{txt:'上目線(高値・安値とも切り上げ)',col:'#35d07f',ar:'↑',d}}
+ if(!hh&&!hl){return px>h1.p?{txt:'下目線が崩れた(直近の高値'+f(h1.p)+'を超えた・転換注意)',col:'#ffa94d',ar:'⚠',d}:{txt:'下目線(高値・安値とも切り下げ)',col:'#ff5470',ar:'↓',d}}
+ return{txt:hh?'迷い(高値は更新・安値は切り下げ=値幅が広がっている)':'迷い(高値は切り下げ・安値は切り上げ=値幅が狭まっている)',col:'#ffd23f',ar:'↔',d}}
+function renderDow(){const tf=$('tf').value,all=[['表示足('+TFS[tf][0]+')',S.cs],['15分足',S.c15],['1時間足',S.c60],['4時間足',S.c240]];
+ $('dow').innerHTML='<span style="color:var(--mu);padding:3px 0">ダウ理論の目線:</span>'+all.map(([n,c])=>{if(!c||c.length<12)return'';const r=dowState(c,S.px);return`<span class=chip title="${r.d||''}">${n} <b style="color:${r.col}">${r.ar} ${r.txt}</b></span>`}).join('')}
+// ---- 取得と計算 ----
+async function candles(coin,tf,n){const [nm,iv,mul,ms]=TFS[tf],now=Date.now(),need=n*mul;
+ const a=await post({type:'candleSnapshot',req:{coin,interval:iv,startTime:now-need*(mul>1?3600000:ms),endTime:now}});if(!Array.isArray(a))throw new Error('取引所の返事の形が違います'); // v3
+ let r=a.map(x=>({t:x.t,o:+x.o,h:+x.h,l:+x.l,c:+x.c,v:+x.v}));
+ if(mul>1){const g=new Map();r.forEach(x=>{const k=Math.floor(x.t/ms)*ms,c=g.get(k);if(!c)g.set(k,{t:k,o:x.o,h:x.h,l:x.l,c:x.c,v:x.v});else{c.h=Math.max(c.h,x.h);c.l=Math.min(c.l,x.l);c.c=x.c;c.v+=x.v}});r=[...g.values()].sort((p,q)=>p.t-q.t)}
+ return fillGaps(r,ms)}
+function fillGaps(r,ms){if(!r.length)return r;const o=[r[0]];for(let i=1;i<r.length;i++){const p=o[o.length-1];if(r[i].t-p.t>ms&&(r[i].t-p.t)/ms<3000)for(let t=p.t+ms;t<r[i].t;t+=ms)o.push({t,o:p.c,h:p.c,l:p.c,c:p.c,v:0});o.push(r[i])}
+ const nowB=Math.floor(Date.now()/ms)*ms;for(let t=o[o.length-1].t+ms;t<=nowB&&(nowB-t)/ms<3000;t+=ms){const p=o[o.length-1];o.push({t,o:p.c,h:p.c,l:p.c,c:p.c,v:0})}return o}
+async function load(){loadOfs();const coin=$('coin').value,tf=$('tf').value,ms=TFMS[tf];
+ const [cs,b3,b4,b5,c15,c60,c240,d1]=await Promise.all([candles(coin,tf,NCS),...[3,4,5].map(n=>post({type:'l2Book',coin,nSigFigs:n})),candles(coin,'15m',150),candles(coin,'1h',150),candles(coin,'4h',150),post({type:'candleSnapshot',req:{coin,interval:'1d',startTime:Date.now()-8*86400000,endTime:Date.now()}}).then(a=>Array.isArray(a)?a.map(x=>({t:x.t,o:+x.o,h:+x.h,l:+x.l,c:+x.c})):[])]);
+ if($('coin').value!==coin||$('tf').value!==tf)return false; // 取得中に銘柄や足を変えたら、古い結果は捨てる
+ if(!cs.length)throw new Error('値動きのデータが空でした');if(![b3,b4,b5].every(b=>b&&Array.isArray(b.levels)&&b.levels.length===2&&b.levels[0].length>1&&b.levels[1].length>1))throw new Error('板のデータが空でした'); // v3: 中身が空のときは、前の画面を壊さずに「失敗」として扱う
+ S.c15=c15;S.c60=c60;S.c240=c240;S.d1=d1;S.cs=cs;S.tfMs=ms;S.px=S.cs[S.cs.length-1].c;
+ S.bookF={bids:b5.levels[0].map(x=>({p:+x.px,s:+x.sz})),asks:b5.levels[1].map(x=>({p:+x.px,s:+x.sz}))};const bw=b=>({bids:b.levels[0].map(x=>({p:+x.px,s:+x.sz})),asks:b.levels[1].map(x=>({p:+x.px,s:+x.sz}))});S.bookW={b4:bw(b4),b3:bw(b3)};trackCancel(coin,b5);
+ const hi0=Math.max(...S.cs.map(x=>x.h)),lo0=Math.min(...S.cs.map(x=>x.l)),pad=(hi0-lo0)*.3;S.flo=lo0-pad;S.fhi=hi0+pad;
+ const bands=[],walls=[];
+ // 1 板の壁: 3つの粗さの板を重ねて、近くも遠くも見る
+ for(const [bk,sc] of [[b5,'近'],[b4,'中'],[b3,'遠']]){const lv=[...bk.levels[0].map(x=>({p:+x.px,s:+x.sz,n:x.n,sd:'買い板'})),...bk.levels[1].map(x=>({p:+x.px,s:+x.sz,n:x.n,sd:'売り板'}))];
+  const med=lv.map(x=>x.s).sort((a,b)=>a-b)[Math.floor(lv.length/2)]||1;
+  lv.filter(x=>x.s>=2.5*med&&x.p>=S.flo&&x.p<=S.fhi).forEach(x=>{const w=Math.abs(lv[0].p-lv[1].p)||1;walls.push(Math.round(x.p/w)*w);bands.push({k:'wall',p0:x.p,p1:x.p,col:'255,210,63',base:Math.min(.85,.25+x.s/med/14),key:Math.round(x.p/w)*w,w,why:`板の壁(${x.sd}・${sc}の粗さ): 約${x.s.toFixed(1)}単位・${x.n}件の指値が重なる(中央値の${(x.s/med).toFixed(1)}倍)`,ev:'実データ(Hyperliquidの板)'})})}
+ const h=pushHist(walls);const nh=h.length;bands.filter(b=>b.k==='wall').forEach(b=>{const c=h.filter(s=>s.w.includes(b.key)).length;b.pers=nh>1?c/nh:null;b.a=b.pers==null?b.base:b.base*(.35+.65*b.pers);b.why+=b.pers==null?'(記録中: まだ続いた時間は不明)':`・直近${Math.round(nh*10/60)}分のうち${Math.round(b.pers*100)}%の間ずっとある`});
+ // 3 損切りが溜まりやすい帯(ダウ理論の山・谷のすぐ外)
+ const sw=pivots(S.cs,3);const m=S.px*0.0006;
+ sw.filter(s=>s.s==='H'&&s.p>S.px).slice(-3).forEach(s=>bands.push({k:'stopH',p0:s.p,p1:s.p+m,col:'255,84,112',a:.36,why:`直近の山(${fmtP(s.p)})のすぐ上: 売りの損切りが出やすい帯`,ev:'推定(ダウ理論の山・谷。注文を直接見たものではない)'}));
+ sw.filter(s=>s.s==='L'&&s.p<S.px).slice(-3).forEach(s=>bands.push({k:'stopL',p0:s.p-m,p1:s.p,col:'53,208,127',a:.36,why:`直近の谷(${fmtP(s.p)})のすぐ下: 買いの損切りが出やすい帯`,ev:'推定(ダウ理論の山・谷。注文を直接見たものではない)'}));
+ // 4 出来高の山(読み込んだ範囲の後ろ150本)
+ {const vc=S.cs.slice(-150),vh=Math.max(...vc.map(x=>x.h)),vl=Math.min(...vc.map(x=>x.l)),nb=40,bw=(vh-vl)/nb||1,vb=new Array(nb).fill(0);vc.forEach(x=>{vb[Math.min(nb-1,Math.floor(((x.h+x.l)/2-vl)/bw))]+=x.v});const vm=Math.max(...vb);vb.forEach((v,k)=>{if(v>=.6*vm)bands.push({k:'vol',p0:vl+k*bw,p1:vl+(k+1)*bw,col:'140,150,175',a:.16,why:`出来高の山: 直近150本でここの値段に取引が集中(${v.toFixed(0)})`,ev:'実データ(過去の出来高)'})})}
+ // 5 売り/買いゾーン(過去にここから反転した場所)。表示中の足に加えて、上位足のゾーンも重ねる(マルチタイムフレーム)
+ {const fmt=v=>fmtP(v);
+  const zonesOf=(cs3,tfMs,tfName,strong)=>{const N=cs3.length;if(N<20)return;const A=cs3.slice(-14).reduce((a,x)=>a+(x.h-x.l),0)/14||S.px*.0005,pv=[],n=4;
+   for(let i=n;i<N-n;i++){let hh=true,ll=true;for(let k=1;k<=n;k++){if(cs3[i].h<=cs3[i-k].h||cs3[i].h<cs3[i+k].h)hh=false;if(cs3[i].l>=cs3[i-k].l||cs3[i].l>cs3[i+k].l)ll=false}
+    if(hh){const r=cs3[i].h-Math.min(...cs3.slice(i+1,i+13).map(x=>x.l));let t=0;for(let j=i+1;j<N;j++)if(cs3[j].h>=cs3[i].h-A*.6&&cs3[j].h<=cs3[i].h+A*.3)t++;pv.push({t0:cs3[i].t,s:'H',p1:cs3[i].h,p0:cs3[i].h-A*.6,r:r/A,t,sc:r/A+t})}
+    if(ll){const r=Math.max(...cs3.slice(i+1,i+13).map(x=>x.h))-cs3[i].l;let t=0;for(let j=i+1;j<N;j++)if(cs3[j].l<=cs3[i].l+A*.6&&cs3[j].l>=cs3[i].l-A*.3)t++;pv.push({t0:cs3[i].t,s:'L',p0:cs3[i].l,p1:cs3[i].l+A*.6,r:r/A,t,sc:r/A+t})}}
+   const pick=(side,above)=>{const out=[];pv.filter(z=>z.s===side&&z.r>=1.5&&(above?z.p0>S.px:z.p1<S.px)&&z.p1>=S.flo&&z.p0<=S.fhi).sort((a,b)=>b.sc-a.sc).forEach(z=>{if(out.length<(strong?1:3)&&!out.some(o=>Math.abs(o.p0-z.p0)<A*1.2))out.push(z)});return out};
+   const mk=(z,sell)=>bands.push({k:sell?'zoneS':'zoneD',tf:tfName,x0t:z.t0,tfMs,strong,p0:z.p0,p1:z.p1,col:sell?'255,60,95':'45,115,255',a:strong?.1:.32,lab:(strong?'【'+tfName+'】':'')+(sell?'売りゾーン':'買いゾーン'),
+    why:`${sell?'売りが出やすい':'買いが入りやすい'}ゾーン ${fmt(z.p0)}〜${fmt(z.p1)}(${tfName}で見つけた): 過去にここから${z.r.toFixed(1)}ATR分(約${fmtD(z.r*A)})${sell?'下がった':'上がった'}・${z.t}回触れた。${sell?'上から買っている人':'下で売っている人'}の損切りも溜まりやすい${strong?'。上位足のゾーンは、表示中の足のものより意識されやすい(と言われる。うちでは未検証)':''}`,ev:'推定(過去に反転した場所。注文を直接見たものではない)'});
+   pick('H',true).forEach(z=>mk(z,true));pick('L',false).forEach(z=>mk(z,false))};
+  zonesOf(S.cs,ms,TFS[tf][0]+'足',false);
+  const up={'1m':[['15分足',c15,900000],['1時間足',c60,3600000]],'5m':[['15分足',c15,900000],['1時間足',c60,3600000]],'15m':[['1時間足',c60,3600000]],'30m':[['1時間足',c60,3600000],['4時間足',c240,14400000]],'1h':[['4時間足',c240,14400000]],'2h':[['4時間足',c240,14400000]],'3h':[['4時間足',c240,14400000]],'4h':[]}[tf]||[];
+  up.forEach(([n,c,m2])=>zonesOf(c,m2,n,true))}
+ S.bands=bands;$('nw').textContent=bands.filter(b=>b.k==='wall').length;T_LOAD=T_DATA=Date.now();tick();checkPos();ui();renderDow();draw();return true} // v3: 「更新」の表示は tick() が毎秒 書く(届いていないのに「リアルタイム」と出さない)
+// ---- 表示範囲(拡大・縮小・移動) ----
+// V.n=画面に出す足の本数 / V.t1=右端の時刻(nullなら最新に追従) / V.ym=縦軸を手動にしたときの{lo,hi}
+let V={n:120,t1:null,ym:null};
+const NPAD=5;
+function padN(){let p=NPAD;try{if(OPT.ev&&S.cs.length){const now=Date.now(),nx=evList().find(e=>e.t>now&&(e.im==='H'||e.im==='High'||e.im==='M'||e.im==='Medium'));if(nx){const need=(nx.t-S.cs[S.cs.length-1].t)/S.tfMs+3;if(need>0&&need<=V.n*0.6)p=Math.max(p,Math.ceil(need))}}}catch(e){}return p}
+const geom=()=>{const N=S.cs.length,i1=V.t1==null?N+padN():(V.t1-S.cs[0].t)/S.tfMs,i0=i1-V.n,cw=(W-PL-PR)/V.n;return{N,i1,i0,cw}};
+const volH=()=>OPT.vol?Math.round((H-PT-PB)*.14):0;
+const plotB=()=>H-PB-volH()-(OPT.vol?6:0);
+function setI1(i1,n){const N=S.cs.length;if(!N)return;n=Math.max(12,Math.min(NCS+40,n));V.n=n;
+ i1=Math.max(Math.min(n*.5,N),Math.min(N+n*.4,i1));
+ V.t1=Math.abs(i1-(N+padN()))<.75?null:S.cs[0].t+i1*S.tfMs}
+function zoomAt(x,f){if(!S.cs.length)return;const g=geom(),a=(x-PL)/g.cw+g.i0-.5,n=Math.max(12,Math.min(NCS+40,V.n*f)),cw2=(W-PL-PR)/n,i0=a+.5-(x-PL)/cw2;setI1(i0+n,n);draw()}
+function yRange(){if(V.ym)return V.ym;const g=geom();let hi=-1e18,lo=1e18;for(let i=Math.max(0,Math.ceil(g.i0));i<=Math.min(g.N-1,Math.floor(g.i1));i++){hi=Math.max(hi,S.cs[i].h);lo=Math.min(lo,S.cs[i].l)}
+ if(hi<lo){hi=S.px*1.001;lo=S.px*.999}const pd=(hi-lo)*.15||S.px*.001;return{lo:lo-pd,hi:hi+pd}}
+function resetView(){V={n:Math.min(120,S.cs.length||120),t1:null,ym:null};draw()}
+$('zin').onclick=()=>zoomAt((W-PR)/2,1/1.3);$('zout').onclick=()=>zoomAt((W-PR)/2,1.3);
+$('reset').onclick=()=>resetView();$('latest').onclick=()=>{V.t1=null;draw()};$('fitall').onclick=()=>{if(!S.cs.length)return;V={n:S.cs.length+NPAD,t1:null,ym:null};draw()};$('yauto').onclick=()=>{V.ym=null;draw()};
+// ---- 描画 ----
+const fmtR=p=>p>=1000?p.toLocaleString(undefined,{maximumFractionDigits:1}):p>=10?p.toFixed(3):p.toFixed(5);let OFS=0;const OK=()=>'ita_radar_ofs_'+$('coin').value;function loadOfs(){try{OFS=+(JSON.parse(localStorage.getItem(OK()))||0)||0}catch(e){OFS=0}showOfs()}function showOfs(){const e=$('mxinfo');if(e)e.textContent=OFS?('補正中: '+(OFS<0?'-':'+')+Math.abs(OFS).toFixed(Math.abs(OFS)>=10?2:3)+' (表示は松井の値段)'):'補正なし(Hyperliquidの値段)'}const fmtP=p=>fmtR(p+OFS);const fmtD=d=>fmtR(d);
+function timeLab(t,full){const d=new Date(t),p=n=>String(n).padStart(2,'0');return full?`${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`:`${p(d.getHours())}:${p(d.getMinutes())}`}
+function sma(cs,n,f=x=>x.c){const o=[];let s=0;for(let i=0;i<cs.length;i++){s+=f(cs[i]);if(i>=n)s-=f(cs[i-n]);o.push(i>=n-1?s/n:null)}return o}
+function vwapOf(cs){const o=[];let pv=0,vv=0,day=-1;for(const x of cs){const d=Math.floor(x.t/86400000);if(d!==day){day=d;pv=0;vv=0}const tp=(x.h+x.l+x.c)/3;pv+=tp*x.v;vv+=x.v;o.push(vv?pv/vv:null)}return o}
+let CH=null; // 十字カーソル {x,y}
+function draw(){if(!S.cs.length||!VIS)return; /* v3: 見えていないときは描かない */ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#0b1020';ctx.fillRect(0,0,W,H);
+ const g=geom(),yr=yRange();S.lo=yr.lo;S.hi=yr.hi;const pb=plotB(),X=i=>PL+(i-g.i0+.5)*g.cw,Y=p=>PT+(yr.hi-p)/(yr.hi-yr.lo)*(pb-PT),XT=t=>X((t-S.cs[0].t)/S.tfMs),R=W-PR;
+ // 縦の格子と価格軸
+ ctx.font='11px sans-serif';for(let k=0;k<=8;k++){const p=yr.lo+(yr.hi-yr.lo)*k/8;ctx.strokeStyle='#1b2340';ctx.beginPath();ctx.moveTo(PL,Y(p));ctx.lineTo(R,Y(p));ctx.stroke();ctx.fillStyle='#7f90b8';ctx.fillText(fmtP(p),R+6,Y(p)+4)}
+ // 時間軸
+ {const need=Math.max(1,Math.ceil(95/g.cw)),nice=[1,2,3,4,5,6,8,10,12,15,20,24,30,40,60,90,120,180,240,360,480,720],k=nice.find(v=>v>=need)||need,long=(g.i1-g.i0)*S.tfMs>=24*3600000;
+  ctx.fillStyle='#7f90b8';ctx.textAlign='center';for(let i=Math.ceil(g.i0);i<=g.i1;i++){const t=S.cs[0].t+i*S.tfMs;if(Math.round(t/S.tfMs)%k)continue;const x=X(i);if(x<PL+20||x>R-20)continue;ctx.strokeStyle='#161d36';ctx.beginPath();ctx.moveTo(x,PT);ctx.lineTo(x,pb+volH()+(OPT.vol?6:0));ctx.stroke();ctx.fillText(timeLab(t,long),x,H-7)}ctx.textAlign='left'}
+ ctx.save();ctx.beginPath();ctx.rect(PL,PT,R-PL,pb-PT);ctx.clip();
+ // 指値の集まり帯
+ const band=b=>{const y0=Y(b.p1),h=Math.max(2,Y(b.p0)-y0);if(y0>pb||y0+h<PT)return;if(b.k==='zoneS'||b.k==='zoneD'){const x0=Math.max(PL,XT(b.x0t)+0);ctx.fillStyle=`rgba(${b.col},${b.a})`;ctx.fillRect(x0,y0,R-x0,h);ctx.strokeStyle=`rgba(${b.col},.95)`;ctx.lineWidth=b.strong?2.5:1;ctx.strokeRect(x0,y0,R-x0,h);ctx.lineWidth=1;ctx.fillStyle=b.strong?`rgb(${b.col})`:'#fff';ctx.font='bold 11px sans-serif';const tx=b.lab+' '+fmtP(b.p0)+'〜'+fmtP(b.p1);if(b.strong){ctx.textAlign='right';ctx.fillText(tx,R-6,y0+13);ctx.textAlign='left'}else ctx.fillText(tx,Math.max(x0+4,PL+4),y0+Math.min(h-3,13));return}
+  if(b.k==='round'){ctx.setLineDash([4,5]);ctx.strokeStyle=`rgba(${b.col},${b.a})`;ctx.beginPath();ctx.moveTo(PL,y0);ctx.lineTo(R,y0);ctx.stroke();ctx.setLineDash([]);return}
+  const gr=ctx.createLinearGradient(PL,0,R,0);gr.addColorStop(0,`rgba(${b.col},0)`);gr.addColorStop(.55,`rgba(${b.col},${b.a*.6})`);gr.addColorStop(1,`rgba(${b.col},${b.a})`);ctx.fillStyle=gr;ctx.fillRect(PL,y0,R-PL,h)};
+ if(OPT.bands){const raw=(yr.hi-yr.lo)/8,mag=Math.pow(10,Math.floor(Math.log10(raw))),st=[1,2,5,10].map(m=>m*mag).find(v=>v>=raw)||raw;ctx.setLineDash([4,5]);ctx.strokeStyle='rgba(255,255,255,.28)';for(let p=Math.ceil(yr.lo/st)*st;p<=yr.hi;p+=st){ctx.beginPath();ctx.moveTo(PL,Y(p));ctx.lineTo(R,Y(p));ctx.stroke()}ctx.setLineDash([]);
+  ['vol','zoneS','zoneD','stopH','stopL','wall'].forEach(k=>S.bands.filter(b=>b.k===k).forEach(band))}
+ // ボリンジャー・移動平均・VWAP
+ const line=(arr,col,w=1.4,dash)=>{ctx.strokeStyle=col;ctx.lineWidth=w;if(dash)ctx.setLineDash(dash);ctx.beginPath();let st=false;for(let i=Math.max(0,Math.floor(g.i0)-1);i<=Math.min(g.N-1,Math.ceil(g.i1));i++){const v=arr[i];if(v==null){st=false;continue}if(!st){ctx.moveTo(X(i),Y(v));st=true}else ctx.lineTo(X(i),Y(v))}ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1};
+ if(OPT.bb){const m=sma(S.cs,20),sd=S.cs.map((x,i)=>{if(i<19)return null;let s=0;for(let k=i-19;k<=i;k++)s+=(S.cs[k].c-m[i])**2;return Math.sqrt(s/20)}),up=m.map((v,i)=>v==null?null:v+2*sd[i]),lo=m.map((v,i)=>v==null?null:v-2*sd[i]);
+  ctx.fillStyle='rgba(127,144,184,.08)';ctx.beginPath();let first=true;for(let i=Math.max(0,Math.floor(g.i0));i<=Math.min(g.N-1,Math.ceil(g.i1));i++){if(up[i]==null)continue;first?ctx.moveTo(X(i),Y(up[i])):ctx.lineTo(X(i),Y(up[i]));first=false}for(let i=Math.min(g.N-1,Math.ceil(g.i1));i>=Math.max(0,Math.floor(g.i0));i--){if(lo[i]==null)continue;ctx.lineTo(X(i),Y(lo[i]))}ctx.fill();line(up,'#8ea0c8',1,[4,3]);line(lo,'#8ea0c8',1,[4,3]);line(m,'#8ea0c8',1)}
+ if(OPT.ma20)line(sma(S.cs,20),'#ffd23f');if(OPT.ma50)line(sma(S.cs,50),'#6aa8ff');if(OPT.ma200)line(sma(S.cs,200),'#d58cff',1.8);if(OPT.vwap)line(vwapOf(S.cs),'#00d1ff',1.6,[6,3]);
+ // 前日高値・安値・当日始値
+ if(OPT.pd&&S.d1&&S.d1.length>=2){const t=S.d1[S.d1.length-1],y=S.d1[S.d1.length-2],ln=(p,col,tx)=>{const yy=Y(p);if(yy<PT||yy>pb)return;ctx.strokeStyle=col;ctx.setLineDash([9,5]);ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(PL,yy);ctx.lineTo(R,yy);ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1;ctx.fillStyle=col;ctx.font='bold 11px sans-serif';ctx.fillText(tx+' '+fmtP(p),PL+6,yy-4)};ln(y.h,'#e6c229','前日高値');ln(y.l,'#e6c229','前日安値');ln(t.o,'#4fc3f7','当日始値')}
+ // 自動フィボナッチ(直近の大きな山↔谷の動きを自動で測る)
+ if(OPT.fib){const pv=pivots(S.cs,3);if(pv.length>=3){let best=null;for(let k=Math.max(1,pv.length-3);k<pv.length;k++){const a=pv[k-1],b=pv[k],r=Math.abs(b.p-a.p);if(!best||r>best.r)best={a,b,r}}
+  if(best&&best.r>S.px*0.0015){const {a,b}=best,up=b.p>a.p,lv=[0,.236,.382,.5,.618,.786,1],pr=r=>up?b.p-r*(b.p-a.p):b.p+r*(a.p-b.p),x0=Math.max(PL,X(a.i));
+   ctx.fillStyle='rgba(255,150,50,.10)';ctx.fillRect(x0,Math.min(Y(pr(.382)),Y(pr(.618))),R-x0,Math.abs(Y(pr(.382))-Y(pr(.618))));
+   ctx.font='bold 11px sans-serif';lv.forEach(r=>{const y=Y(pr(r));if(y<PT||y>pb)return;const key=(r===.382||r===.618||r===.5),col=r===0||r===1?'#e6c229':key?'#ff9a3c':'#b98a2f';ctx.strokeStyle=col;ctx.lineWidth=key?1.6:1;ctx.setLineDash(r===0||r===1?[]:[7,4]);ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(R,y);ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1;ctx.fillStyle=col;ctx.fillText('自動 '+(r*100).toFixed(1)+'% '+fmtP(pr(r)),x0+4,y-3)})}}}
+ // 経済指標の縦線(これから来るものも含む)。札は縦に並べる
+ if(OPT.ev){const tl=S.cs[0].t+(g.i0-.5)*S.tfMs,tr=S.cs[0].t+(g.i1-.5)*S.tfMs,now=Date.now();let row=0;ctx.font='bold 11.5px sans-serif';
+  evList().filter(e=>e.t>=tl&&e.t<=tr).forEach(e=>{const x=XT(e.t),fut=e.t>now,hi=(e.im==='H'||e.im==='High');ctx.strokeStyle=fut?'rgba(255,190,60,.9)':hi?'rgba(255,90,60,.8)':'rgba(255,170,80,.6)';ctx.setLineDash([3,5]);ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(x,PT);ctx.lineTo(x,pb);ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1;
+   const tx=(fut?'':'済 ')+evJa(e),w=ctx.measureText(tx).width+12,y=PT+6+(row%5)*21;row++;const bx=Math.min(x+3,R-w-4);ctx.fillStyle=fut?'rgba(255,190,40,.95)':hi?'rgba(255,90,60,.9)':'rgba(255,150,70,.85)';ctx.fillRect(bx,y,w,18);ctx.fillStyle=fut?'#3a2a00':'#fff';ctx.fillText(tx,bx+6,y+13)})}
+ // ローソク足
+ const cw=Math.max(1,g.cw*.68);for(let i=Math.max(0,Math.floor(g.i0));i<=Math.min(g.N-1,Math.ceil(g.i1));i++){const x=S.cs[i],up=x.c>=x.o;ctx.strokeStyle=ctx.fillStyle=up?'#35d07f':'#ff5470';ctx.beginPath();ctx.moveTo(X(i),Y(x.h));ctx.lineTo(X(i),Y(x.l));ctx.stroke();const a=Y(Math.max(x.o,x.c)),b=Y(Math.min(x.o,x.c));ctx.fillRect(X(i)-cw/2,a,cw,Math.max(1,b-a))}
+ // ダウ理論: 山と谷のジグザグ・HH/HL/LH/LL
+ if(OPT.dow){const pv=pivots(S.cs,3);ctx.strokeStyle='rgba(200,211,245,.65)';ctx.lineWidth=1.3;ctx.setLineDash([5,3]);ctx.beginPath();pv.forEach((z,k)=>k?ctx.lineTo(X(z.i),Y(z.p)):ctx.moveTo(X(z.i),Y(z.p)));ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1;
+  ctx.font='bold 11px sans-serif';ctx.textAlign='center';pv.forEach(z=>{if(z.i<g.i0-1||z.i>g.i1)return;const up=z.lab==='HH'||z.lab==='HL',col=up?'#35d07f':(z.lab==='LH'||z.lab==='LL')?'#ff5470':'#c8d3f5';ctx.fillStyle=col;ctx.beginPath();const x=X(z.i),y=Y(z.p),d=z.s==='H'?-1:1;ctx.arc(x,y+d*-0,3,0,7);ctx.fill();ctx.fillText(z.lab,x,y+(z.s==='H'?-9:17))});ctx.textAlign='left'}
+ // 自分で引いた線
+ const sx=Math.max(PL,0);DR.forEach(d=>{if(d.k==='h'){const y=Y(d.p);ctx.strokeStyle='#ffa94d';ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(PL,y);ctx.lineTo(R,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#ffa94d';ctx.font='11px sans-serif';ctx.fillText(fmtP(d.p),PL+4,y-3)}else{const x0=XT(d.t0),y0=Y(d.p0),x1=XT(d.t1),y1=Y(d.p1),k=(x1-x0)||1e-6,sl=(y1-y0)/k;ctx.strokeStyle='#ffa94d';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(R,y0+sl*(R-x0));ctx.stroke();ctx.lineWidth=1;ctx.fillStyle='#ffa94d';[[x0,y0],[x1,y1]].forEach(([x,y])=>{ctx.beginPath();ctx.arc(x,y,3,0,7);ctx.fill()})}});
+ if(PEND&&CH){const x0=XT(PEND.t0),y0=Y(PEND.p0);ctx.strokeStyle='rgba(255,169,77,.8)';ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(CH.x,CH.y);ctx.stroke();ctx.setLineDash([])}
+ // レジスタンス・サポート(売りゾーン=レジスタンス / 買いゾーン=サポート)
+ if(OPT.bands){const rs=S.bands.filter(b=>b.k==='zoneS'&&b.p0>S.px).sort((a,b)=>a.p0-b.p0).slice(0,3),sp=S.bands.filter(b=>b.k==='zoneD'&&b.p1<S.px).sort((a,b)=>b.p1-a.p1).slice(0,3);
+  const tag=(b,res)=>{const p=res?b.p0:b.p1,y=Y(p);if(y<PT+8||y>pb-8)return;ctx.strokeStyle=res?'rgba(80,140,255,.75)':'rgba(255,110,60,.8)';ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(PL,y);ctx.lineTo(R,y);ctx.stroke();ctx.setLineDash([]);
+   const lv=(b.tf==='4時間足'||b.tf==='1時間足')?' 強 ':(b.tf==='15分足')?' 中 ':' 弱 ',tx=(res?'レジスタンス':'サポート')+lv+fmtP(p);ctx.font='bold 11.5px sans-serif';const w=ctx.measureText(tx).width+12;ctx.fillStyle=res?'#2f6bff':'#ff6a3d';ctx.fillRect(R-w-4,y-9,w,18);ctx.fillStyle='#fff';ctx.fillText(tx,R-w+2,y+4)};
+  rs.forEach(b=>tag(b,true));sp.forEach(b=>tag(b,false))}
+ // 板ラベル(Hyperliquidの実際の指値のうち、大きいもの)
+ if(OPT.ob&&S.bookF){const pick=(a,asc)=>a.filter(x=>x.p>=yr.lo&&x.p<=yr.hi).sort((x,y)=>y.s-x.s).slice(0,3).sort((x,y)=>asc?y.p-x.p:y.p-x.p);const fs=v=>v>=100?String(Math.round(v)):v.toFixed(1);ctx.font='bold 11.5px sans-serif';
+  S.obRects=[];const lab=(x,ask,yy)=>{const y0=Y(x.p);if(y0<PT+8||y0>pb-8)return;const y=yy==null?y0:yy;const pvw=S.prevBig&&S.prevBig.find(q=>q.sd===(ask?'S':'B')&&Math.abs(q.p-x.p)<=(S.bookSp||0)*0.5),ch=pvw?(x.s-pvw.s)/pvw.s:0,cm=ch<=-0.2?'  ▼減ってる':ch>=0.2?'  ▲増えてる':'',wi=wallInfo(x,ask);
+   const tx=(ask?'売り板 ':'買い板 ')+fs(x.s)+'  '+fmtP(x.p)+(wi.mins!=null?'  ⏱'+fmtMin(wi.mins):'')+cm,w=ctx.measureText(tx).width+12;ctx.fillStyle=ask?'rgba(47,107,255,.92)':'rgba(255,106,61,.92)';if(Math.abs(y-y0)>2){ctx.strokeStyle=ask?'rgba(47,107,255,.7)':'rgba(255,106,61,.7)';ctx.beginPath();ctx.moveTo(R-4,y);ctx.lineTo(R,y0);ctx.stroke()}ctx.fillRect(R-w-4,y-9,w,18);ctx.fillStyle='#fff';ctx.fillText(tx,R-w+2,y+4);S.obRects.push({x:R-w-4,y:y-9,w,h:18,html:wallHtml(x,ask,wi)})};
+  const place=(arr,ask)=>{let prev=null;arr.sort((a,b)=>ask?a.p-b.p:b.p-a.p).forEach(x=>{const y0=Y(x.p);let y=y0;if(prev!=null)y=ask?Math.min(y0,prev-19):Math.max(y0,prev+19);prev=y;lab(x,ask,y)})};
+  place(pick(S.bookF.asks,true),true);place(pick(S.bookF.bids,false),false)}
+ // 取り消された指値(約定なしで消えた大きな板)
+ if(OPT.cx&&S.cx&&S.cx.length){const now=Date.now(),recent=S.cx.filter(e=>now-e.t<15*60000).slice(-3);ctx.font='bold 11.5px sans-serif';recent.forEach((e,i)=>{const y=Y(e.p);if(y<PT||y>pb)return;const col=e.sd==='B'?'#ff8a5c':'#6aa8ff',tx=(e.sd==='B'?'買いの指値':'売りの指値')+' 取り消された(約定なし) '+Math.max(0,Math.round((now-e.t)/60000))+'分前';
+   ctx.strokeStyle=col;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(PL,y);ctx.lineTo(R,y);ctx.stroke();ctx.setLineDash([]);const w=ctx.measureText(tx).width+10;ctx.fillStyle='rgba(10,16,32,.85)';ctx.fillRect(PL+4,y-8,w,16);ctx.fillStyle=col;ctx.fillText(tx,PL+9,y+4);
+   const x=XT(e.t);if(x>PL&&x<R){ctx.beginPath();ctx.moveTo(x-4,y-4);ctx.lineTo(x+4,y+4);ctx.moveTo(x+4,y-4);ctx.lineTo(x-4,y+4);ctx.stroke()}})}
+ ctx.restore();
+ // 水平ライン(建玉・現在値)
+ const hl=(p,col,t)=>{const y=Y(p);if(y<PT||y>pb)return;ctx.strokeStyle=col;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(PL,y);ctx.lineTo(R,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=col;ctx.fillRect(R,y-9,PR-4,18);ctx.fillStyle='#000';ctx.font='bold 11px sans-serif';ctx.fillText(t+' '+fmtP(p),R+3,y+4)};
+ if(POS&&POS.coin===$('coin').value){hl(POS.entry,'#9fc1ff',POS.side==='buy'?'買':'売');if(POS.tp)hl(POS.tp,'#35d07f','TP');if(POS.sl)hl(POS.sl,'#ff5470','SL')}
+ hl(S.px,'#ffffff','現在');
+ // 帯のラベル
+ ctx.save();ctx.beginPath();ctx.rect(PL,PT,R-PL,pb-PT);ctx.clip();ctx.font='bold 11px sans-serif';
+ if(OPT.bands){S.bands.filter(b=>b.k==='stopH'||b.k==='stopL').forEach(b=>{ctx.fillStyle=`rgb(${b.col})`;ctx.fillText(b.k==='stopH'?'損切り帯(上)':'損切り帯(下)',PL+6,Y(b.p1)-3)});
+  S.bands.filter(b=>b.k==='wall').sort((a,b)=>b.a-a.a).slice(0,5).forEach(b=>{ctx.fillStyle='rgb(255,210,63)';ctx.fillText('板の壁',R-48,Y(b.p0)-3)})}
+ ctx.restore();
+ // 出来高(下の段)
+ if(OPT.vol){const vt=pb+6,vh=volH();let mx=1;for(let i=Math.max(0,Math.floor(g.i0));i<=Math.min(g.N-1,Math.ceil(g.i1));i++)mx=Math.max(mx,S.cs[i].v);ctx.save();ctx.beginPath();ctx.rect(PL,vt,R-PL,vh);ctx.clip();ctx.fillStyle='#0e1428';ctx.fillRect(PL,vt,R-PL,vh);
+  for(let i=Math.max(0,Math.floor(g.i0));i<=Math.min(g.N-1,Math.ceil(g.i1));i++){const x=S.cs[i];ctx.fillStyle=x.c>=x.o?'rgba(53,208,127,.65)':'rgba(255,84,112,.65)';const h2=x.v/mx*(vh-4);ctx.fillRect(X(i)-cw/2,vt+vh-h2,cw,h2)}ctx.restore();ctx.fillStyle='#7f90b8';ctx.font='11px sans-serif';ctx.fillText('出来高',PL+4,vt+12)}
+ // 十字カーソル
+ if(CH&&CH.x>=PL&&CH.x<=R&&CH.y>=PT&&CH.y<=pb){const i=Math.round((CH.x-PL)/g.cw+g.i0-.5),p=yr.hi-(CH.y-PT)/(pb-PT)*(yr.hi-yr.lo);ctx.strokeStyle='rgba(180,195,235,.5)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(CH.x,PT);ctx.lineTo(CH.x,pb+volH()+(OPT.vol?6:0));ctx.moveTo(PL,CH.y);ctx.lineTo(R,CH.y);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#2b3a6b';ctx.fillRect(R,CH.y-9,PR-4,18);ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.fillText(fmtP(p),R+4,CH.y+4);
+  const tt=S.cs[0].t+i*S.tfMs,lab=timeLab(tt,true),tw=ctx.measureText(lab).width+12;ctx.fillStyle='#2b3a6b';ctx.fillRect(Math.min(R-tw,Math.max(PL,CH.x-tw/2)),H-PB+1,tw,17);ctx.fillStyle='#fff';ctx.fillText(lab,Math.min(R-tw,Math.max(PL,CH.x-tw/2))+6,H-PB+13);
+  if(i>=0&&i<g.N){const x=S.cs[i],chg=(x.c-x.o)/x.o*100;ctx.fillStyle='#dfe6f5';ctx.font='12px sans-serif';ctx.fillText(`${timeLab(x.t,true)}  始 ${fmtP(x.o)}  高 ${fmtP(x.h)}  安 ${fmtP(x.l)}  終 ${fmtP(x.c)}  (${chg>=0?'+':''}${chg.toFixed(2)}%)  出来高 ${x.v.toFixed(1)}`,PL+4,14)}}
+ else{ctx.fillStyle='#5f6f98';ctx.font='11px sans-serif';ctx.fillText(`${$('coin').value} ${TFS[$('tf').value][0]}足 / 表示 ${V.n}本 / 見るだけの画面・売買の助言ではありません / 1つの業者の板と過去の値動きからの推定`,PL+4,14)}
+ // v3: データが止まっているあいだは、絵の中にも赤い札を出す(保存した画像にも残る)
+ if(STALE){const R2=W-PR;ctx.fillStyle='rgba(179,21,45,.95)';ctx.fillRect(PL,PT,R2-PL,28);ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.fillText('⚠ データが '+fmtAge(STALE_SEC)+' 止まっています(古い画面)',PL+8,PT+19)}
+}
+// ---- マウス・タッチ操作 ----
+const tip=$('tip');const PT_=new Map();let DRAG=null;
+const pos=e=>{const r=cv.getBoundingClientRect(),sc=W/r.width;return{x:(e.clientX-r.left)*sc,y:(e.clientY-r.top)*(H/r.height),r}};
+const yToP=y=>{const yr=yRange();return yr.hi-(y-PT)/(plotB()-PT)*(yr.hi-yr.lo)};
+const xToT=x=>{const g=geom();return S.cs[0].t+((x-PL)/g.cw+g.i0-.5)*S.tfMs};
+cv.addEventListener('wheel',e=>{e.preventDefault();if(!S.cs.length)return;const {x,y}=pos(e),f=e.deltaY>0?1.15:1/1.15;
+ if(e.altKey||x>W-PR){const yr=yRange(),c=yToP(y),k=f;V.ym={lo:c-(c-yr.lo)*k,hi:c+(yr.hi-c)*k};draw()}else zoomAt(x,f)},{passive:false});
+cv.addEventListener('pointerdown',e=>{if(!S.cs.length)return;cv.setPointerCapture(e.pointerId);const {x,y}=pos(e);PT_.set(e.pointerId,{x,y});tip.style.display='none';
+ if(PT_.size===2){DRAG={m:'pinch',d0:null,n0:V.n};return}
+ if(TOOL){const t=xToT(x),p=yToP(y);if(TOOL==='h'){DR.push({k:'h',p});saveDR();setTool(null)}else if(!PEND)PEND={t0:t,p0:p};else{DR.push({k:'t',t0:PEND.t0,p0:PEND.p0,t1:t,p1:p});PEND=null;saveDR();setTool(null)}draw();return}
+ const hr0=(S.obRects||[]).find(q=>x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h);if(hr0){const rr=cv.getBoundingClientRect();tip.innerHTML=hr0.html;tip.style.display='block';tip.style.left=Math.max(4,Math.min(rr.width-350,x-360))+'px';tip.style.top=Math.max(4,Math.min(rr.height-200,y-40))+'px';return}
+ if(x>W-PR){const yr=yRange();DRAG={m:'y',y0:y,yr:{...yr}}}else{const g=geom();DRAG={m:'pan',x0:x,y0:y,i1:g.i1,yr:{...yRange()},moved:false}}});
+cv.addEventListener('pointermove',e=>{if(!S.cs.length)return;const {x,y,r}=pos(e);if(PT_.has(e.pointerId))PT_.set(e.pointerId,{x,y});
+ if(DRAG&&DRAG.m==='pinch'&&PT_.size===2){const [a,b]=[...PT_.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(DRAG.d0==null){DRAG.d0=d;DRAG.n0=V.n}else{const n=DRAG.n0*DRAG.d0/Math.max(10,d),g=geom(),ax=(a.x+b.x)/2,aa=(ax-PL)/g.cw+g.i0-.5,cw2=(W-PL-PR)/Math.max(12,n),i0=aa+.5-(ax-PL)/cw2;setI1(i0+Math.max(12,n),n);draw()}return}
+ if(DRAG&&DRAG.m==='pan'){const g=geom();const dx=x-DRAG.x0,dy=y-DRAG.y0;if(Math.abs(dx)+Math.abs(dy)>3)DRAG.moved=true;
+  setI1(DRAG.i1-dx/g.cw,V.n);const rng=DRAG.yr.hi-DRAG.yr.lo,dp=dy/(plotB()-PT)*rng;if(Math.abs(dy)>6||V.ym)V.ym={lo:DRAG.yr.lo+dp,hi:DRAG.yr.hi+dp};CH={x,y};draw();return}
+ if(DRAG&&DRAG.m==='y'){const k=Math.exp((y-DRAG.y0)*.006),c=(DRAG.yr.hi+DRAG.yr.lo)/2,h=(DRAG.yr.hi-DRAG.yr.lo)/2*k;V.ym={lo:c-h,hi:c+h};draw();return}
+ CH={x,y};draw();
+ const hr=(S.obRects||[]).find(q=>x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h);if(hr){tip.innerHTML=hr.html;tip.style.display='block';tip.style.left=Math.max(4,Math.min(r.width-350,x-360))+'px';tip.style.top=Math.max(4,Math.min(r.height-200,y-40))+'px';return}
+ // 指値の集まり帯のヒント
+ if(!OPT.bands||TOOL){tip.style.display='none';return}const p=yToP(y),tol=(S.hi-S.lo)*.005,hit=S.bands.filter(b=>p>=b.p0-tol&&p<=b.p1+tol&&x<W-PR);
+ if(!hit.length){tip.style.display='none';return}
+ tip.innerHTML=hit.slice(0,3).map(b=>`<div><b>${b.why}</b><br><span style="color:#9fb0d6">根拠: ${b.ev}</span></div>`).join('<hr style="border-color:#26325a">')+'<div style="color:#7f90b8;margin-top:4px">売買の助言ではありません。</div>';tip.style.display='block';tip.style.left=Math.max(4,Math.min(r.width-350,e.clientX-r.left+14))+'px';tip.style.top=Math.max(4,e.clientY-r.top+12)+'px'});
+const up=e=>{PT_.delete(e.pointerId);if(PT_.size<2&&DRAG&&DRAG.m==='pinch')DRAG=null;else if(PT_.size===0)DRAG=null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('pointerleave',e=>{if(!DRAG){CH=null;tip.style.display='none';draw()}});
+cv.addEventListener('dblclick',()=>{V={n:Math.min(120,S.cs.length),t1:null,ym:null};draw()});
+addEventListener('keydown',e=>{if(e.key==='Escape'){setTool(null);draw()}});
+$('snap').onclick=()=>{const a=document.createElement('a');a.download='指値の集まり_'+$('coin').value+'_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'')+'.png';a.href=cv.toDataURL('image/png');a.click()};
+// v3: 銘柄や足を変えたら、前の絵を消してから取り直す(取れなかったときに、前の銘柄の古い絵が、新しい銘柄の名前で残らないようにする)
+function resetData(){S.cs=[];S.bands=[];S.px=0;S.bookF=null;S.bookW=null;S.cx=[];S.obRects=[];S.d1=null;S.c15=S.c60=S.c240=null;S.prevBig=null;T_DATA=T_LOAD=T_WSDATA=0;CH=null;ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#0b1020';ctx.fillRect(0,0,W,H);$('nw').textContent='-';$('dow').innerHTML='';tip.style.display='none';loadOfs();ui();tick()}
+$('coin').onchange=()=>{wsSub();LS('ita_radar_coin',$('coin').value);DR=LS(DK())||[];PEND=null;V={n:120,t1:null,ym:null};resetData();renderEv();loadNow()};
+$('tf').onchange=()=>{wsSub();V={n:120,t1:null,ym:null};try{LS('ita_radar_tf',$('tf').value)}catch(e){}resetData();loadNow()};
+// v3: 銘柄をまだ選んだことが無いときは、板ラダーと同じ「ゴールド」から始める(選んだことがあれば、それを覚えている)
+{const t=LS('ita_radar_tf');if(t&&TFS[t])$('tf').value=t;const c=LS('ita_radar_coin');$('coin').value=(c&&[...$('coin').options].some(o=>o.value===c))?c:'xyz:GOLD';DR=LS(DK())||[]}
+
+// ---- リアルタイム更新: 取引所から値動きを受け取り、最後のローソク足を動かす(10秒ごとの取り直しはそのまま残す) ----
+let WS=null,WSsub=null,WSok=false,wsTimer=0,rafP=0,LIVE_N=0; // v3: WSok は「つながった」だけの意味。新しさの判定には使わない(T_WS・T_WSDATA を使う)
+const ivOf=()=>TFS[$('tf').value][1];
+function mergeCandle(c){if(!S.cs.length)return;const [nm,iv,mul,ms]=TFS[$('tf').value],x={t:c.t,o:+c.o,h:+c.h,l:+c.l,c:+c.c,v:+c.v},last=S.cs[S.cs.length-1];
+ if(mul===1){if(x.t===last.t)S.cs[S.cs.length-1]=x;else if(x.t>last.t){for(let t=last.t+ms;t<x.t&&(x.t-last.t)/ms<3000;t+=ms)S.cs.push({t,o:last.c,h:last.c,l:last.c,c:last.c,v:0});S.cs.push(x)}else return}
+ else{const b=Math.floor(x.t/ms)*ms;if(last.t===b){last.h=Math.max(last.h,x.h);last.l=Math.min(last.l,x.l);last.c=x.c}else if(b>last.t)S.cs.push({t:b,o:x.o,h:x.h,l:x.l,c:x.c,v:x.v});else return}
+ S.px=x.c;LIVE_N++;liveDraw()}
+function liveDraw(){if(rafP||!VIS)return;rafP=requestAnimationFrame(()=>{rafP=0;ui();checkPos();draw()})}
+// 約定・気配値(板の中値)が動くたびに、最後のローソク足を動かす。足が抜けていれば前の終値で埋める
+function pushTick(tm,px,sz){if(!S.cs.length||!isFinite(px))return;const ms=S.tfMs,last=S.cs[S.cs.length-1],b=Math.floor(tm/ms)*ms;
+ if(b===last.t){last.c=px;last.h=Math.max(last.h,px);last.l=Math.min(last.l,px);last.v+=sz||0}
+ else if(b>last.t&&(b-last.t)/ms<3000){for(let t=last.t+ms;t<b;t+=ms)S.cs.push({t,o:last.c,h:last.c,l:last.c,c:last.c,v:0});const pc=last.c;S.cs.push({t:b,o:pc,h:Math.max(pc,px),l:Math.min(pc,px),c:px,v:sz||0})}else return;
+ S.px=px;LIVE_N++;liveDraw()}
+function onTrade(t){pushTick(+t.time,+t.px,+t.sz)}
+function wsSub(){if(!WS||WS.readyState!==1)return;const coin=$('coin').value,interval=ivOf(),snd=(m,sub)=>WS.send(JSON.stringify({method:m,subscription:sub}));
+ if(WSsub&&(WSsub.coin!==coin||WSsub.interval!==interval)){snd('unsubscribe',WSsub);snd('unsubscribe',{type:'trades',coin:WSsub.coin});snd('unsubscribe',{type:'activeAssetCtx',coin:WSsub.coin});WSsub=null}
+ if(!WSsub){WSsub={type:'candle',coin,interval};snd('subscribe',WSsub);snd('subscribe',{type:'trades',coin});snd('subscribe',{type:'activeAssetCtx',coin})}}
+// v3: つなぎ直しは、失敗が続くほど間をあける(3秒→6秒→12秒→24秒→30秒)。何か届いたら、元に戻す
+function wsRetry(){if(wsTimer)return;const d=Math.min(30000,3000*Math.pow(2,Math.min(WS_FAILS,4)));WS_FAILS++;wsTimer=setTimeout(()=>{wsTimer=0;wsConnect()},d)}
+function wsDrop(){const me=WS;WS=null;WSok=false;WSsub=null;if(me){me.onopen=me.onmessage=me.onclose=me.onerror=null;try{me.close()}catch(e){}}wsRetry()}
+function wsConnect(){if(WS)return;try{WS=new WebSocket('wss://api.hyperliquid.xyz/ws')}catch(e){WS=null;wsRetry();return}const me=WS;WS_T0=Date.now();
+ me.onopen=()=>{if(WS!==me)return;WSok=true;T_WS=Date.now();WSsub=null;wsSub()};
+ me.onmessage=ev=>{if(WS!==me)return;const now=Date.now();T_WS=now;WS_FAILS=0;let m;try{m=JSON.parse(ev.data)}catch(e){return}let got=false;
+  if(m.channel==='candle'&&m.data&&m.data.s===$('coin').value&&m.data.i===ivOf()){if(S.cs.length)got=true;mergeCandle(m.data)}
+  else if(m.channel==='trades'&&Array.isArray(m.data)){const f=m.data.filter(t=>t.coin===$('coin').value&&now-t.time<5000);if(f.length&&S.cs.length)got=true;f.forEach(onTrade)}
+  else if(m.channel==='activeAssetCtx'&&m.data&&m.data.coin===$('coin').value&&m.data.ctx){const px=+(m.data.ctx.midPx||m.data.ctx.markPx);if(S.cs.length&&isFinite(px))got=true;pushTick(now,px,0)}
+  if(got)T_WSDATA=T_DATA=now};
+ me.onclose=me.onerror=()=>{if(WS!==me)return;wsDrop()}}
+// v3: 5秒ごとに「生きているか」を確かめる合図を送る(返事が T_WS を進める。15秒 何も届かなければ、切れたものとして つなぎ直す=tick の中)
+setInterval(()=>{if(WS&&WS.readyState===1){try{WS.send(JSON.stringify({method:'ping'}))}catch(e){}}},5000);
+const wsAlive=now=>!!WS&&WS.readyState===1&&!!WSsub&&WSsub.coin===$('coin').value&&now-T_WS<8000;
+// 接続できない環境では、2秒ごとに最新の足だけ取り直す(v3: 見えていないとき・取得に失敗が続いているとき・混雑で待っているときは、やらない)
+let pollBusy=false;setInterval(async()=>{const now=Date.now();if(pollBusy||!VIS||!S.cs.length||LOAD_FAILS||now<NET_UNTIL||wsAlive(now))return;pollBusy=true;const coin=$('coin').value,tf=$('tf').value;try{const r=await candles(coin,tf,3);if($('coin').value===coin&&$('tf').value===tf&&r.length){r.forEach(mergeCandle);T_DATA=Date.now()}}catch(e){}pollBusy=false},2000);
+// ---- v3: 取り直しの段取り(うまくいけば10秒ごと・見えていないときは60秒ごと・失敗が続けば 5→10→20→40→60秒と間をあける) ----
+function schedLoad(ms){clearTimeout(loadTimer);ms=Math.max(0,ms);NEXT_LOAD=Date.now()+ms;loadTimer=setTimeout(runLoad,ms)}
+function loadNow(){if(LOAD_BUSY){LOAD_AGAIN=true;return}schedLoad(0)}
+async function runLoad(){loadTimer=0;if(LOAD_BUSY){LOAD_AGAIN=true;return}LOAD_BUSY=true;LOAD_AGAIN=false;let ok=false,done=false;
+ try{done=await load();ok=true;LOAD_FAILS=0;LAST_ERR='';if(done)window.__done=true}catch(e){LOAD_FAILS++;LAST_ERR=(e&&e.message)||String(e);window.__err=LAST_ERR}
+ LOAD_BUSY=false;
+ if(LOAD_AGAIN||(ok&&!done))schedLoad(0);else if(ok)schedLoad(VIS?10000:60000);else schedLoad(Math.max(NET_UNTIL-Date.now(),VIS?Math.min(60000,5000*Math.pow(2,LOAD_FAILS-1)):60000));
+ tick()}
+// ---- v3: 新しさの表示(毎秒)。値が止まったら、赤い帯で知らせて、絵と値段を薄くする。戻れば、自動で消える ----
+const fmtAge=s=>s<60?s+'秒':Math.floor(s/60)+'分'+(s%60)+'秒';
+const frameShown=()=>{try{return !window.frameElement||frameElement.offsetWidth>0}catch(e){return true}}; // 親の画面の中で、この枠ごと隠されていないか(知らせが届かなかったときの保険)
+const visNow=()=>SHELL_ON&&!document.hidden&&frameShown();
+function onVis(){if(VIS){GRACE=Date.now()+5000;fit();draw();loadNow()}else if(!LOAD_BUSY)schedLoad(60000)} // 見えなくなったら60秒ごとに落とし、見えたら すぐ取り直す
+function tick(){const now=Date.now(),v=visNow();if(v!==VIS){VIS=v;onVis()}
+ if(WS&&((WS.readyState===1&&now-T_WS>15000)||(WS.readyState===0&&now-WS_T0>15000)))wsDrop(); // つながっているように見えて、何も届かない(切れている)
+ const has=S.cs.length>0,alive=wsAlive(now),base=Math.max(T_DATA,alive?T_WS:0),age=has&&base?Math.max(0,Math.floor((now-base)/1000)):0,stale=has&&age>12,bookAge=has&&T_LOAD?Math.floor((now-T_LOAD)/1000):0,bookOld=has&&!stale&&VIS&&now>GRACE&&bookAge>40,was=STALE;
+ STALE=stale;STALE_SEC=age;if(stale!==was)document.body.classList.toggle('stale',stale);
+ const w=$('warn');if(stale){w.className='';w.textContent='⚠ データが '+fmtAge(age)+' 止まっています。この画面の値は古いです(自動で、つなぎ直しています)';w.hidden=false}
+ else if(bookOld){w.className='amber';w.textContent='⚠ 板(壁・帯)のデータを '+fmtAge(bookAge)+' 更新できていません。動いているのは値段だけで、壁や帯は古いままです'+(LAST_ERR?'(理由: '+LAST_ERR+')':'');w.hidden=false}
+ else w.hidden=true;
+ $('upd').textContent=!has?'':'更新 '+fmtAge(age)+'前'+(stale?' ・止まっています':now-T_WSDATA<5000?' ・リアルタイム':alive?' ・つながっています(値動き待ち)':age>5?' ・つなぎ直しています':' ・2秒ごとに取り直し');
+ const nd=$('nd');if(has)nd.hidden=true;else{const n=Math.ceil((NEXT_LOAD-now)/1000);if(LOAD_FAILS>0){nd.className='';nd.textContent=(n>0&&!LOAD_BUSY)?'データを取得できません。'+n+'秒後に、もう一度 試します':'データを取得できません。いま、もう一度 試しています…';const sm=document.createElement('small');sm.textContent='理由: '+LAST_ERR;nd.appendChild(sm)}else{nd.className='wait';nd.textContent='読み込み中…'}nd.hidden=false}
+ if(VIS&&has&&(stale||was))draw()}
+setInterval(tick,1000);
+// v3: 親の画面(タブの殻)から「見えている/見えていない」の知らせを受ける。端末の画面ごと隠れたとき・通信が戻ったときも、同じように扱う
+addEventListener('message',e=>{const d=e.data;if(!d||d.ita!=='vis'||e.source!==parent)return;SHELL_ON=d.on!==false;tick()});
+document.addEventListener('visibilitychange',tick);
+addEventListener('online',()=>{if(!WS){clearTimeout(wsTimer);wsTimer=0;WS_FAILS=0;wsConnect()}if(VIS)loadNow()});
+wsConnect();
+loadEv();setInterval(renderEv,30000);setInterval(()=>loadEv().catch(()=>{}),30*60000);
+ui();tick();schedLoad(0);
+</script><script>(function(){const g=id=>document.getElementById(id);g('mxset').onclick=()=>{const v=parseFloat(g('mx').value);if(!isFinite(v)||v<=0||!S.px){alert('松井証券の現在値を数字で入れてください(値段が読み込まれてから)');return}OFS=v-S.px;try{localStorage.setItem(OK(),JSON.stringify(OFS))}catch(e){}showOfs();ui();draw()};g('mxclr').onclick=()=>{OFS=0;try{localStorage.removeItem(OK())}catch(e){}g('mx').value='';showOfs();ui();draw()};g('coin').addEventListener('change',()=>{g('mx').value=''});})();</script>
