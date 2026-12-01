@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>長期チャート</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#111315;--surface:#191919;--line:#2c2f33;--grid:#26292d;
+  --text:#efefef;--sub:#9c9c9c;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;--muted:#5a5f66;
+  --up:#eb6263;--down:#338ced;--mid:#383838;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    color-scheme:light;
+    --bg:#f4f5f7;--surface:#ffffff;--line:#d9dde3;--grid:#eceef1;
+    --text:#191919;--sub:#666666;
+    --s1:#257de0;--s2:#f47230;--s3:#00b894;--muted:#b9bec6;
+    --up:#ec4647;--down:#257de0;--mid:#efefef;
+  }
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f4f5f7;--surface:#ffffff;--line:#d9dde3;--grid:#eceef1;
+  --text:#191919;--sub:#666666;
+  --s1:#257de0;--s2:#f47230;--s3:#00b894;--muted:#b9bec6;
+  --up:#ec4647;--down:#257de0;--mid:#efefef;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 -apple-system,"Segoe UI","Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:12px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:8px}
+h1{font-size:20px;margin:0}
+h2{font-size:17px;margin:0 0 2px}
+a{color:var(--s1)}
+.sub{color:var(--sub);font-size:13px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 14px 10px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:6px 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;color:var(--text);border:0;border-right:1px solid var(--line);padding:6px 12px;font-size:14px;cursor:pointer;min-height:34px}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--s1);color:#fff;font-weight:700}
+label.ck{font-size:14px;color:var(--sub);display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.plot{position:relative;width:100%}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--sub);font-size:12px}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35);display:none;z-index:5}
+.tip b{font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--text);margin:4px 0 2px}
+.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;width:100%}
+th,td{border:1px solid var(--line);padding:4px 8px;text-align:right;white-space:nowrap}
+th{color:var(--sub);font-weight:600;background:transparent}
+td.l,th.l{text-align:left}
+tfoot td{font-weight:700}
+.hm td{padding:3px 5px;min-width:46px;font-variant-numeric:tabular-nums}
+.note{color:var(--sub);font-size:13px;margin:6px 0 0}
+.err{background:#5a1f22;color:#fff;border-radius:8px;padding:10px 12px;margin:12px 0}
+@media (max-width:640px){main{padding:10px 16px 40px}.seg button{padding:6px 9px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>長期チャート</h1>
+  <span class="seg" id="symseg"><button data-s="gold" class="on">ゴールド</button><button data-s="usdjpy">ドル円</button></span>
+  <a href="./">← 板ラダーへ戻る</a>
+  <span class="sub" id="asof"></span>
+</header>
+<div id="err"></div>
+
+<section class="card">
+  <h2 id="t1">長い目で見た値動き</h2>
+  <div class="row">
+    <span class="seg" id="rangeseg"><button data-y="1">1年</button><button data-y="3">3年</button><button data-y="5" class="on">5年</button><button data-y="10">10年</button><button data-y="0">全部</button></span>
+    <label class="ck"><input type="checkbox" id="logck"> 伸び率で見る(対数)</label>
+    <label class="ck"><input type="checkbox" id="bandck" checked> 12月〜1月に色をつける</label>
+  </div>
+  <div class="plot" id="p1"><div class="tip" id="tip1"></div></div>
+  <p class="note" id="n1"></p>
+</section>
+
+<section class="card">
+  <h2>年末年始の動き(年ごとに重ねる)</h2>
+  <div class="sub">毎年、同じ日付で並べて、始まりの日を 0% として、そこから何%動いたかを重ねています。</div>
+  <div class="row">
+    <span class="seg" id="winseg"><button data-w="dj" class="on">12/1 〜 1/31</button><button data-w="nf">11/1 〜 2/末</button></span>
+    <span class="seg" id="nseg"><button data-n="5">直近5年</button><button data-n="10" class="on">10年</button><button data-n="20">20年</button><button data-n="0">全部</button></span>
+  </div>
+  <div class="legend" id="lg2"></div>
+  <div class="plot" id="p2"><div class="tip" id="tip2"></div></div>
+  <div class="tw"><table id="tb2"></table></div>
+  <p class="note">「12月」= 11月末の終値 → 12月末の終値。「年末の5日」= 12月の最後の5営業日。「年始の5日」= 12月末の終値 → 年が明けて5営業日目。「1月」= 12月末 → 1月末。</p>
+</section>
+
+<section class="card">
+  <h2>月ごとのクセ(年 × 月の上げ下げ)</h2>
+  <div class="sub">その月に何%動いたか。<span style="color:var(--up)">■</span> 上げ / <span style="color:var(--down)">■</span> 下げ(色が濃いほど大きい)。</div>
+  <div class="tw"><table class="hm" id="tb3"></table></div>
+</section>
+
+<p class="note">
+これは、過去にどう動いたかを並べただけのものです。<b>年末年始の回数は年に1回しか無く、数が少ないので、「いつもこうなる」とは言えません。</b>売買の合図ではありません。<br>
+データ: <span id="src"></span>。ゴールドは NY金先物(期近をつないだもの)なので、XM の値(現物)とは少し違い、限月の切り替えで小さな段差が出ることがあります。1日だけ大きく飛んで翌日に戻る点(データの乱れ)は、除いています。日足の終値だけを使っています。
+</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let DATA=null,SYM='gold',RANGE=5,LOG=false,BAND=true,WIN='dj',NY=10;
+const dec=()=>SYM==='gold'?1:2;
+const fmt=v=>v.toLocaleString('ja-JP',{minimumFractionDigits:dec(),maximumFractionDigits:dec()});
+const pct=(v,d=1)=>v==null||!isFinite(v)?'':(v>0?'+':'')+v.toFixed(d)+'%';
+const ymd=n=>({y:Math.floor(n/10000),m:Math.floor(n/100)%100,d:n%100});
+const dstr=n=>{const o=ymd(n);return o.y+'/'+o.m+'/'+o.d};
+const toDate=n=>{const o=ymd(n);return Date.UTC(o.y,o.m-1,o.d)};
+const fromDate=t=>{const d=new Date(t);return d.getUTCFullYear()*10000+(d.getUTCMonth()+1)*100+d.getUTCDate()};
+const cur=()=>DATA.syms[SYM];
+function idxLE(d,day){let lo=0,hi=d.length-1,a=-1;while(lo<=hi){const m=(lo+hi)>>1;if(d[m]<=day){a=m;lo=m+1}else hi=m-1}return a}
+function niceTicks(lo,hi,n){const span=hi-lo,step0=span/n,mag=Math.pow(10,Math.floor(Math.log10(step0)));const st=[1,2,2.5,5,10].map(x=>x*mag).find(x=>span/x<=n)||10*mag;const out=[];for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)out.push(v);return out}
+
+/* ---------- 1) 長い目で見た値動き ---------- */
+function draw1(){
+  const S=cur(),d=S.d,c=S.c,box=$('p1');box.querySelectorAll('svg').forEach(e=>e.remove());
+  const last=d[d.length-1],lo0=RANGE?fromDate(toDate(last)-RANGE*365.25*864e5):d[0];
+  let i0=Math.max(0,idxLE(d,lo0));const xs=[],ys=[];for(let i=i0;i<d.length;i++){xs.push(toDate(d[i]));ys.push(c[i])}
+  const W=Math.max(320,box.clientWidth),H=Math.round(Math.min(460,Math.max(260,W*0.42))),m={l:8,r:64,t:10,b:26};
+  const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':S.label+' の値動き'});
+  const f=v=>LOG?Math.log(v):v;let mn=Math.min(...ys),mx=Math.max(...ys);const pad=(f(mx)-f(mn))*0.05||1;const y0=f(mn)-pad,y1=f(mx)+pad;
+  const X=t=>m.l+(t-xs[0])/(xs[xs.length-1]-xs[0]||1)*(W-m.l-m.r),Y=v=>H-m.b-(f(v)-y0)/(y1-y0)*(H-m.t-m.b);
+  // 12月〜1月の帯
+  if(BAND){const ya=ymd(d[i0]).y-1,yb=ymd(last).y;for(let y=ya;y<=yb;y++){const a=Math.max(xs[0],Date.UTC(y,11,1)),b=Math.min(xs[xs.length-1],Date.UTC(y+1,0,31));if(b>a)el('rect',{x:X(a),y:m.t,width:X(b)-X(a),height:H-m.t-m.b,fill:css('--s2'),opacity:.10},svg)}}
+  // 目盛り
+  const ticks=LOG?niceTicks(mn,mx,5):niceTicks(LOG?mn:Math.exp?mn:mn,mx,5);
+  ticks.forEach(v=>{if(v<=0)return;const y=Y(v);if(y<m.t-2||y>H-m.b+2)return;el('line',{x1:m.l,x2:W-m.r,y1:y,y2:y,stroke:css('--grid'),'stroke-width':1},svg);const t=el('text',{x:W-m.r+6,y:y+4},svg);t.textContent=fmt(v)});
+  const yA=new Date(xs[0]).getUTCFullYear(),yB=new Date(xs[xs.length-1]).getUTCFullYear(),stepY=Math.max(1,Math.ceil((yB-yA+1)/(W<560?6:12)));
+  for(let y=yA+1;y<=yB;y++){const t=Date.UTC(y,0,1);if(t<xs[0])continue;const x=X(t);el('line',{x1:x,x2:x,y1:m.t,y2:H-m.b,stroke:css('--grid'),'stroke-width':1},svg);if((y-yA)%stepY===0){const tx=el('text',{x:x+3,y:H-8},svg);tx.textContent=y+'年'}}
+  let p='';for(let i=0;i<xs.length;i++)p+=(i?'L':'M')+X(xs[i]).toFixed(1)+' '+Y(ys[i]).toFixed(1);
+  el('path',{d:p,fill:'none',stroke:css('--s1'),'stroke-width':2,'stroke-linejoin':'round'},svg);
+  // 最後の値
+  const lx=X(xs[xs.length-1]),ly=Y(ys[ys.length-1]);el('circle',{cx:lx,cy:ly,r:4,fill:css('--s1'),stroke:css('--surface'),'stroke-width':2},svg);
+  // ホバー
+  const vl=el('line',{y1:m.t,y2:H-m.b,stroke:css('--sub'),'stroke-width':1,opacity:0},svg),dot=el('circle',{r:4,fill:css('--s1'),stroke:css('--surface'),'stroke-width':2,opacity:0},svg);
+  const hit=el('rect',{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:'transparent'},svg),tip=$('tip1');
+  const mv=ev=>{const r=svg.getBoundingClientRect(),px=((ev.touches?ev.touches[0].clientX:ev.clientX)-r.left)*W/r.width;const t=xs[0]+(px-m.l)/(W-m.l-m.r)*(xs[xs.length-1]-xs[0]);let lo=0,hi=xs.length-1;while(hi-lo>1){const k=(lo+hi)>>1;xs[k]<t?lo=k:hi=k}const i=Math.abs(xs[lo]-t)<Math.abs(xs[hi]-t)?lo:hi;
+    vl.setAttribute('x1',X(xs[i]));vl.setAttribute('x2',X(xs[i]));vl.setAttribute('opacity',.6);dot.setAttribute('cx',X(xs[i]));dot.setAttribute('cy',Y(ys[i]));dot.setAttribute('opacity',1);
+    tip.style.display='block';tip.innerHTML=`${dstr(d[i0+i])}<br><b>${fmt(ys[i])}</b>　<span class="sub">期間の初めから ${pct((ys[i]/ys[0]-1)*100)}</span>`;
+    const tx=X(xs[i])*r.width/W;tip.style.left=Math.min(r.width-tip.offsetWidth-4,Math.max(4,tx+12))+'px';tip.style.top=Math.max(0,Y(ys[i])*r.height/H-46)+'px'};
+  const out=()=>{vl.setAttribute('opacity',0);dot.setAttribute('opacity',0);tip.style.display='none'};
+  hit.addEventListener('mousemove',mv);hit.addEventListener('touchstart',mv,{passive:true});hit.addEventListener('touchmove',mv,{passive:true});hit.addEventListener('mouseleave',out);
+  box.insertBefore(svg,box.firstChild);
+  $('t1').textContent='長い目で見た値動き — '+S.label;
+  $('n1').innerHTML=`${dstr(d[i0])} 〜 ${dstr(last)}: <b>${fmt(ys[0])} → ${fmt(ys[ys.length-1])}(${pct((ys[ys.length-1]/ys[0]-1)*100)})</b>　いちばん高い ${fmt(mx)} / いちばん低い ${fmt(mn)}`+(BAND?'　<span style="color:var(--s2)">■</span> 12月〜1月':'');
+}
+
+/* ---------- 2) 年末年始の重ね描き ---------- */
+function seasons(){   // 年ごと(その年の12月 → 翌年1月)
+  const S=cur(),d=S.d,c=S.c,y0=ymd(d[0]).y,y1=ymd(d[d.length-1]).y,out=[];
+  for(let y=y0;y<=y1;y++){
+    const start=WIN==='dj'?Date.UTC(y,11,1):Date.UTC(y,10,1),end=WIN==='dj'?Date.UTC(y+1,0,31):Date.UTC(y+1,2,0);
+    const ib=idxLE(d,fromDate(start-864e5));if(ib<0)continue;                       // 始まりの前日の終値 = 0%
+    if(toDate(d[d.length-1])<start)continue;
+    const base=c[ib],pts=[];for(let i=ib+1;i<d.length&&toDate(d[i])<=end;i++)pts.push({x:(toDate(d[i])-start)/864e5,v:(c[i]/base-1)*100,day:d[i],px:c[i]});
+    if(!pts.length)continue;
+    const done=toDate(d[d.length-1])>=end;
+    // 表の数字
+    const iN=idxLE(d,y*10000+1130),iD=idxLE(d,y*10000+1231),iJ=idxLE(d,(y+1)*10000+131);
+    const hasDec=iD>iN&&iN>=0&&ymd(d[iD]).y===y&&ymd(d[iD]).m===12&&(toDate(d[d.length-1])>Date.UTC(y,11,31));
+    const st={dec:hasDec?(c[iD]/c[iN]-1)*100:null,last5:hasDec&&iD-5>=0?(c[iD]/c[iD-5]-1)*100:null,
+      first5:hasDec&&iD+5<d.length?(c[iD+5]/c[iD]-1)*100:null,jan:hasDec&&iJ>iD&&toDate(d[d.length-1])>=Date.UTC(y+1,0,31)?(c[iJ]/c[iD]-1)*100:null};
+    out.push({y,pts,done,st,len:(end-start)/864e5});
+  }
+  return out;
+}
+function draw2(){
+  const all=seasons(),box=$('p2');box.querySelectorAll('svg').forEach(e=>e.remove());
+  const sel=NY?all.slice(-NY-(all.length&&!all[all.length-1].done?1:0)):all;
+  if(!sel.length){$('lg2').textContent='';return}
+  const curS=sel[sel.length-1].done?null:sel[sel.length-1],past=sel.filter(s=>s.done),lastS=past[past.length-1];
+  const len=Math.max(...sel.map(s=>s.len));
+  // 平均(1日ごと。休みの日は、前の日の値のまま)
+  const avg=[];for(let x=0;x<=len;x++){let s=0,n=0;for(const q of past){let v=null;for(const p of q.pts){if(p.x<=x)v=p.v;else break}if(v!=null){s+=v;n++}}if(n>=Math.max(2,past.length*0.6))avg.push({x,v:s/n})}
+  const W=Math.max(320,box.clientWidth),H=Math.round(Math.min(440,Math.max(260,W*0.42))),m={l:8,r:56,t:12,b:26};
+  const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'年末年始の動きを年ごとに重ねた図'});
+  let mn=0,mx=0;sel.forEach(s=>s.pts.forEach(p=>{mn=Math.min(mn,p.v);mx=Math.max(mx,p.v)}));const pad=(mx-mn)*0.06||1;mn-=pad;mx+=pad;
+  const X=x=>m.l+x/len*(W-m.l-m.r),Y=v=>H-m.b-(v-mn)/(mx-mn)*(H-m.t-m.b);
+  niceTicks(mn,mx,6).forEach(v=>{const y=Y(v);el('line',{x1:m.l,x2:W-m.r,y1:y,y2:y,stroke:v===0?css('--sub'):css('--grid'),'stroke-width':1,opacity:v===0?.7:1},svg);const t=el('text',{x:W-m.r+6,y:y+4},svg);t.textContent=(v>0?'+':'')+v+'%'});
+  // 月の区切り
+  const y=2023,start=WIN==='dj'?Date.UTC(y,11,1):Date.UTC(y,10,1),mons=WIN==='dj'?[[11,'12月'],[12,'1月']]:[[10,'11月'],[11,'12月'],[12,'1月'],[13,'2月']];
+  mons.forEach(([mo,lab])=>{const x=X((Date.UTC(y,mo,1)-start)/864e5);el('line',{x1:x,x2:x,y1:m.t,y2:H-m.b,stroke:mo===12?css('--sub'):css('--grid'),'stroke-width':1,'stroke-dasharray':mo===12?'4 3':''},svg);const t=el('text',{x:x+4,y:H-8},svg);t.textContent=lab+(mo===12?'(年明け)':'')});
+  const path=pts=>pts.map((p,i)=>(i?'L':'M')+X(p.x).toFixed(1)+' '+Y(p.v).toFixed(1)).join('');
+  const lines=[];
+  past.forEach(s=>{if(s===lastS)return;lines.push({s,e:el('path',{d:'M'+X(0)+' '+Y(0)+path(s.pts).replace(/^M/,'L'),fill:'none',stroke:css('--muted'),'stroke-width':1.2,opacity:.8},svg)})});
+  if(avg.length)el('path',{d:path(avg),fill:'none',stroke:css('--s1'),'stroke-width':3,'stroke-linejoin':'round'},svg);
+  if(lastS)lines.push({s:lastS,e:el('path',{d:'M'+X(0)+' '+Y(0)+path(lastS.pts).replace(/^M/,'L'),fill:'none',stroke:css('--s2'),'stroke-width':2},svg),keep:1});
+  if(curS)lines.push({s:curS,e:el('path',{d:'M'+X(0)+' '+Y(0)+path(curS.pts).replace(/^M/,'L'),fill:'none',stroke:css('--s3'),'stroke-width':2.5},svg),keep:1});
+  // 端のラベル(平均・去年・今年だけ)
+  const endLab=(pts,txt,col)=>{if(!pts.length)return;const p=pts[pts.length-1];el('circle',{cx:X(p.x),cy:Y(p.v),r:4,fill:col,stroke:css('--surface'),'stroke-width':2},svg);const t=el('text',{x:Math.min(W-m.r-2,X(p.x)+7),y:Y(p.v)-7,'text-anchor':X(p.x)>W-m.r-70?'end':'start'},svg);t.textContent=txt;t.setAttribute('style','fill:var(--text);font-weight:700')};
+  if(avg.length)endLab(avg,'平均',css('--s1'));if(lastS)endLab(lastS.pts,lastS.y+'年',css('--s2'));if(curS)endLab(curS.pts,'今年',css('--s3'));
+  // ホバー: いちばん近い年を強調
+  const tip=$('tip2'),hl=el('path',{fill:'none',stroke:css('--text'),'stroke-width':2.5,opacity:0},svg),dot=el('circle',{r:4,fill:css('--text'),stroke:css('--surface'),'stroke-width':2,opacity:0},svg);
+  const hit=el('rect',{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:'transparent'},svg);
+  const mv=ev=>{const r=svg.getBoundingClientRect(),cx=ev.touches?ev.touches[0].clientX:ev.clientX,cy=ev.touches?ev.touches[0].clientY:ev.clientY;const px=(cx-r.left)*W/r.width,py=(cy-r.top)*H/r.height;const x=(px-m.l)/(W-m.l-m.r)*len;
+    let best=null;for(const L of lines){let p=null;for(const q of L.s.pts){if(q.x<=x+0.5)p=q;else break}if(!p)continue;const dd=Math.abs(Y(p.v)-py);if(!best||dd<best.dd)best={dd,L,p}}
+    if(!best){out();return}
+    hl.setAttribute('d',best.L.e.getAttribute('d'));hl.setAttribute('opacity',1);dot.setAttribute('cx',X(best.p.x));dot.setAttribute('cy',Y(best.p.v));dot.setAttribute('opacity',1);
+    tip.style.display='block';tip.innerHTML=`<b>${best.L.s.y}年 → ${best.L.s.y+1}年</b><br>${dstr(best.p.day)}　${fmt(best.p.px)}<br>始まりから <b>${pct(best.p.v)}</b>`;
+    const tx=X(best.p.x)*r.width/W;tip.style.left=Math.min(r.width-tip.offsetWidth-4,Math.max(4,tx+12))+'px';tip.style.top=Math.max(0,Y(best.p.v)*r.height/H-64)+'px'};
+  const out=()=>{hl.setAttribute('opacity',0);dot.setAttribute('opacity',0);tip.style.display='none'};
+  hit.addEventListener('mousemove',mv);hit.addEventListener('touchstart',mv,{passive:true});hit.addEventListener('touchmove',mv,{passive:true});hit.addEventListener('mouseleave',out);
+  box.insertBefore(svg,box.firstChild);
+  $('lg2').innerHTML=`<span><i style="border-color:var(--s1)"></i>平均(過去${past.length}回)</span>`+(lastS?`<span><i style="border-color:var(--s2)"></i>${lastS.y}年 → ${lastS.y+1}年(前回)</span>`:'')+(curS?`<span><i style="border-color:var(--s3)"></i>${curS.y}年(今年・途中)</span>`:'')+`<span><i style="border-color:var(--muted);border-top-width:2px"></i>そのほかの年(線にカーソルを合わせると、年が出ます)</span>`;
+  // 表
+  const cols=[['dec','12月'],['last5','年末の5日'],['first5','年始の5日'],['jan','1月']];
+  const cell=v=>v==null?'<td class="sub">—</td>':`<td style="background:${shade(v,6)}">${pct(v)}</td>`;
+  let h='<thead><tr><th class="l">年</th>'+cols.map(c=>`<th>${c[1]}</th>`).join('')+'</tr></thead><tbody>';
+  [...sel].reverse().forEach(s=>{h+=`<tr><td class="l">${s.y}年 → ${s.y+1}年${s.done?'':'(途中)'}</td>${cols.map(c=>cell(s.st[c[0]])).join('')}</tr>`});
+  h+='</tbody><tfoot>';
+  const agg=(k,fn)=>{const a=sel.map(s=>s.st[k]).filter(v=>v!=null);return a.length?fn(a):null};
+  h+='<tr><td class="l">上がった回数</td>'+cols.map(c=>{const a=sel.map(s=>s.st[c[0]]).filter(v=>v!=null);return `<td>${a.length?a.filter(v=>v>0).length+' / '+a.length+'回':'—'}</td>`}).join('')+'</tr>';
+  h+='<tr><td class="l">平均</td>'+cols.map(c=>{const v=agg(c[0],a=>a.reduce((x,y)=>x+y,0)/a.length);return `<td>${v==null?'—':pct(v)}</td>`}).join('')+'</tr>';
+  h+='<tr><td class="l">まん中の値(中央値)</td>'+cols.map(c=>{const v=agg(c[0],a=>{a=[...a].sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2});return `<td>${v==null?'—':pct(v)}</td>`}).join('')+'</tr></tfoot>';
+  $('tb2').innerHTML=h;
+}
+function shade(v,full){   // 上げ=赤 / 下げ=青。0付近は、色なし
+  if(v==null||!isFinite(v))return 'transparent';const a=Math.min(1,Math.abs(v)/full);if(a<0.04)return 'transparent';
+  return `color-mix(in srgb, ${v>0?'var(--up)':'var(--down)'} ${Math.round(12+a*48)}%, transparent)`;
+}
+
+/* ---------- 3) 月ごとのクセ ---------- */
+function draw3(){
+  const S=cur(),d=S.d,c=S.c,me={};   // 月末の終値
+  for(let i=0;i<d.length;i++){const o=ymd(d[i]);me[o.y*100+o.m]=c[i]}
+  const lastO=ymd(d[d.length-1]),y0=ymd(d[0]).y,y1=lastO.y,R={};
+  for(let y=y0;y<=y1;y++)for(let mo=1;mo<=12;mo++){const k=y*100+mo,pk=mo===1?(y-1)*100+12:k-1;if(me[k]!=null&&me[pk]!=null)R[k]=(me[k]/me[pk]-1)*100}
+  const full=SYM==='gold'?8:5;
+  let h='<thead><tr><th class="l">年</th>'+Array.from({length:12},(_,i)=>`<th>${i+1}月</th>`).join('')+'<th>1年</th></tr></thead><tbody>';
+  for(let y=y1;y>=y0;y--){let row='',any=false;for(let mo=1;mo<=12;mo++){const v=R[y*100+mo],part=y===lastO.y&&mo===lastO.m;if(v!=null)any=true;row+=v==null?'<td class="sub"></td>':`<td style="background:${shade(v,full)}" title="${y}年${mo}月${part?'(途中)':''}">${pct(v)}${part?'*':''}</td>`}
+    const a=me[(y-1)*100+12],b=me[y*100+12]??(y===lastO.y?c[c.length-1]:null);const yr=a!=null&&b!=null?(b/a-1)*100:null;
+    if(any)h+=`<tr><td class="l">${y}</td>${row}<td style="background:${shade(yr,full*3)}">${yr==null?'':pct(yr)+(y===lastO.y?'*':'')}</td></tr>`}
+  h+='</tbody><tfoot><tr><td class="l">上がった回数</td>';const avgRow=[];
+  for(let mo=1;mo<=12;mo++){const a=[];for(let y=y0;y<=y1;y++){if(y===lastO.y&&mo===lastO.m)continue;const v=R[y*100+mo];if(v!=null)a.push(v)}h+=`<td>${a.filter(v=>v>0).length}/${a.length}</td>`;avgRow.push(a.length?a.reduce((x,y)=>x+y,0)/a.length:null)}
+  h+='<td></td></tr><tr><td class="l">平均</td>'+avgRow.map(v=>`<td style="background:${shade(v,full/2)}">${v==null?'':pct(v)}</td>`).join('')+'<td></td></tr></tfoot>';
+  $('tb3').innerHTML=h+'';
+  $('tb3').insertAdjacentHTML('afterend','');
+}
+function drawAll(){if(!DATA)return;draw1();draw2();draw3()}
+function seg(id,attr,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));fn(b.dataset[attr])})}
+seg('symseg','s',v=>{SYM=v;try{localStorage.setItem('ita_long_sym',v)}catch(e){}drawAll()});
+seg('rangeseg','y',v=>{RANGE=+v;draw1()});seg('winseg','w',v=>{WIN=v;draw2()});seg('nseg','n',v=>{NY=+v;draw2()});
+$('logck').onchange=e=>{LOG=e.target.checked;draw1()};$('bandck').onchange=e=>{BAND=e.target.checked;draw1()};
+let rt=null;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{draw1();draw2()},150)});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',drawAll);
+fetch('data/long.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{
+  DATA=j;try{const s=localStorage.getItem('ita_long_sym');if(s&&j.syms[s]){SYM=s;$('symseg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.s===s))}}catch(e){}
+  const S=cur();$('asof').textContent='データ: '+dstr(S.d[S.d.length-1])+' まで(取り込んだ日 '+j.made+')';$('src').textContent=j.src+'・'+Object.values(j.syms).map(s=>s.label+' = '+s.ticker).join(' / ');drawAll();
+}).catch(e=>{$('err').innerHTML='<div class="err">データを読み込めませんでした('+String(e.message||e)+')。通信を確かめて、もう一度 開いてください。</div>'});
+</script>
+</body>
+</html>
