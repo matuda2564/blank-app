@@ -8,6 +8,7 @@
 使い方: python sh_match_test.py"""
 import os, sys, tempfile, shutil, zipfile, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 tmp = tempfile.mkdtemp(); os.environ["MC_WORK"] = os.path.join(tmp, "w")
 import openpyxl, fitz, sh_match as M
 
@@ -91,6 +92,17 @@ try:
     al = {r["pay"]: r for r in M.run(a, reader=rd2)["sh"]["rows"]}["(株)アルファ"]
     assert al["inv"][0]["dat"]["check"] == "ok" and al["detail"]["verified"] and al["detail"]["verdict"] == "all", al
     b = os.path.join(tmp, "b"); os.makedirs(b); build(b, as_zip=True); check(M.run(b, reader=None)["sh"])
+    # 8) 仕入リストを PDF で入れても、同じ結果(PDF → 表にする → 行ごとの検算 → 同じ手順で照合)
+    import gen_sh_pdf as G
+    c = os.path.join(tmp, "c"); os.makedirs(c); build(c); os.remove(os.path.join(c, "仕入リスト", "仕入リスト.xlsx"))
+    PR = [[r[2], r[0], r[1], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10]] for r in ROWS]   # gen_sh_pdf の列の並びへ
+    G.make(os.path.join(c, "仕入リスト", "仕入リスト.pdf"), PR, per_page=6)                         # 3ページに分かれる(見出しが、ページごとに出る)
+    oc = M.run(c, reader=M.default_reader); check(oc["sh"])
+    assert any(w.startswith("「仕入リスト.pdf」: ✅") and f"{len(ROWS)}行" in w for w in oc["warnings"]), oc["warnings"]
+    # 読み違い(税込の数が1つ違う)は、行ごとの検算で、見つかる
+    PR2 = [list(r) for r in PR]; PR2[0][9] += 300
+    G.make(os.path.join(c, "仕入リスト", "仕入リスト.pdf"), PR2, per_page=6)
+    assert any("検算(税抜+消費税=税込)が合いません" in w for w in M.run(c, reader=None)["warnings"])
     # サーバーを通した形(画面に渡す形)
     import mc_core as C, server as S
     v = C.run_vendor(a, name="今月分", mode="sh"); res = S.serialize([v]); json.dumps(res)

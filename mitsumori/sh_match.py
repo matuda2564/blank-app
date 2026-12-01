@@ -10,6 +10,7 @@
 import os, re, csv, io, unicodedata, difflib, zipfile
 
 LIST_EXT = (".xlsx", ".xlsm", ".csv")
+LIST_DOC_EXT = (".pdf", ".png", ".jpg", ".jpeg", ".jfif", ".webp", ".tif", ".tiff", ".bmp")   # 仕入リストを、PDF・画像で入れたとき: 読み取って(文字 or OCR)、表にしてから、同じ手順へ
 COLS = {   # 役割 → 見出しの候補(前にあるものほど、優先)
     "pay": ("支払先",), "sup": ("仕入先",), "net": ("仕入金額",), "tax": ("消費税",), "gross": ("税込仕入金額",),
     "date": ("計上日", "検収日"), "model": ("型番",), "name": ("品名",), "qty": ("仕入数",), "price": ("仕入単価",), "chk": ("納品書確認",), "no": ("仕入№", "仕入No", "仕入NO"),
@@ -32,7 +33,7 @@ def key(s):
 def fnum(v):
     if v is None or v == "": return 0.0
     if isinstance(v, (int, float)): return float(v)
-    t = nf(v).replace(",", "").replace("円", "").replace("¥", "").strip()
+    t = nf(v).replace(",", "").replace("円", "").replace("¥", "").replace("\\", "").replace("△", "-").replace("▲", "-").replace(" ", "").strip()
     try: return float(t)
     except ValueError: return 0.0
 
@@ -59,9 +60,84 @@ def _grid(path):
     return out
 
 
-def read_list(path):
-    """→ (行の一覧, 知らせ)。行 = {pay, sup, net, tax, gross, date, model, name, qty, price, chk}"""
-    g = _grid(path); notes = []
+_OCR_FIX = str.maketrans("额税费拟仓库单数记检纳确认货", "額税費払倉庫単数記検納確認貨")
+_HEAD_WORDS = [w for ws in COLS.values() for w in ws]
+
+
+def _head_word(tok):
+    """見出しの文字か。スキャンの読み取りで、字が少し違っていても、近ければ、正しい見出しに直す"""
+    t = nf(tok).translate(_OCR_FIX).strip()
+    if t in _HEAD_WORDS: return t
+    if len(t) < 2: return None
+    best = max(_HEAD_WORDS, key=lambda w: difflib.SequenceMatcher(None, t, nf(w)).ratio())
+    return best if difflib.SequenceMatcher(None, t, nf(best)).ratio() >= 0.75 else None
+
+
+def _is_num_tok(t):
+    return bool(re.fullmatch(r"[-\\¥￥△▲]?[\d,，.]+[%円]?", nf(t).strip()))
+
+
+GRID_MODES = ("zone", "edge", "mid")   # 列の決め方: 見出しの左端から次の見出しまで / 数は右端・文字は左端が近い列 / 見出しの中心どうしの中間で区切る
+
+
+def grid_from_lines(lines, mode="zone"):
+    """PDF・画像から読んだ行(文字と位置)を、表(行×列)にする。
+    見出しの行(支払先・仕入金額 など)を見つけ、見出しの位置を、列の位置とする。数は右端・文字は左端が、いちばん近い列に入れる。
+    ページが変わって、見出しがもう一度 出たら、そのページの位置で、取り直す"""
+    out, cols = [], None
+    for L in lines:
+        toks = L.get("toks") or []
+        if not toks: continue
+        heads = [(_head_word(t[0]), t) for t in toks]
+        nh = sum(1 for h, _ in heads if h)
+        if nh >= 3 and nh >= len(toks) * 0.4:   # 見出しの行
+            cols = [(h or nf(t[0]).strip(), float(t[1]), float(t[2])) for h, t in heads]
+            if not out or out[0] != [c[0] for c in cols]:
+                if not out: out.append([c[0] for c in cols])
+            continue
+        if cols is None: continue
+        sp = []   # 数どうしが、すき間なく くっついた文字(『233,920-1,403,520』)は、マイナスの手前で分ける(位置は、文字数で按分)
+        for t in toks:
+            parts = re.split(r"(?<=\d)(?=-\d)", t[0]) if re.fullmatch(r"-?[\d,.]+(?:-[\d,.]+)+", nf(t[0]).strip()) and not re.fullmatch(r"\d{2,4}-\d{1,2}(-\d{1,2})?", nf(t[0]).strip()) else [t[0]]
+            if len(parts) == 1: sp.append(t); continue
+            x, w = float(t[1]), (float(t[2]) - float(t[1])) / max(1, len(t[0]))
+            for q in parts: sp.append((q, x, x + w * len(q))); x += w * len(q)
+        toks = sp
+        row = [""] * len(cols)
+        n = len(cols); mids = [(cols[k][1] + cols[k][2]) / 2 for k in range(n)]
+        for t in toks:
+            txt, x0, x1 = t[0], float(t[1]), float(t[2]); xc = (x0 + x1) / 2
+            if mode == "zone":
+                j = max([k for k in range(n) if cols[k][1] <= xc + 0.5] or [0])
+            elif mode == "mid":
+                j = next((k for k in range(n - 1) if xc < (mids[k] + mids[k + 1]) / 2), n - 1)
+            elif _is_num_tok(txt): j = min(range(n), key=lambda k: abs(cols[k][2] - x1))
+            else:
+                ov = [min(x1, c[2]) - max(x0, c[1]) for c in cols]
+                j = max(range(n), key=lambda k: ov[k]) if max(ov) > 0 else min(range(n), key=lambda k: abs(cols[k][1] - x0))
+            if j < len(out[0]): row[j] = (row[j] + " " + txt).strip() if not _is_num_tok(txt) or not row[j] else row[j] + txt   # 『5,』『600』と分かれた数は、つなぐ
+        out.append(row)
+    return out
+
+
+def read_list(path, reader=None):
+    """PDF・画像のときは、列の決め方を3通り試し、行ごとの検算(税抜+消費税=税込)が、いちばん多く通る読み方を採る"""
+    if not path.lower().endswith(LIST_DOC_EXT): return _read_list(path, None)
+    l1, _ = (reader or default_reader)(path); l1 = _as_lines(l1)
+    best = None
+    for m in GRID_MODES:
+        rows, notes = _read_list(path, grid_from_lines(l1, m))
+        ok = sum(1 for r in rows if r["gross"] and abs(r["net"] + r["tax"] - r["gross"]) <= 1)
+        if best is None or (ok, len(rows)) > best[0]: best = ((ok, len(rows)), rows, notes)
+        if rows and ok == len(rows): break
+    return best[1], best[2]
+
+
+def _read_list(path, g_doc):
+    """→ (行の一覧, 知らせ)。行 = {pay, sup, net, tax, gross, date, model, name, qty, price, chk}。
+    Excel・CSV は、そのまま表として読む。PDF・画像は、読み取って(文字 or OCR)、表にしてから、同じ手順で読む(=どの形で入れても、データ化 → 検算 → 照合)"""
+    notes = []; from_doc = g_doc is not None
+    g = g_doc if from_doc else _grid(path)
     hi = ix = None
     for i, r in enumerate(g[:30]):
         cells = [nf(c).strip() for c in r]
@@ -72,18 +148,24 @@ def read_list(path):
                 if js: got[role] = js[0]; break
         if ("pay" in got or "sup" in got) and ("gross" in got or "net" in got): hi, ix = i, got; break
     if hi is None:
-        return [], ["仕入リストの見出し(支払先 または 仕入先 と、仕入金額 または 税込仕入金額)が、見つかりませんでした。販売管理から出した、仕入の一覧(Excel・CSV)を入れてください"]
+        return [], ["仕入リストの見出し(支払先 または 仕入先 と、仕入金額 または 税込仕入金額)が、見つかりませんでした。販売管理から出した、仕入の一覧(Excel・CSV・PDF)を入れてください" + ("(PDF・画像の文字を、読み取れなかった可能性があります。Excel か CSV で出せるなら、そちらが確実です)" if from_doc else "")]
     if "pay" not in ix: notes.append("『支払先』の列が無いので、『仕入先』でまとめました")
     if "gross" not in ix: notes.append("『税込仕入金額』の列が無いので、仕入金額+消費税 で計算しました")
     rows = []
     for r in g[hi + 1:]:
         def c(k): return r[ix[k]] if k in ix and ix[k] < len(r) else None
         pay = nf(c("pay") if "pay" in ix else c("sup")).strip()
-        if not pay: continue
+        if not pay or re.fullmatch(r"(総|小)?合?計|頁計|ページ計", pay): continue
         net, tax = fnum(c("net")), fnum(c("tax"))
         gross = fnum(c("gross")) if "gross" in ix else net + tax
         rows.append({"pay": pay, "sup": nf(c("sup")).strip(), "net": net, "tax": tax, "gross": gross, "date": nf(c("date"))[:10], "model": nf(c("model")).strip(),
                      "name": nf(c("name")).strip(), "qty": fnum(c("qty")), "price": fnum(c("price")), "chk": nf(c("chk")).strip()})
+    if from_doc:   # 検算: 1行ごとに、税抜 + 消費税 = 税込 が成り立つか(読みもれ・列のずれ・読み違いは、ここで分かる)
+        if all(k in ix for k in ("net", "tax", "gross")):
+            bad = [r for r in rows if abs(r["net"] + r["tax"] - r["gross"]) > 1]
+            if bad: notes.append(f"⚠ PDFから {len(rows)}行 読みましたが、{len(bad)}行は、検算(税抜+消費税=税込)が合いません。読み違い・列のずれの可能性があります。この行を、目で確かめてください: " + " / ".join(f"{r['pay']} 税抜{r['net']:,.0f} 税{r['tax']:,.0f} 税込{r['gross']:,.0f}" for r in bad[:8]) + (" ほか" if len(bad) > 8 else ""))
+            else: notes.append(f"✅ PDFから {len(rows)}行 読み、全部の行で、検算(税抜+消費税=税込)が合いました")
+        else: notes.append(f"⚠ PDFから {len(rows)}行 読みました。『仕入金額・消費税・税込仕入金額』の3つの列がそろっていないので、行ごとの検算は、できていません(Excel か CSV で出せるなら、そちらが確実です)")
     return rows, notes
 
 
@@ -174,10 +256,10 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "
     invs = [os.path.join(idr, f) for f in sorted(os.listdir(idr))] if os.path.isdir(idr) else []
     rows = []
     for p in lists:
-        if not p.lower().endswith(LIST_EXT):
-            out["warnings"].append(f"「{os.path.basename(p)}」は、仕入リストとして読めません(Excel か CSV を入れてください)"); continue
+        if not p.lower().endswith(LIST_EXT + LIST_DOC_EXT):
+            out["warnings"].append(f"「{os.path.basename(p)}」は、仕入リストとして読めません(Excel・CSV・PDF を入れてください)"); continue
         try:
-            r, notes = read_list(p)
+            r, notes = read_list(p, reader if reader is not None else default_reader)
         except Exception as e:
             out["warnings"].append(f"「{os.path.basename(p)}」を読めませんでした: {type(e).__name__}"); continue
         rows += r
