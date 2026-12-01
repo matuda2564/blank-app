@@ -73,7 +73,23 @@ try:
     e = by["イプシロン"]["detail"]; assert e["verdict"] == "full" and [x["net"] for x in e["only_list"]] == [60000] and not e["only_inv"], e
     z = by["ゼータ"]["detail"]; assert z["verdict"] == "full" and [x["a"] for x in z["only_inv"]] == [-3000] and not z["only_list"], z
     t = by["イータ"]["detail"]; assert t["verdict"] == "full" and [x["net"] for x in t["only_list"]] == [-8000] and not t["only_inv"], t
-    assert "detail" not in by["(株)アルファ"]   # 合っている仕入先は、中身まで読まない(時間をかけない)
+    assert by["イプシロン"]["inv"][0]["dat"]["check"] == "ok" and e["verified"]   # 明細1行(数量×単価=金額)の合計が、請求書の税抜と合う → 検算OK
+    # 7) 土台: 請求書をデータ化して、検算する(金額の列を、合計の検算で見つける)。位置つきの行(スキャンの読み取りと同じ形)
+    def ln(text, page=0):   # 空白区切りの文字に、位置を付ける(金額は、右端 900 にそろえる)
+        ws = text.split(); toks = [(w, 100 + 80 * k, 100 + 80 * k + 8 * len(w)) for k, w in enumerate(ws[:-1])] + [(ws[-1], 900 - 8 * len(ws[-1]), 900)]
+        return {"text": text, "toks": toks, "page": page}
+    INV = [ln("請求書 No.123"), ln("前回請求額 入金額 今回請求額 5,000 5,000 110,000"), ln("10/01 ボルト 10 100 1,000"), ln("10/02 ナット 5 200 1,000"), ln("小計 2,000"),
+           ln("10/05 作業費 一式 58,000", 1), ln("10/09 部品A 2 20,000 40,000", 1), ln("小計 98,000", 1), ln("税抜合計 100,000", 1), ln("消費税 10,000", 1), ln("合計 110,000", 1)]
+    dz = M.datify(INV, 110000); assert dz["check"] == "ok" and dz["target"] == 100000 and [x["a"] for x in dz["rows"]] == [1000, 1000, 58000, 40000], dz
+    assert M.datify(INV, None)["amt"] == 110000   # ファイル名に金額が無くても、税抜+消費税=税込 から、合計を読む
+    bad = [l for l in INV if "ナット" not in l["text"]]; assert M.datify(bad, 110000)["check"] == "ng"   # 1行 読みもれたら、検算で落ちる(黙って合格にしない)
+    # 検算が通ったデータどうしの照合: 分け方の違い(請求書の1行=仕入リストの2行)は一致・無い行は出す
+    LR = [{"d": "", "m": "", "n": "", "q": 1, "p": 0, "net": v, "g": round(v * 1.1), "c": ""} for v in (1000, 1000, 58000, 15000, 25000, 7777)]
+    dd = M.detail(LR, [], (), 110000, inv_rows=dz["rows"]); assert [x["net"] for x in dd["only_list"]] == [7777] and not dd["only_inv"] and dd["n_grouped"] == 1, dd
+    # 流れ全体: 位置つきで読めた請求書は『検算OK』になり、行まで照合される
+    rd2 = lambda p: ([ln("部品 1 10,000 10,000"), ln("部品 1 20,000 20,000"), ln("税抜合計 30,000"), ln("消費税 3,000"), ln("合計 33,000")] if "アルファ" in os.path.basename(p) else [], [])
+    al = {r["pay"]: r for r in M.run(a, reader=rd2)["sh"]["rows"]}["(株)アルファ"]
+    assert al["inv"][0]["dat"]["check"] == "ok" and al["detail"]["verified"] and al["detail"]["verdict"] == "all", al
     b = os.path.join(tmp, "b"); os.makedirs(b); build(b, as_zip=True); check(M.run(b, reader=None)["sh"])
     # サーバーを通した形(画面に渡す形)
     import mc_core as C, server as S
