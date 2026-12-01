@@ -77,7 +77,7 @@ button.sm.pri{background:var(--pri);color:#fff}
 </div>
 <div class="note" id="note-sh" hidden>
 <b>使い方(月に1回・仕入リストと、仕入先からの請求書の突き合わせ)</b>: ①<b>仕入リスト</b>の枠に、その月の仕入リスト(Excel か CSV)を入れる → ②<b>請求書</b>の枠に、仕入先からの請求書を、まとめて入れる(<b>PDFを何枚でも。zip のままでも入ります</b>) → ③<b>「照合する」</b>。<br>
-<b>📭 仕入れがあるのに、請求書が無い仕入先</b>と、<b>❌ 請求書の金額が、仕入リストの合計と違う仕入先</b>が、出ます。違うときは、考えられる理由(請求書がもう1枚ある・値引き・取消の入れすぎ・消費税 など)も、添えます。<br>
+<b>📭 仕入れがあるのに、請求書が無い仕入先</b>と、<b>❌ 請求書の金額が、仕入リストの合計と違う仕入先</b>が、出ます。違うときは、<b>請求書の中身(明細)まで読んで、どの行がずれているか</b>(請求書にあるのに仕入リストに無い行=入荷の処理もれ など)と、考えられる理由を、出します。<br>
 <b>請求書のファイル名は、「仕入先の名前￥金額.pdf」にしてください</b>(例: <b>20261031(株)甲商会￥123,456.pdf</b>)。スキャンの請求書が多いので、金額は、ファイル名から読みます。同じ仕入先の請求書が何枚かあるときは、足して比べます。
 </div>
 <div class="note" id="note-ks" hidden>
@@ -166,6 +166,14 @@ let SHSKIP=[],SHR=null;
 const yen=n=>n==null?'':Math.round(n).toLocaleString('ja-JP');
 async function shToggle(pay,on){try{const r=await api('/api/shskip?on='+(on?1:0)+'&pay='+encodeURIComponent(pay),{method:'POST'});SHSKIP=r.skip||[];shDraw()}catch(e){alert(e.message)}}
 function shDetail(r){return `<details><summary>仕入リストの明細(${r.n}行)</summary><table class="rd"><tr><th>計上日</th><th>型番</th><th>品名</th><th>数</th><th>単価</th><th>税抜</th><th>税込</th><th>納品書</th></tr>${r.rows.map(x=>`<tr><td>${esc(x.d)}</td><td>${esc(x.m)}</td><td>${esc(x.n)}</td><td>${esc(x.q==null?'':x.q)}</td><td style="text-align:right">${yen(x.p)}</td><td style="text-align:right">${yen(x.net)}</td><td style="text-align:right">${yen(x.g)}</td><td>${esc(x.c)}</td></tr>`).join('')}</table></details>`}
+function shDt(r){const d=r.detail;if(!d)return '';
+ if(d.verdict==='unread')return '<div class="meta">請求書の中身(明細)は、読み取れませんでした。合計だけ、比べています。</div>';
+ const V={full:'✅ 下の行の差し引きが、合計の差と、ぴったり合います(これが、ずれの中身です)',inv:'✅ 「請求書にあるが、仕入リストに無い行」の合計が、合計の差と、ぴったり合います',list:'✅ 「仕入リストにあるが、請求書に無い行」の合計が、合計の差と、ぴったり合います',part:'⚠ 下の行だけでは、合計の差の全部は、説明がつきません(読み取りもれ・書き方の違いの可能性。請求書を、目で確かめてください)',none:'明細の行は、全部、相手が見つかりました(行の金額は合っています。消費税・端数・値引きなど、行の外に、差があります)'}[d.verdict]||'';
+ let h=`<div class="meta" style="margin-top:6px"><b>請求書の中身と、行ごとに比べた結果</b>(請求書から読めた明細 ${d.n_inv_lines}行): ${V}</div>`;
+ if(d.only_inv.length)h+=`<table class="rd"><tr><th>📄 請求書にあるが、仕入リストに無い行(入荷の処理もれ・値引きなど)</th><th>金額(請求書の表記)</th></tr>${d.only_inv.map(x=>`<tr><td>${esc(x.t)}</td><td style="text-align:right">${yen(x.a)}</td></tr>`).join('')}<tr><th style="text-align:right">計</th><th style="text-align:right">${yen(d.s_inv)}</th></tr></table>`;
+ if(d.only_list.length)h+=`<table class="rd"><tr><th colspan="3">📋 仕入リストにあるが、請求書に見当たらない行(請求書がもう1枚ある・取消・来月の請求 など)</th><th>税抜</th><th>納品書</th></tr>${d.only_list.map(x=>`<tr><td>${esc(x.d)}</td><td>${esc(x.m)}</td><td>${esc(x.n)}</td><td style="text-align:right">${yen(x.net)}</td><td>${esc(x.c)}</td></tr>`).join('')}<tr><th colspan="3" style="text-align:right">計</th><th style="text-align:right">${yen(d.s_list)}</th><th></th></tr></table>`;
+ if(d.only_inv.length||d.only_list.length)h+='<div class="meta">※ スキャンの請求書は、機械が読み取っています。読み違いがありうるので、上の行は、請求書の画像と見比べてください。</div>';
+ return h}
 function shDraw(){
  const R=SHR;if(!R)return;const sk=new Set(SHSKIP);let h='';window.SHCSV=[['区分','仕入先(支払先)','仕入の行数','仕入リスト 税抜','仕入リスト 税込','請求書の合計','差(請求書−仕入)','請求書のファイル','考えられる理由']];
  const btn=(pay,on)=>`<button class="sm" data-pay="${encodeURIComponent(pay)}" onclick="shToggle(decodeURIComponent(this.dataset.pay),${on})">${on?'請求書は要らない先にする':'元に戻す'}</button>`;
@@ -178,11 +186,11 @@ function shDraw(){
   v.warnings.forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
   if(s.unread.length)h+=`<div class="warn">⚠ <b>ファイル名から、金額を読めない請求書が、${s.unread.length}枚あります</b>(比べていません)。ファイル名を「<b>仕入先の名前￥金額.pdf</b>」(例: 20261031(株)甲商会￥123,456.pdf)にして、入れ直してください:<br>${s.unread.map(esc).join('<br>')}</div>`;
   if(s.orphan.length)h+=`<h3>請求書はあるが、仕入リストに、その仕入先が無い(${s.orphan.length}枚)</h3><div class="meta">ファイル名の会社名が、仕入リストの「支払先」と違うか、仕入の入力もれの可能性があります。</div><table class="rd"><tr><th>ファイル</th><th>ファイル名の会社</th><th>金額</th></tr>${s.orphan.map(i=>`<tr><td>${esc(i.file)}</td><td>${esc(i.name)}</td><td style="text-align:right">${yen(i.amt)}</td></tr>`).join('')}</table>`;
-  h+=`<h3>❌ 金額が違う(${diff.length}社)</h3>`+(diff.length?diff.map(r=>`<div class="pair"><div class="tt">${esc(r.pay)}　<span style="color:#b00020">差 ${r.diff>0?'+':''}${yen(r.diff)}円</span></div><div class="meta">仕入リスト 税込 ${yen(r.gross)}円(税抜 ${yen(r.net)}円・${r.n}行) / 請求書 ${yen(r.inv_total)}円(${r.inv.map(i=>esc(i.file)).join(' ・ ')})</div>${r.hints.map(x=>`<div class="warn">💡 ${esc(x)}</div>`).join('')}${shDetail(r)}</div>`).join(''):'<div class="meta">ありません</div>');
+  h+=`<h3>❌ 金額が違う(${diff.length}社)</h3>`+(diff.length?diff.map(r=>`<div class="pair"><div class="tt">${esc(r.pay)}　<span style="color:#b00020">差 ${r.diff>0?'+':''}${yen(r.diff)}円</span></div><div class="meta">仕入リスト 税込 ${yen(r.gross)}円(税抜 ${yen(r.net)}円・${r.n}行) / 請求書 ${yen(r.inv_total)}円(${r.inv.map(i=>esc(i.file)).join(' ・ ')})</div>${r.hints.map(x=>`<div class="warn">💡 ${esc(x)}</div>`).join('')}${shDt(r)}${shDetail(r)}</div>`).join(''):'<div class="meta">ありません</div>');
   h+=`<h3>📭 仕入れがあるのに、請求書が無い(${noinv.length}社)</h3><div class="meta">請求書をもらっていないか、まだ、この枠に入れていない仕入先です。通販・現金払いなど、請求書が来ない先は、「請求書は要らない先にする」を押すと、来月からも、ここに出なくなります。</div>`+(noinv.length?`<table class="rd"><tr><th>仕入先(支払先)</th><th>行数</th><th>税込の合計</th><th>納品書 未確認</th><th></th></tr>${noinv.map(r=>`<tr><td><b>${esc(r.pay)}</b>${shDetail(r)}</td><td>${r.n}</td><td style="text-align:right">${yen(r.gross)}</td><td>${r.unchecked?r.unchecked+'行':''}</td><td>${btn(r.pay,true)}</td></tr>`).join('')}</table>`:'<div class="meta">ありません</div>');
   h+=`<details><summary><b>✅ 一致(${ok.length}社)</b></summary><table class="rd"><tr><th>仕入先(支払先)</th><th>仕入リスト 税込</th><th>請求書</th><th>ファイル</th><th>メモ</th></tr>${ok.map(r=>`<tr><td>${esc(r.pay)}</td><td style="text-align:right">${yen(r.gross)}</td><td style="text-align:right">${yen(r.inv_total)}</td><td>${r.inv.map(i=>esc(i.file)).join('<br>')}</td><td>${esc(r.hints.join(' / '))}</td></tr>`).join('')}</table></details>`;
   if(skp.length)h+=`<details><summary><b>請求書は要らない先(${skp.length}社)</b></summary><table class="rd"><tr><th>仕入先(支払先)</th><th>行数</th><th>税込の合計</th><th></th></tr>${skp.map(r=>`<tr><td>${esc(r.pay)}</td><td>${r.n}</td><td style="text-align:right">${yen(r.gross)}</td><td>${btn(r.pay,false)}</td></tr>`).join('')}</table></details>`;
-  h+=`<div class="meta">金額は、<b>請求書のファイル名に書いてある金額</b>と、仕入リストの<b>税込の合計</b>を、仕入先ごとに比べています(1円の差は、一致とします)。請求書の中身の1行ずつは、比べていません。</div></div>`;
+  h+=`<div class="meta">金額は、<b>請求書のファイル名に書いてある金額</b>と、仕入リストの<b>税込の合計</b>を、仕入先ごとに比べています(1円の差は、一致とします)。金額が違った仕入先だけ、請求書の中身(明細)まで読んで、どの行がずれているかを出しています。</div></div>`;
  }
  h+=`<button class="sm pri" onclick="shCsv()">この結果を、CSVでデスクトップに保存</button>`;
  $('out').innerHTML=h;$('save').style.display='';
