@@ -33,12 +33,25 @@ def _mode(q):
 LOCK = threading.Lock()
 JOB = {"status": "idle", "done": 0, "total": 0, "msg": "", "result": None, "t0": 0, "sec": 0, "gen": 0, "ev": None}
 HEALTH = {"state": "checking"}
-NAMES = {m: {i: f"{'ABCD'[i-1]}社" for i in range(1, NSLOT + 1)} for m in MODES}
+def default_name(mode, i):
+    return (f"{i}つめの月" if i > 1 else "今月分") if mode == "sh" else f"{'ABCD'[i-1]}社"
+
+
+NAMES = {m: {i: default_name(m, i) for i in range(1, NSLOT + 1)} for m in MODES}
 
 
 def slot_dir(i, role=None):
     p = os.path.join(WORK, f"slot{i}")
     return os.path.join(p, role) if role else p
+
+
+SKIPF = os.path.join(os.path.dirname(WORK_BASE), "mitsumori_sh_skip.json")
+
+
+def sh_skip():
+    try:
+        with open(SKIPF, encoding="utf-8") as f: return [str(x) for x in json.load(f)][:500]
+    except Exception: return []
 
 
 def safe_name(n):
@@ -133,6 +146,8 @@ def serialize(vendors):
         return pid[k] if pages.get(pid[k]) else None
 
     for v in vendors:
+        if v.get("sh") is not None:   # 仕入リスト ⇔ 請求書: 仕入先ごとの表を、そのまま渡す
+            out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["sh"]["count"], "sh": v["sh"]}); continue
         sv = {"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1),
               "count": {"OK": 0, "OK_IMG": 0, "DIFF": 0, "REVIEW": 0, "NOORDER": 0, "NOPAIR": 0}}
         for p in v["pairs"]:
@@ -244,6 +259,7 @@ class H(BaseHTTPRequestHandler):
             try: return self._send(200, state(_mode(dict(urllib.parse.parse_qsl(u.query)))))
             except ValueError as e: return self._send(400, {"error": str(e)})
         if u.path == "/api/health": return self._send(200, HEALTH)
+        if u.path == "/api/shskip": return self._send(200, {"skip": sh_skip()})
         if u.path == "/api/result": return self._send(200, {"status": JOB["status"], "result": JOB["result"], "msg": JOB["msg"], "sec": JOB["sec"], "mode": JOB.get("mode")})
         self._send(404, {"error": "not found"})
 
@@ -260,6 +276,21 @@ class H(BaseHTTPRequestHandler):
                 assert 1 <= i <= NSLOT and role in MODES[mode]
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください(止まっているときは「中止」を押してください)"})
                 name = safe_name(q.get("name", "file")); ext = os.path.splitext(name)[1].lower()
+                if ext == ".zip" and mode == "sh" and role == "請求書":   # 請求書は、zip のまま入れられる(中の PDF・画像を、出して入れる)
+                    import sh_match, tempfile
+                    d = slot_dir(i, role); os.makedirs(d, exist_ok=True)
+                    fd, tmp = tempfile.mkstemp(suffix=".zip", dir=WORK)
+                    try:
+                        with os.fdopen(fd, "wb") as f: f.write(body)
+                        n_in = sh_match.expand_zip(tmp, d)
+                    except Exception as e:
+                        return self._send(400, {"error": f"zip を開けませんでした(パスワード付きの zip は、解凍してから入れてください): {type(e).__name__}"})
+                    finally:
+                        try: os.remove(tmp)
+                        except OSError: pass
+                    if not n_in: return self._send(400, {"error": "zip の中に、請求書(PDF・画像)が、見つかりませんでした"})
+                    if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
+                    return self._send(200, {"ok": True, "n": n_in})
                 if ext not in C.EXTS: return self._send(400, {"error": unsupported_msg(ext)})
                 if not body: return self._send(400, {"error": "中身が空のファイルです(フォルダを入れていませんか。ファイルを入れてください)"})
                 d = slot_dir(i, role); os.makedirs(d, exist_ok=True)
@@ -313,6 +344,11 @@ class H(BaseHTTPRequestHandler):
                     JOB.update(status="idle", done=0, total=0, msg="", result=None, sec=0)
                     C.log("利用者が中止を押した")
                 return self._send(200, {"ok": True})
+            if u.path == "/api/shskip":   # 請求書が要らない仕入先(通販・現金払いなど)。次の月も、覚えておく
+                s = set(sh_skip()); p = (q.get("pay") or "")[:80]
+                if p: (s.add if q.get("on") == "1" else s.discard)(p)
+                with open(SKIPF, "w", encoding="utf-8") as f: json.dump(sorted(s), f, ensure_ascii=False)
+                return self._send(200, {"skip": sorted(s)})
             if u.path == "/api/savehtml":   # 結果をデスクトップに保存する(専用の窓では、ダウンロードが動かないことがあるため)
                 return self._send(200, {"ok": True, "path": save_html_to_desktop(body)})
             if u.path == "/api/savecsv":   # 読み取り結果を、CSVでデスクトップへ
@@ -326,7 +362,7 @@ class H(BaseHTTPRequestHandler):
                     for r in MODES[mode]: shutil.rmtree(slot_dir(i, r), ignore_errors=True)
                 JOB.update(status="idle", done=0, total=0, msg="", result=None, sec=0)
                 if "slot" not in q:
-                    for i in NAMES[mode]: NAMES[mode][i] = f"{'ABCD'[i-1]}社"
+                    for i in NAMES[mode]: NAMES[mode][i] = default_name(mode, i)
                 return self._send(200, {"ok": True})
         except Exception as e:
             return self._send(400, {"error": f"{type(e).__name__}: {e}"})
