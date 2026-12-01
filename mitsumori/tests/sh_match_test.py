@@ -1,0 +1,72 @@
+# -*- coding: utf-8 -*-
+"""仕入リスト ⇔ 請求書(月次)の試験。作りものの仕入リストと、作りものの請求書(ファイル名だけが大事)で確かめる。
+ 1) 請求書が無い仕入先が、出る
+ 2) 金額が合う仕入先は一致(1円の差・請求書が複数枚・会社名の書き方の違い・打ち間違い を含む)
+ 3) 金額が違う仕入先は、理由の手がかりつきで出る(請求書がもう1枚・値引き・取消の入れすぎ)
+ 4) 仕入リストに無い会社の請求書・ファイル名から金額を読めない請求書も、黙って捨てない
+ 5) zip のまま入れても、同じ結果 / サーバーの結果の形(画面に渡す形)でも、同じ
+使い方: python sh_match_test.py"""
+import os, sys, tempfile, shutil, zipfile, json
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+tmp = tempfile.mkdtemp(); os.environ["MC_WORK"] = os.path.join(tmp, "w")
+import openpyxl, fitz, sh_match as M
+
+HEAD = ["仕入先", "支払先", "計上日", "型番", "品名", "仕入数", "仕入単価", "仕入金額", "消費税", "税込仕入金額", "納品書確認"]
+def row(pay, net, d="2026-10-05", name="部品", chk="確認済"):
+    tax = round(net * 0.1); return [pay, pay, d, "X-1", name, 1, net, net, tax, net + tax, chk]
+ROWS = [row("(株)アルファ", 10000), row("(株)アルファ", 20000),          # 一致(税込 33,000)
+        row("ベータ電機", 1000), row("ベータ電機", 2000),                 # 請求書2枚に分かれている(1,100 + 2,200)
+        row("ＧＡＭＭＡ", 5000),                                       # ファイル名は GAMNA(打ち間違い)
+        row("デルタ・ササキ", 3333),                                    # ファイル名は (株)デルタ・1円の差
+        row("イプシロン", 40000), row("イプシロン", 60000, "2026-10-26", "作業費", "未確認"),   # 請求書は 44,000 だけ = 66,000 の分が無い
+        row("ゼータ", 100000),                                         # 請求書は 3% 引き
+        row("イータ", 50000), row("イータ", -8000, "2026-10-31", "取消"), row("イータ", -8000, "2026-10-31", "取消"),   # 取消を1回 入れすぎ
+        row("シータ商会", 7000), row("通販サイト", 900)]                    # 請求書なし
+FILES = ["20261031(株)アルファ￥33,000.pdf", "20261031ベータ電機￥1,100.pdf", "20261031ベータ電機￥2,200(2).pdf", "20261031(株)GAMNA￥5,500.pdf",
+         "20261031(株)デルタ￥3,667.pdf", "20261031イプシロン￥44,000.pdf", "20261031ゼータ￥106,700.pdf", "20261031イータ￥46,200.pdf",
+         "20261031オメガ工業￥9,999.pdf", "スキャン0001.pdf"]
+
+def build(root, as_zip=False):
+    ld, idr = os.path.join(root, "仕入リスト"), os.path.join(root, "請求書"); os.makedirs(ld); os.makedirs(idr)
+    wb = openpyxl.Workbook(); ws = wb.active; ws.append(["仕入リスト 2026年10月"]); ws.append(HEAD)
+    for r in ROWS: ws.append(r)
+    wb.save(os.path.join(ld, "仕入リスト.xlsx"))
+    src = os.path.join(root, "_src"); os.makedirs(src)
+    for f in FILES:
+        d = fitz.open(); d.new_page(); d.save(os.path.join(src, f)); d.close()   # 中身は白紙(スキャンと同じ扱い)
+    if as_zip:
+        zp = os.path.join(root, "inv.zip")
+        with zipfile.ZipFile(zp, "w") as z:
+            for f in FILES: z.write(os.path.join(src, f), "請求書/" + f)
+        assert M.expand_zip(zp, idr) == len(FILES)
+    else:
+        for f in FILES: shutil.copy(os.path.join(src, f), idr)
+    shutil.rmtree(src)
+
+def check(sh):
+    by = {r["pay"]: r for r in sh["rows"]}
+    st = {k: v["status"] for k, v in by.items()}
+    assert st == {"(株)アルファ": "OK", "ベータ電機": "OK", "GAMMA": "OK", "デルタ・ササキ": "OK", "イプシロン": "DIFF", "ゼータ": "DIFF", "イータ": "DIFF", "シータ商会": "NOINV", "通販サイト": "NOINV"}, st
+    assert sh["count"] == {"OK": 4, "DIFF": 3, "NOINV": 2}
+    assert len(by["ベータ電機"]["inv"]) == 2 and by["ベータ電機"]["inv_total"] == 3300
+    assert by["GAMMA"]["inv"][0]["near"] and any("少し違います" in h for h in by["GAMMA"]["hints"])
+    assert by["デルタ・ササキ"]["diff"] in (1, -1)
+    assert by["イプシロン"]["diff"] == -66000 and any("請求書が、まだ無い" in h and "66,000" in h for h in by["イプシロン"]["hints"]), by["イプシロン"]["hints"]
+    assert any("3%" in h for h in by["ゼータ"]["hints"]), by["ゼータ"]["hints"]
+    assert any("取消" in h for h in by["イータ"]["hints"]), by["イータ"]["hints"]
+    assert [i["name"] for i in sh["orphan"]] == ["オメガ工業"] and sh["unread"] == ["スキャン0001.pdf"]
+    assert sh["n_list"] == len(ROWS) and sh["n_inv"] == len(FILES)
+
+try:
+    assert M.parse_invoice_name("20261031(株)乙メンテサービス￥4,321098.pdf")[2] == 4321098   # カンマの打ちもれ
+    assert M.parse_invoice_name("丙運輸株式会社¥6,710.pdf")[:2] == ("", "丙運輸株式会社")
+    assert M.key("(株)丁ねじ") in M.key("丁ねじﾊﾟｰﾂEX") and M.key("戊電空工業株") == M.key("戊電空工業(株)")
+    a = os.path.join(tmp, "a"); os.makedirs(a); build(a); check(M.run(a)["sh"])
+    b = os.path.join(tmp, "b"); os.makedirs(b); build(b, as_zip=True); check(M.run(b)["sh"])
+    # サーバーを通した形(画面に渡す形)
+    import mc_core as C, server as S
+    v = C.run_vendor(a, name="今月分", mode="sh"); res = S.serialize([v]); json.dumps(res)
+    assert res["vendors"][0]["count"] == {"OK": 4, "DIFF": 3, "NOINV": 2} and res["vendors"][0]["sh"]["rows"]
+    print("SH MATCH TEST OK")
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)

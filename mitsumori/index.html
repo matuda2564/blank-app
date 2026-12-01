@@ -68,12 +68,17 @@ button.sm.pri{background:var(--pri);color:#fff}
 <header><h1 id="ttl">見積・発注 照合</h1><small id="ver"></small><small>書類はこのパソコンの中だけで処理します(外には送りません)</small></header>
 <div class="bn ng" id="conn" hidden></div>
 <div class="bn rv" id="hl" hidden></div>
-<nav class="tabs"><button id="tab-qo" class="on">見積 ⇔ 発注</button><button id="tab-qq">見積 ⇔ 見積(客先に出した見積 と 仕入先の見積)</button><button id="tab-ks">京セラ(金額まで合わせる)</button></nav>
+<nav class="tabs"><button id="tab-qo" class="on">見積 ⇔ 発注</button><button id="tab-qq">見積 ⇔ 見積(客先に出した見積 と 仕入先の見積)</button><button id="tab-ks">京セラ(金額まで合わせる)</button><button id="tab-sh">仕入リスト ⇔ 請求書(月次)</button></nav>
 <main>
 <div class="note" id="note-qq" hidden>
 <b>使い方</b>: ①社ごとの枠に、<b>客先に出した見積書</b>と<b>仕入先の見積書</b>を入れる(ドラッグ、またはクリックして選ぶ。PDF・Excel・画像) → ②<b>「照合する」</b> → ③結果を上から確認 → ④終わったら<b>「この社をリセット」</b>で次の社へ。<br>
 判断するのは<b>型式(型番)・品名</b>。<b>個数・単価・金額は、書類ごとに違って当たり前なので、違いにはしません</b>(個数が違うときは、「参考」として、添えて出します)。1枚ずつの組のほか、<b>何枚入れても、行ごとに、型番でひもづけて</b>組にします。<br>
 <b>✅ 確実に一致</b>=文字入りPDF・Excelで型式・品名が一致 / <b>☑ 画像で一致</b>=画像を2種類の読み取りで確認(<b>画像は、品名を機械では判定しません。目で確認してください</b>) / <b>❌ 違い</b>=片方の見積にしかない品目など / <b>⚠ 要確認</b>=読み取れない・自信がない。<b>✅以外は、必ず人が見てください。</b>
+</div>
+<div class="note" id="note-sh" hidden>
+<b>使い方(月に1回・仕入リストと、仕入先からの請求書の突き合わせ)</b>: ①<b>仕入リスト</b>の枠に、その月の仕入リスト(Excel か CSV)を入れる → ②<b>請求書</b>の枠に、仕入先からの請求書を、まとめて入れる(<b>PDFを何枚でも。zip のままでも入ります</b>) → ③<b>「照合する」</b>。<br>
+<b>📭 仕入れがあるのに、請求書が無い仕入先</b>と、<b>❌ 請求書の金額が、仕入リストの合計と違う仕入先</b>が、出ます。違うときは、考えられる理由(請求書がもう1枚ある・値引き・取消の入れすぎ・消費税 など)も、添えます。<br>
+<b>請求書のファイル名は、「仕入先の名前￥金額.pdf」にしてください</b>(例: <b>20261031(株)甲商会￥123,456.pdf</b>)。スキャンの請求書が多いので、金額は、ファイル名から読みます。同じ仕入先の請求書が何枚かあるときは、足して比べます。
 </div>
 <div class="note" id="note-ks" hidden>
 <b>使い方(京セラ用・月に1回の突き合わせ)</b>: ①社の枠に、<b>発注リスト</b>(京セラに頼んだ内容)・<b>自社請求書</b>(こちらが出した請求書)・<b>京セラ請求書</b>(京セラが出してきたリストと金額)を入れる(PDF・Excel・画像。入れた種類の組み合わせだけ、比べます) → ②<b>「照合する」</b> → ③結果を確認。<br>
@@ -109,7 +114,7 @@ button.sm.pri{background:var(--pri);color:#fff}
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
-const MODES={ks:{roles:['発注リスト','自社請求書','京セラ請求書'],title:'京セラ 照合(金額まで)'},qo:{roles:['見積','発注'],title:'見積・発注 照合'},qq:{roles:['客先見積','仕入先見積'],title:'見積 ⇔ 見積 照合(客先と仕入先)'}};
+const MODES={sh:{roles:['仕入リスト','請求書'],title:'仕入リスト ⇔ 請求書(月次)'},ks:{roles:['発注リスト','自社請求書','京セラ請求書'],title:'京セラ 照合(金額まで)'},qo:{roles:['見積','発注'],title:'見積・発注 照合'},qq:{roles:['客先見積','仕入先見積'],title:'見積 ⇔ 見積 照合(客先と仕入先)'}};
 let MODE='qo', ROLES=MODES.qo.roles;
 let ST=null, timer=null, PAGES={}, WORDS={}, ITEMS=[], CUR=-1, RSEL=false;
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -122,7 +127,7 @@ function render(){
  const j=ST.job,running=j.status==='running';
  let h='';
  for(const s of ST.slots){
-  h+=`<div class="slot"><input class="nm" value="${esc(s.name)}" onchange="rename(${s.id},this.value)" ${running?'disabled':''}> <button class="sm" onclick="resetSlot(${s.id})" ${running?'disabled':''}>この社をリセット</button>`;
+  h+=`<div class="slot"><input class="nm" value="${esc(s.name)}" onchange="rename(${s.id},this.value)" ${running?'disabled':''}> <button class="sm" onclick="resetSlot(${s.id})" ${running?'disabled':''}>${MODE==='sh'?'この枠をリセット':'この社をリセット'}</button>`;
   for(const r of ROLES){
    h+=`<div class="dz" data-slot="${s.id}" data-role="${r}"><b>${/書$|リスト$/.test(r)?r:r+'書'} (${s[r].length}枚)</b><span class="hint">ここにドラッグ、またはクリックして選ぶ</span>
    <div class="files">${s[r].map(f=>`<div><span>${esc(f)}</span><button title="外す" onclick="event.stopPropagation();rm(${s.id},'${r}',decodeURIComponent('${encodeURIComponent(f)}'))">✕</button></div>`).join('')}</div></div>`;
@@ -131,7 +136,7 @@ function render(){
  }
  $('slots').innerHTML=h;
  document.querySelectorAll('.dz').forEach(z=>{
-  z.onclick=()=>{if(ST.job.status==='running')return;const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';i.accept='.pdf,.xlsx,.xlsm,.csv,.png,.jpg,.jpeg,.jfif,.webp,.tif,.tiff,.bmp';document.body.appendChild(i);i.onchange=()=>{up(z.dataset.slot,z.dataset.role,[...i.files]).then(()=>i.remove())};i.click()};
+  z.onclick=()=>{if(ST.job.status==='running')return;const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';i.accept='.zip,.pdf,.xlsx,.xlsm,.csv,.png,.jpg,.jpeg,.jfif,.webp,.tif,.tiff,.bmp';document.body.appendChild(i);i.onchange=()=>{up(z.dataset.slot,z.dataset.role,[...i.files]).then(()=>i.remove())};i.click()};
   z.ondragover=e=>{e.preventDefault();z.classList.add('over')};z.ondragleave=()=>z.classList.remove('over');
   z.ondrop=e=>{e.preventDefault();z.classList.remove('over');if(ST.job.status!=='running')up(z.dataset.slot,z.dataset.role,e.dataTransfer.files)};
  });
@@ -157,12 +162,39 @@ $('reset').onclick=async()=>{if(!confirm('書類も結果も、全部消しま�
 let POLLING=false;
 async function poll(){if(POLLING)return;POLLING=true;try{for(;;){await refresh();if(ST.job.status!=='running')break;await new Promise(r=>setTimeout(r,800))}}finally{POLLING=false}await showResult()}
 setInterval(()=>{if(!POLLING)refresh()},4000)   // 画面と裏の状態が食い違ったまま固まらないよう、ときどき合わせる
+let SHSKIP=[],SHR=null;
+const yen=n=>n==null?'':Math.round(n).toLocaleString('ja-JP');
+async function shToggle(pay,on){try{const r=await api('/api/shskip?on='+(on?1:0)+'&pay='+encodeURIComponent(pay),{method:'POST'});SHSKIP=r.skip||[];shDraw()}catch(e){alert(e.message)}}
+function shDetail(r){return `<details><summary>仕入リストの明細(${r.n}行)</summary><table class="rd"><tr><th>計上日</th><th>型番</th><th>品名</th><th>数</th><th>単価</th><th>税抜</th><th>税込</th><th>納品書</th></tr>${r.rows.map(x=>`<tr><td>${esc(x.d)}</td><td>${esc(x.m)}</td><td>${esc(x.n)}</td><td>${esc(x.q==null?'':x.q)}</td><td style="text-align:right">${yen(x.p)}</td><td style="text-align:right">${yen(x.net)}</td><td style="text-align:right">${yen(x.g)}</td><td>${esc(x.c)}</td></tr>`).join('')}</table></details>`}
+function shDraw(){
+ const R=SHR;if(!R)return;const sk=new Set(SHSKIP);let h='';window.SHCSV=[['区分','仕入先(支払先)','仕入の行数','仕入リスト 税抜','仕入リスト 税込','請求書の合計','差(請求書−仕入)','請求書のファイル','考えられる理由']];
+ const btn=(pay,on)=>`<button class="sm" data-pay="${encodeURIComponent(pay)}" onclick="shToggle(decodeURIComponent(this.dataset.pay),${on})">${on?'請求書は要らない先にする':'元に戻す'}</button>`;
+ for(const v of R){const s=v.sh,rows=s.rows;
+  const noinv=rows.filter(r=>r.status==='NOINV'&&!sk.has(r.pay)),skp=rows.filter(r=>r.status==='NOINV'&&sk.has(r.pay)),diff=rows.filter(r=>r.status==='DIFF'),ok=rows.filter(r=>r.status==='OK');
+  const lab={NOINV:'請求書なし',DIFF:'金額が違う',OK:'一致'};
+  for(const r of rows)window.SHCSV.push([r.status==='NOINV'&&sk.has(r.pay)?'請求書は要らない先':lab[r.status],r.pay,r.n,r.net,r.gross,r.status==='NOINV'?'':r.inv_total,r.diff==null?'':r.diff,r.inv.map(i=>i.file).join(' / '),r.hints.join(' / ')]);
+  h+=`<div class="vendor"><h2>${esc(v.vendor)}</h2><div class="chips"><span class="chip c-rv">📭 仕入れがあるのに、請求書が無い <b>${noinv.length}</b>社</span><span class="chip c-ng">❌ 金額が違う <b>${diff.length}</b>社</span><span class="chip c-ok">✅ 一致 <b>${ok.length}</b>社</span><span class="chip c-np">請求書は要らない先 <b>${skp.length}</b>社</span></div>
+  <div class="meta">仕入リスト: ${s.n_list}行・${rows.length}社・税込 ${yen(s.list_total)}円(税抜 ${yen(s.list_net)}円) / 請求書: ${s.n_inv}枚</div>`;
+  v.warnings.forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
+  if(s.unread.length)h+=`<div class="warn">⚠ <b>ファイル名から、金額を読めない請求書が、${s.unread.length}枚あります</b>(比べていません)。ファイル名を「<b>仕入先の名前￥金額.pdf</b>」(例: 20261031(株)甲商会￥123,456.pdf)にして、入れ直してください:<br>${s.unread.map(esc).join('<br>')}</div>`;
+  if(s.orphan.length)h+=`<h3>請求書はあるが、仕入リストに、その仕入先が無い(${s.orphan.length}枚)</h3><div class="meta">ファイル名の会社名が、仕入リストの「支払先」と違うか、仕入の入力もれの可能性があります。</div><table class="rd"><tr><th>ファイル</th><th>ファイル名の会社</th><th>金額</th></tr>${s.orphan.map(i=>`<tr><td>${esc(i.file)}</td><td>${esc(i.name)}</td><td style="text-align:right">${yen(i.amt)}</td></tr>`).join('')}</table>`;
+  h+=`<h3>❌ 金額が違う(${diff.length}社)</h3>`+(diff.length?diff.map(r=>`<div class="pair"><div class="tt">${esc(r.pay)}　<span style="color:#b00020">差 ${r.diff>0?'+':''}${yen(r.diff)}円</span></div><div class="meta">仕入リスト 税込 ${yen(r.gross)}円(税抜 ${yen(r.net)}円・${r.n}行) / 請求書 ${yen(r.inv_total)}円(${r.inv.map(i=>esc(i.file)).join(' ・ ')})</div>${r.hints.map(x=>`<div class="warn">💡 ${esc(x)}</div>`).join('')}${shDetail(r)}</div>`).join(''):'<div class="meta">ありません</div>');
+  h+=`<h3>📭 仕入れがあるのに、請求書が無い(${noinv.length}社)</h3><div class="meta">請求書をもらっていないか、まだ、この枠に入れていない仕入先です。通販・現金払いなど、請求書が来ない先は、「請求書は要らない先にする」を押すと、来月からも、ここに出なくなります。</div>`+(noinv.length?`<table class="rd"><tr><th>仕入先(支払先)</th><th>行数</th><th>税込の合計</th><th>納品書 未確認</th><th></th></tr>${noinv.map(r=>`<tr><td><b>${esc(r.pay)}</b>${shDetail(r)}</td><td>${r.n}</td><td style="text-align:right">${yen(r.gross)}</td><td>${r.unchecked?r.unchecked+'行':''}</td><td>${btn(r.pay,true)}</td></tr>`).join('')}</table>`:'<div class="meta">ありません</div>');
+  h+=`<details><summary><b>✅ 一致(${ok.length}社)</b></summary><table class="rd"><tr><th>仕入先(支払先)</th><th>仕入リスト 税込</th><th>請求書</th><th>ファイル</th><th>メモ</th></tr>${ok.map(r=>`<tr><td>${esc(r.pay)}</td><td style="text-align:right">${yen(r.gross)}</td><td style="text-align:right">${yen(r.inv_total)}</td><td>${r.inv.map(i=>esc(i.file)).join('<br>')}</td><td>${esc(r.hints.join(' / '))}</td></tr>`).join('')}</table></details>`;
+  if(skp.length)h+=`<details><summary><b>請求書は要らない先(${skp.length}社)</b></summary><table class="rd"><tr><th>仕入先(支払先)</th><th>行数</th><th>税込の合計</th><th></th></tr>${skp.map(r=>`<tr><td>${esc(r.pay)}</td><td>${r.n}</td><td style="text-align:right">${yen(r.gross)}</td><td>${btn(r.pay,false)}</td></tr>`).join('')}</table></details>`;
+  h+=`<div class="meta">金額は、<b>請求書のファイル名に書いてある金額</b>と、仕入リストの<b>税込の合計</b>を、仕入先ごとに比べています(1円の差は、一致とします)。請求書の中身の1行ずつは、比べていません。</div></div>`;
+ }
+ h+=`<button class="sm pri" onclick="shCsv()">この結果を、CSVでデスクトップに保存</button>`;
+ $('out').innerHTML=h;$('save').style.display='';
+}
+async function shCsv(){const q=s=>{s=String(s==null?'':s);if(/^[=+\-@\t\r]/.test(s)&&isNaN(Number(s)))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};const txt=window.SHCSV.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n';try{const r=await api('/api/savecsv?name='+encodeURIComponent('仕入リストと請求書'),{method:'POST',body:new Blob([txt],{type:'text/csv'})});alert('デスクトップに保存しました:\n'+r.path)}catch(e){alert('保存できませんでした: '+e.message)}}
 async function showResult(){
  const r=await api('/api/result');
  if(r.mode&&r.mode!==MODE)return;   // 別の使い方の結果は、ここには出さない
  if(r.status==='error'){$('out').innerHTML=`<div class="err">照合に失敗しました: ${esc(r.msg)}</div>`;return}
  if(r.status!=='done')return;
  const R=r.result.vendors;PAGES=r.result.pages||{};WORDS=r.result.words||{};ITEMS=[];
+ if(MODE==='sh'){SHR=R;try{SHSKIP=(await api('/api/shskip')).skip||[]}catch(e){}shDraw();return}
  const tot={OK:0,OK_IMG:0,DIFF:0,REVIEW:0,NOORDER:0,NOPAIR:0};R.forEach(v=>{for(const k in tot)tot[k]+=(v.count[k]||0)});
  window.CPROWS=[];
  let h=`<div class="chips" id="sum">${chips(tot)}</div><div id="todo" style="margin:4px 0;color:var(--sub)"></div>`+fileSummary(R);
@@ -354,12 +386,12 @@ $('save').onclick=async()=>{const css=document.querySelector('style').textConten
 async function health(n){try{const h=await api('/api/health');if(h.state==='checking'&&n<20){setTimeout(()=>health(n+1),1500);return}if(h.state==='done'&&!h.ok){const bad=[!h.rapid?'RapidOCR':'',!h.tess?'Tesseract':''].filter(x=>x).join('・');$('hl').hidden=false;$('hl').textContent='⚠ 画像(スキャン)を読み取る部品が、このパソコンで動いていません('+bad+')。文字入りのPDFとExcelは使えますが、画像・スキャンの書類は、全部「要確認」になります。'+(h.msg?' 詳細: '+h.msg:'')}}catch(e){}}
 function setMode(m){
  MODE=m;ROLES=MODES[m].roles;
- $('tab-qo').classList.toggle('on',m==='qo');$('tab-qq').classList.toggle('on',m==='qq');$('tab-ks').classList.toggle('on',m==='ks');
- $('ttl').textContent=MODES[m].title;$('note-qo').hidden=m!=='qo';$('note-qq').hidden=m!=='qq';$('note-ks').hidden=m!=='ks';$('qtyrow').hidden=true;
+ $('tab-qo').classList.toggle('on',m==='qo');$('tab-qq').classList.toggle('on',m==='qq');$('tab-ks').classList.toggle('on',m==='ks');$('tab-sh').classList.toggle('on',m==='sh');
+ $('ttl').textContent=MODES[m].title;$('note-qo').hidden=m!=='qo';$('note-qq').hidden=m!=='qq';$('note-ks').hidden=m!=='ks';$('note-sh').hidden=m!=='sh';$('qtyrow').hidden=true;
  $('out').innerHTML='';$('save').style.display='none';$('vw').hidden=true;ITEMS=[];
  try{history.replaceState(null,'','#'+m)}catch(e){}
  refresh().then(()=>{if(!ST)return;if(ST.job.status==='running')poll();else if(ST.job.status==='done'&&ST.job.mode===MODE)showResult()});
 }
-$('tab-qo').onclick=()=>setMode('qo');$('tab-qq').onclick=()=>setMode('qq');$('tab-ks').onclick=()=>setMode('ks');
-setMode(['qq','ks'].includes(location.hash.slice(1))?location.hash.slice(1):'qo');health(0);
+$('tab-qo').onclick=()=>setMode('qo');$('tab-qq').onclick=()=>setMode('qq');$('tab-ks').onclick=()=>setMode('ks');$('tab-sh').onclick=()=>setMode('sh');
+setMode(['qq','ks','sh'].includes(location.hash.slice(1))?location.hash.slice(1):'qo');health(0);
 </script></body></html>
