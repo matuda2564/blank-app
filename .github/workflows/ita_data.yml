@@ -1,0 +1,37 @@
+name: ita_data
+# 板ラダーの、外から取ってくるデータ(経済指標・長期チャートの日足)を、取り直して置く。
+# ブラウザからは直接 取れない(相手のサイトが許していない)ので、ここで取って、同じ場所(docs/ita/data)に置く。
+on:
+  schedule:
+    - cron: '17 21 * * *'   # 毎日 06:17(日本時間)
+    - cron: '23 9 * * 1-5'  # 平日 18:23(日本時間)。指標の予定の変更を拾う
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ita_data
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: 経済指標(今週分)
+        run: python tools/ita_events_fetch.py || echo "指標は取れなかった(前のデータを残す)"
+      - name: 長期チャートの日足
+        run: python tools/ita_long_data.py || (git checkout -- docs/ita/data/long.json; echo "日足は取れなかった(前のデータを残す)")
+      - name: 変わっていれば、置き直す
+        run: |
+          python - <<'PY'
+          import json
+          for f in ("docs/ita/data/events.json", "docs/ita/data/long.json"):
+              json.load(open(f, encoding="utf-8"))   # 壊れたものは、置かない
+          PY
+          if git diff --quiet -- docs/ita/data; then echo "変化なし"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/ita/data
+          git commit -m "板ラダー: データの取り直し(経済指標・日足)"
+          git push

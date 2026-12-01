@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>板ラダー v50</title>
+<title>板ラダー v51</title>
 <style>
   :root { --bg:#f2f4f7; --card:#fff; --ink:#1c2733; --sub:#6a7683; --line:#dfe4ea;
           --buy:#2a9d57; --buy-bg:#d9f1e3; --sell:#d64545; --sell-bg:#fbe0e0; --accent:#1b3a5c; --warn:#fff3c4; }
@@ -402,7 +402,50 @@
   @media (min-width:700px) { #v50Top .v50seg, #v50Top .v50note { max-width:1000px; } #v50Top .v50seg button { font-size:16px; } }
   @media (max-width:400px) { #v50Top { padding:5px 6px 4px; } #v50Top .v50seg { gap:4px; } #v50Top .v50seg button { font-size:14px; padding:3px 3px; } #v50Top .v50seg button small { font-size:10.5px; } }
 
+  /* ===== v51: 古いデータの警告・保存の警告・検証バッジの色・スマホの押しやすさ ===== */
+  #sStale { position:sticky; top:var(--v50h,0px); z-index:65; grid-column:1 / -1; margin:0 0 6px; padding:9px 10px; border-radius:8px; background:#c0392b; color:#fff; font-size:15px; font-weight:800; line-height:1.4; box-shadow:0 2px 8px rgba(0,0,0,.35); overflow-wrap:anywhere; }
+  #sStale[hidden] { display:none !important; }
+  body.c46fs #sStale { position:fixed; left:0; right:0; top:0; z-index:400; margin:0; border-radius:0; }
+  #tabScalp.stale51 .statebox, #tabScalp.stale51 #sLines, #tabScalp.stale51 #sDir, #tabScalp.stale51 #sPlan, #tabScalp.stale51 #sScn, #tabScalp.stale51 .c46body { opacity:.45; filter:grayscale(1); }
+  .holdbtns button:disabled { opacity:.35; cursor:not-allowed; }
+  .k51red { margin-top:4px; padding:4px 8px; border-radius:6px; background:#c0392b; color:#fff; font-weight:800; line-height:1.45; overflow-wrap:anywhere; }
+  .k51y { margin-top:4px; padding:4px 8px; border-radius:6px; background:var(--v48-y-bg); color:var(--v48-y-tx); font-weight:600; line-height:1.45; overflow-wrap:anywhere; }
+  #k51bk { margin:0 0 8px; }
+  .tfrow small.vm.weak { color:var(--v48-weak-tx); font-weight:700; } .tfrow button.on small.vm.weak { background:var(--v48-weak-bg); color:var(--v48-weak-tx); border-radius:5px; }
+  .status.slow .dot { background:#d9a400; }
+  @media (max-width:640px) {
+    #tabScalp button, #tabKiroku button { min-height:40px; }
+    .c46b { min-width:40px; padding:4px 6px; font-size:13.5px; }
+    .q49seg button { padding:4px 7px; font-size:12.5px; } .q49bd { font-size:12px; padding:2px 6px; }
+    .k47rb button { padding:6px 18px; font-size:14px; } .v48tg { padding:4px 12px !important; font-size:13px !important; }
+    .k47btns button { padding:6px 12px !important; font-size:13.5px !important; }
+    .c46scope { font-size:14px; } .c46scope label { font-size:14px; display:inline-flex; align-items:center; gap:7px; min-height:40px; margin:0 14px 0 0; }
+    #tabScalp input[type=radio], #tabScalp input[type=checkbox], #tabKiroku input[type=checkbox] { width:22px; height:22px; flex:0 0 auto; }
+    #tabScalp .sub2 label, .k47ctl label { min-height:40px; display:inline-flex; align-items:center; gap:7px; }
+    #tabKiroku select, .k47note select { min-height:40px; font-size:14px; }
+    .tfnote, .pxs, .why, .calw, .sub2, .hnote, .lhead, .ssub, .legend, .rec47line, .sstatus, .q49note, .v43row .rc, .v43row .rd, .scn .sbody, .dsum, .v48w, .v48det, .v49n, .k47s, .k47row, .k47r2, .k47r5, .k47honest, .k47lim, .k47ctl, .q49det, .c46msg { font-size:14px; }
+    .tfrow small { font-size:11px; } .dirrow .dcell .dtf { font-size:12.5px; } .dirrow .dsum { font-size:13.5px; } .scn .ssub { font-size:14px; } .v48b, .v48c { font-size:12.5px; } .k47time, .k47r6, .v48foot { font-size:12.5px; }
+    #v50Top { padding:4px 8px 4px; } #v50Top .v50seg button { min-height:40px; padding:2px 4px; font-size:14.5px; } #v50Top .v50seg button small { display:none; }
+    #v50Top:not([data-mode="orig"]) .v50note { display:none; }
+  }
 </style>
+<script>
+// v51: 殻(index.html)の中に入っているときは、殻と同じ暗い色にそろえる(この画面には色の切り替え設定がないので、端末の設定より殻に合わせる)。単独で開いたときは従来どおり端末の設定に従う。
+function ita51Dark(doc) { try { [...doc.styleSheets].forEach(ss => { [...ss.cssRules].forEach(r => { if (r.media && /prefers-color-scheme:\s*dark/.test(r.media.mediaText)) r.media.mediaText = 'all'; }); }); doc.documentElement.style.colorScheme = 'dark'; return true; } catch (e) { return false; } }
+var ITA51_EMBED = false; try { ITA51_EMBED = window.parent !== window; } catch (e) { ITA51_EMBED = true; }
+if (ITA51_EMBED) ita51Dark(document);
+// v51: 見えていない間(殻で別のタブを見ている・ブラウザが裏に回っている)は、描くのをやめる。データの受信と記録は止めない(戻ったらすぐ見られる・答え合わせの記録を途切れさせない)。
+var ITA_VIS = { on: true, since: Date.now(), cbs: [], hidden() { return document.hidden || !this.on; },
+  set(on) { on = !!on; if (on === this.on) return; this.on = on; this.since = Date.now(); this.fire(); },
+  fire() { const h = this.hidden(); this.cbs.forEach(f => { try { f(!h); } catch (e) { console.error('v51 vis', e); } }); } };
+window.addEventListener('message', e => { const d = e.data; if (!d || typeof d !== 'object' || d.ita !== 'vis') return; try { if (e.source !== window.parent) return; } catch (x) { return; } ITA_VIS.set(d.on !== false); });
+document.addEventListener('visibilitychange', () => { ITA_VIS.since = Date.now(); ITA_VIS.fire(); });
+// v51: 日付の区切りは日本時間の0時にそろえる(端末の時計の地域に左右されない)。形は従来と同じ「年-月-日」。
+const JST51 = 9 * 3600e3;
+function dayKeyJST(t) { const d = new Date((t == null ? Date.now() : +t) + JST51); return d.getUTCFullYear() + '-' + (d.getUTCMonth() + 1) + '-' + d.getUTCDate(); }
+// v51: 時間切れ(8秒)と応答の確認つきの取得
+async function fetchJ51(url, ms) { const ac = new AbortController(), to = setTimeout(() => ac.abort(), ms || 8000); try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(to); } }
+</script>
 </head>
 <body>
 <div id="v50Top"><div class="v50seg" role="group" aria-label="画面の切り替え"><button type="button" data-v50="new" class="on" aria-pressed="true">新しい画面<small>(チャート・指示・答え合わせ)</small></button><button type="button" data-v50="orig" aria-pressed="false">板ありの元の画面<small>(v39)</small></button></div><div class="v50note">板ありの元の画面では、買い注文・売り注文の厚みを見られます(Hyperliquid の板。勝てる根拠は確認中)</div></div>
@@ -413,7 +456,7 @@
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>板ラダー <span style="font-size:13px;font-weight:400;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:1px 8px">v50・分析(v42の全機能)</span> <select id="sym" style="width:auto;font-size:16px;padding:4px 8px;vertical-align:middle"></select></h1>
+      <h1>板ラダー <span style="font-size:13px;font-weight:400;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:1px 8px">v51・分析(v42の全機能)</span> <select id="sym" style="width:auto;font-size:16px;padding:4px 8px;vertical-align:middle"></select></h1>
       <div class="sub">取引所の無期限先物に出ている買い注文・売り注文を、細かい値段ごとにまとめて表示します(リアルタイム)。</div>
     </div>
     <div id="status" class="status"><span class="dot"></span><span id="statusTxt">接続中…</span></div>
@@ -714,7 +757,7 @@ async function fetchSourceBook(src, cfg, sig, hlPost) {
     return parseBN(await r.json());
   }
   if (src === 'okx') {
-    if (okxCt[id] == null) { const r0 = await fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + id); const j0 = await r0.json(); okxCt[id] = +(j0.data && j0.data[0] && j0.data[0].ctVal) || 1; }
+    if (okxCt[id] == null) { const j0 = await fetchJ51('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + id); /* v51: 時間切れ・応答確認つき */ okxCt[id] = +(j0.data && j0.data[0] && j0.data[0].ctVal) || 1; }
     const r = await fetch('https://www.okx.com/api/v5/market/books?instId=' + id + '&sz=400');
     if (!r.ok) throw new Error('OKX ' + r.status);
     const j = await r.json(); if (!j.data || !j.data[0]) throw new Error('OKX: データなし');
@@ -1074,10 +1117,11 @@ function demoBook() {
 const WSURL = { dr: 'wss://www.deribit.com/ws/api/v2', hl: 'wss://api.hyperliquid.xyz/ws', okx: 'wss://ws.okx.com/ws/v5/public', bitget: 'wss://ws.bitget.com/v2/ws/public' };
 const feed = { gen: 0, idx: 0, list: [], ws: null, ka: null, src: null, last: 0, opened: 0, dirty: false, book: null, db: null, bn: null, cache: null };
 function closeWs() { clearInterval(feed.ka); const w = feed.ws; feed.ws = null; if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(); } catch (e) {} } }
+const BOOK_SLOW_MS = 8000; // v51: 表示だけの目安(feedFresh の判定は従来どおり)
 function feedFresh() { return !!feed.last && Date.now() - feed.last < (feed.src === 'hl' ? 20000 : 4000); }
 function pruneDB(db) { for (const m of [db.bids, db.asks]) if (m.size > 1500) { const keys = [...m.keys()], ref = db.bids.size && db.asks.size ? (Math.max(...db.bids.keys()) + Math.min(...db.asks.keys())) / 2 : keys[0];
   const keep = new Set(keys.sort((a, b) => Math.abs(a - ref) - Math.abs(b - ref)).slice(0, 800)); for (const p of [...m.keys()]) if (!keep.has(p)) m.delete(p); } }
-async function ensureOkxCt(id) { if (okxCt[id] == null) { const r0 = await fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + id); const j0 = await r0.json(); okxCt[id] = +(j0.data && j0.data[0] && j0.data[0].ctVal) || 1; } return okxCt[id]; }
+async function ensureOkxCt(id) { if (okxCt[id] == null) { const j0 = await fetchJ51('https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=' + id); /* v51: 時間切れ・応答確認つき */ okxCt[id] = +(j0.data && j0.data[0] && j0.data[0].ctVal) || 1; } return okxCt[id]; }
 function openFeed() {
   closeWs(); const gen = ++feed.gen, s = feed.list[feed.idx % feed.list.length], id = SYM.src[s];
   feed.src = s; feed.opened = Date.now(); feed.last = 0; feed.dirty = false; feed.book = null; feed.cache = null; feed.db = new DeltaBook(); feed.bn = null;
@@ -1085,7 +1129,7 @@ function openFeed() {
   feed.ws = ws; const ok = () => gen === feed.gen && feed.ws === ws, mark = () => { feed.last = Date.now(); feed.dirty = true; };
   const send = o => { try { ws.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch (e) {} };
   const applyDelta = d => { if (d.action === 'snapshot') feed.db.reset(d.bids, d.asks); else feed.db.apply(d.bids, d.asks); pruneDB(feed.db); mark(); };
-  const bnSnap = async () => { try { const r = await fetch('https://fapi.binance.com/fapi/v1/depth?symbol=' + id + '&limit=1000'); const j = await r.json(); if (!ok() || !feed.bn) return; if (feed.bn.onSnapshot(j) === 'resync') setTimeout(bnSnap, 300); else mark(); } catch (e) {} };
+  const bnSnap = async () => { try { const j = await fetchJ51('https://fapi.binance.com/fapi/v1/depth?symbol=' + id + '&limit=1000'); /* v51: 時間切れ・応答確認つき */ if (!ok() || !feed.bn) return; if (feed.bn.onSnapshot(j) === 'resync') setTimeout(bnSnap, 300); else mark(); } catch (e) {} };
   ws.onopen = async () => {
     if (!ok()) return;
     if (s === 'hl') { send({ method: 'subscribe', subscription: { type: 'l2Book', coin: SYM.coin, nSigFigs: hlSig() } }); feed.ka = setInterval(() => send({ method: 'ping' }), 30000); }
@@ -1124,14 +1168,15 @@ function feedBook() {
   b.live = true; b.auto = $('src').value === 'auto'; return b;
 }
 // 約定の配信(Hyperliquidの約定。すべての取引所の板に重ねて使う)
-const tfeed = { ws: null, ka: null, gen: 0 };
+const tfeed = { ws: null, ka: null, gen: 0, last: 0, opened: 0 }; const TRADES_SILENT_MS = 30000; // v51: 約定の配信が30秒 無言なら、つなぎ直す
 function openTrades() {
   if (DEMO) return; clearInterval(tfeed.ka); const old = tfeed.ws; if (old) { old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch (e) {} }
-  const gen = ++tfeed.gen; let ws; try { ws = new WebSocket(WSURL.hl); } catch (e) { return; } tfeed.ws = ws;
-  ws.onopen = () => { if (gen !== tfeed.gen) return; try { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: SYM.coin } })); } catch (e) {} try { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: SYM.coin } })); } catch (e) {} tfeed.ka = setInterval(() => { try { ws.send(JSON.stringify({ method: 'ping' })); } catch (e) {} }, 30000); };
-  ws.onmessage = ev => { if (gen !== tfeed.gen) return; try { const j = JSON.parse(ev.data); if (j.channel === 'activeAssetCtx' && j.data && j.data.ctx && j.data.coin === SYM.coin) onCtx(j.data.ctx); else if (j.channel === 'trades' && Array.isArray(j.data)) addTrades(j.data.map(x => ({ tid: x.tid, side: x.side, px: +x.px, sz: +x.sz, t: x.time }))); } catch (e) {} };
+  const gen = ++tfeed.gen; let ws; try { ws = new WebSocket(WSURL.hl); } catch (e) { return; } tfeed.ws = ws; tfeed.opened = Date.now(); tfeed.last = 0;
+  ws.onopen = () => { if (gen !== tfeed.gen) return; try { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'trades', coin: SYM.coin } })); } catch (e) {} try { ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'activeAssetCtx', coin: SYM.coin } })); } catch (e) {} tfeed.ka = setInterval(() => { try { ws.send(JSON.stringify({ method: 'ping' })); } catch (e) {} }, 10000); }; // v51: 10秒ごとに呼びかけ、返事(pong)も「生きている印」に数える
+  ws.onmessage = ev => { if (gen !== tfeed.gen) return; tfeed.last = Date.now(); try { const j = JSON.parse(ev.data); if (j.channel === 'activeAssetCtx' && j.data && j.data.ctx && j.data.coin === SYM.coin) onCtx(j.data.ctx); else if (j.channel === 'trades' && Array.isArray(j.data)) addTrades(j.data.map(x => ({ tid: x.tid, side: x.side, px: +x.px, sz: +x.sz, t: x.time }))); } catch (e) {} };
 }
-function tradesWatch() { if (!DEMO && (!tfeed.ws || tfeed.ws.readyState > 1)) openTrades(); }
+function tradesWatch() { if (DEMO) return; const w = tfeed.ws, now = Date.now(); if (!w || w.readyState > 1) { openTrades(); return; }
+  if (now - (tfeed.last || tfeed.opened) > TRADES_SILENT_MS) openTrades(); } // v51: つながっている顔のまま無言のときも、つなぎ直す
 
 // ---- 約定 ----
 let trades = [], seenTid = new Set(), lastBig = 0;
@@ -1259,7 +1304,8 @@ function render(book) {
   T('cTB', L.thickBid ? fmt(L.thickBid.p + off, dp) : '-'); T('cTBN', L.thickBid ? fmt(L.thickBid.q, qd) + u : '');
   T('cTA', L.thickAsk ? fmt(L.thickAsk.p + off, dp) : '-'); T('cTAN', L.thickAsk ? fmt(L.thickAsk.q, qd) + u : '');
   T('foot', (book.src === 'demo' ? 'デモのデータ(本物ではありません)・' : '') + '取得元: ' + SRC_NAME[usedSrc] + (book.auto || $('src').value === 'auto' ? '(自動)' : '') + (book.live ? ' / リアルタイム配信' : ' / 1秒ごとに取得') + ' / 更新 ' + tm);
-  $('status').className = 'status ok'; T('statusTxt', (book.live ? 'リアルタイム配信・' : '1秒ごと・') + tm); T('err', '');
+  { const lagS = book.live && feed.last ? Math.floor((now - feed.last) / 1000) : 0, slow = lagS * 1000 >= BOOK_SLOW_MS; // v51: 板が8秒以上 動いていないときは、見た目で知らせる(判定は変えない)
+    $('status').className = slow ? 'status slow' : 'status ok'; T('statusTxt', slow ? '⚠ 板の更新が ' + lagS + '秒 ありません' : (book.live ? 'リアルタイム配信・' : '1秒ごと・') + tm); } T('err', '');
   liveCandle(L.mid + off - chartOff());
   if ($('aNear').checked) { const h = nearThick(L, off, nearD); if (h && (!lastNear[h.p] || now - lastNear[h.p] > 60000)) { lastNear[h.p] = now; notify('厚い板(' + fmt(h.p, dp) + ')に近づきました'); } }
   if ($('aPx').checked && $('pxT').value) { const tv = +$('pxT').value; if (Math.abs(fxMid - tv) <= nearD / 3 && now - lastPx > 60000) { lastPx = now; notify('決めた値段 ' + fmt(tv, dp) + ' に来ました'); } }
@@ -1275,11 +1321,12 @@ async function tick() {
 }
 function liveTick() {
   const now = Date.now();
-  if ((feed.dirty && now - lastRenderAt > (document.hidden ? 1000 : 250)) || (feed.cache && now - lastRenderAt > 400)) { const b = feedBook(); if (b) { try { render(b); } catch (e) { $('err').textContent = String(e.message || e); } lastRenderAt = now; } }
-  if (now - lastTrRender > 1000) { lastTrRender = now; renderTrades(); }
+  if ((feed.dirty && now - lastRenderAt > (ITA_VIS.hidden() ? 1000 : 250)) || (feed.cache && now - lastRenderAt > 400)) { const b = feedBook(); if (b) { try { render(b); } catch (e) { $('err').textContent = String(e.message || e); } lastRenderAt = now; } }
+  if (now - lastTrRender > 1000 && !ITA_VIS.hidden()) { lastTrRender = now; renderTrades(); } // v51: 見えていない間は描かない
 }
 function refreshNow() { if (feed.cache) feed.dirty = true; tick(); }
-function maybeDraw() { if (document.hidden) return; const n = Date.now(); if (chartDirty && n - lastDraw > 500) { chartDirty = false; lastDraw = n; drawChart(); } }
+function maybeDraw() { if (ITA_VIS.hidden()) return; // v51
+  const n = Date.now(); if (chartDirty && n - lastDraw > 500) { chartDirty = false; lastDraw = n; drawChart(); } }
 function liveCandle(lp) { // いちばん新しいローソク足を、板の値段で動かす
   if (!candles.length || !isFinite(lp)) return; const ms = TF[tf].ms, slot = Math.floor(Date.now() / ms) * ms, last = candles[candles.length - 1];
   if (slot > last.t) { const gapN = Math.round((slot - last.t) / ms) - 1; if (gapN > 0 && gapN <= 30) for (let k = 1; k <= gapN; k++) candles.push({ t: last.t + k * ms, o: last.c, h: last.c, l: last.c, c: last.c, v: 0, syn: 1 }); const pv = candles[candles.length - 1]; candles.push({ t: slot, o: pv.c, h: Math.max(pv.c, lp), l: Math.min(pv.c, lp), c: lp, v: 0 }); }
@@ -1447,9 +1494,9 @@ function drawChart() {
   for (let p = Math.ceil(lo / nice) * nice; p < hi; p += nice) { g.strokeStyle = grid; g.lineWidth = 1; g.beginPath(); g.moveTo(padL, px2(y(p))); g.lineTo(W - padR, px2(y(p))); g.stroke(); g.fillStyle = sub; g.fillText(p.toFixed(gd), W - padR + 6, y(p)); }
   // 時刻と日付の区切り
   g.textBaseline = 'top'; const every = Math.max(1, Math.ceil(80 / step)); let prevDay = null;
-  vis.forEach((c, i) => { const d = new Date(c.t), day = d.getDate();
-    if (prevDay !== null && day !== prevDay) { g.strokeStyle = grid; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(px2(x(i) - step / 2), padT); g.lineTo(px2(x(i) - step / 2), padT + ph); g.stroke(); g.setLineDash([]); g.fillStyle = ink; g.font = 'bold 11.5px sans-serif'; g.fillText((d.getMonth() + 1) + '/' + day, x(i) - 12, H - padB + 8); g.font = '11.5px sans-serif'; }
-    else if ((start + i) % every === 0) { g.fillStyle = sub; g.fillText(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), x(i) - 14, H - padB + 8); }
+  vis.forEach((c, i) => { const d = new Date(c.t + JST51), day = d.getUTCDate(); // v51: 時間軸は日本時間で固定
+    if (prevDay !== null && day !== prevDay) { g.strokeStyle = grid; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(px2(x(i) - step / 2), padT); g.lineTo(px2(x(i) - step / 2), padT + ph); g.stroke(); g.setLineDash([]); g.fillStyle = ink; g.font = 'bold 11.5px sans-serif'; g.fillText((d.getUTCMonth() + 1) + '/' + day, x(i) - 12, H - padB + 8); g.font = '11.5px sans-serif'; }
+    else if ((start + i) % every === 0) { g.fillStyle = sub; g.fillText(String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'), x(i) - 14, H - padB + 8); }
     prevDay = day; });
   // 反転の分布(左側の棒)
   if ($('showZone').checked) {
@@ -1544,7 +1591,7 @@ function drawChart() {
     const p = hi - (mouse.y - padT) / priceH * (hi - lo), idx = Math.min(vis.length - 1, Math.max(0, Math.floor((mouse.x - padL) / step))), c = vis[idx];
     g.strokeStyle = sub; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(padL, px2(mouse.y)); g.lineTo(W - padR, px2(mouse.y)); g.moveTo(px2(x(idx)), padT); g.lineTo(px2(x(idx)), padT + ph); g.stroke(); g.setLineDash([]);
     g.fillStyle = drawMode ? $('lineColor').value : sub; g.fillRect(W - padR, mouse.y - 9, padR - 2, 18); g.fillStyle = '#fff'; g.font = '12px sans-serif'; g.textBaseline = 'middle'; g.fillText(p.toFixed(dpp), W - padR + 5, mouse.y);
-    if (c) { const lab = new Date(c.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), w = g.measureText(lab).width + 12; g.fillStyle = sub; g.fillRect(Math.min(W - padR - w, Math.max(padL, x(idx) - w / 2)), H - padB + 4, w, 18); g.fillStyle = '#fff'; g.fillText(lab, Math.min(W - padR - w, Math.max(padL, x(idx) - w / 2)) + 6, H - padB + 13);
+    if (c) { const lab = new Date(c.t).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), w = g.measureText(lab).width + 12; g.fillStyle = sub; g.fillRect(Math.min(W - padR - w, Math.max(padL, x(idx) - w / 2)), H - padB + 4, w, 18); g.fillStyle = '#fff'; g.fillText(lab, Math.min(W - padR - w, Math.max(padL, x(idx) - w / 2)) + 6, H - padB + 13);
       $('ohlc').textContent = SYM.name + ' ' + tfn + '  ' + lab + '  始 ' + c.o.toFixed(dpp) + '  高 ' + c.h.toFixed(dpp) + '  安 ' + c.l.toFixed(dpp) + '  終 ' + c.c.toFixed(dpp) + '  出来高 ' + fmt(c.v, qtyDigits(c.v)); }
   } else { const c = all[all.length - 1]; $('ohlc').textContent = SYM.name + ' ' + tfn + '  最新  始 ' + c.o.toFixed(dpp) + '  高 ' + c.h.toFixed(dpp) + '  安 ' + c.l.toFixed(dpp) + '  終 ' + c.c.toFixed(dpp) + (view.shift ? '  (過去を表示中・ダブルクリックで最新へ)' : ''); }
 }
@@ -1909,6 +1956,7 @@ async function wake() { try { if ($('wakeOn').checked && !wl && document.visibil
 { const v = store.get('wakeOn', null); if (v !== null) $('wakeOn').checked = v; }
 $('wakeOn').addEventListener('change', () => { store.set('wakeOn', $('wakeOn').checked); wake(); });
 document.addEventListener('visibilitychange', () => { wake(); if (!document.hidden) { liveTick(); chartDirty = true; } });
+ITA_VIS.cbs.push(vis => { if (vis) { try { liveTick(); } catch (e) {} chartDirty = true; } }); // v51: 殻のタブから戻ったときも、すぐ描き直す
 wake();
 (function keepAlive() {
   try { navigator.locks && navigator.locks.request('ita-keepalive', () => new Promise(() => {})); } catch (e) {}
@@ -2287,7 +2335,7 @@ function ptCore(cs, cfg, stepMs) {
     hidden: store.get('ptHidden', false) === true, fold: store.get('ptFold', {}) || {}, cfg: Object.assign({}, PT_DEF, store.get('ptCfg', {}) || {}),
     log: Array.isArray(store.get('ptLog', [])) ? store.get('ptLog', []) : [], hist: [], walls: new Map(), flash: [], bd: null, ev: {}, hold: false, lastHtml: {}, chk: {} };
   window.PT = PT;
-  const todayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  const todayKey = () => dayKeyJST(Date.now()); // v51: 日本時間の日付
   try { const c = store.get('ptChk', null); if (c && c.date === todayKey() && c.v) PT.chk = c.v; } catch (e) {}
   const saveCfg = () => store.set('ptCfg', PT.cfg), saveLog = () => store.set('ptLog', PT.log.slice(-300)), saveChk = () => store.set('ptChk', { date: todayKey(), v: PT.chk });
   const co = () => { try { return chartOff(); } catch (e) { return 0; } };
@@ -2774,7 +2822,7 @@ function ptCore(cs, cfg, stepMs) {
 
   // ---------- リスク(損失上限・連敗・クールダウン) ----------
   function ptRisk() {
-    const now = Date.now(), tk = todayKey(), L = PT.log.filter(x => { const d = new Date(x.t); return (d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()) === tk; });
+    const now = Date.now(), tk = todayKey(), L = PT.log.filter(x => dayKeyJST(x.t) === tk); // v51: 1日の損失上限・連敗の数え直しは、日本時間の0時で区切る
     const pnl = L.reduce((s, x) => s + x.pnl, 0); let st = 0; for (let i = L.length - 1; i >= 0 && L[i].pnl < 0; i--) st++;
     const lastLoss = [...L].reverse().find(x => x.pnl < 0), lastAny = L[L.length - 1], coolMs = lastAny && lastAny.pnl < 0 ? Math.max(0, lastAny.t + PT.cfg.cool * 60e3 - now) : 0;
     const dayHit = pnl <= -PT.cfg.dayLimit, stHit = st >= PT.cfg.streak;
@@ -3076,7 +3124,7 @@ function ptCore(cs, cfg, stepMs) {
       else if (a === 'scclose') { const r = scOpenRec(); if (r) scClose(r); render(true); try { renderStats(); } catch (e) {} }
       else if (a === 'tclose') { const t = openTrial(mid); if (t) closeTrial(t, 'manual'); render(true); }
       else if (a === 'lose') addResult(-1); else if (a === 'win') addResult(1);
-      else if (a === 'clearlog') { const tk = todayKey(); PT.log = PT.log.filter(x => { const d = new Date(x.t); return (d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()) !== tk; }); saveLog(); render(true); }
+      else if (a === 'clearlog') { const tk = todayKey(); PT.log = PT.log.filter(x => dayKeyJST(x.t) !== tk); /* v51 */ saveLog(); render(true); }
     });
     root.addEventListener('input', e => { const t = e.target; if (t.id && t.id.startsWith('ptc_') && ['xsSpread', 'rmax', 'spMax', 'slip', 'oz', 'scLoss'].indexOf(t.id.slice(4)) >= 0) { const v = +t.value; if (t.value !== '' && isFinite(v) && v >= 0) { PT.cfg[t.id.slice(4)] = v; saveCfg(); render(true); } } });
     root.addEventListener('change', e => {
@@ -3621,9 +3669,30 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
     return out;
   }
 
+  // ---------------- v51: データが止まっているときの警告 ----------------
+  // 価格(3秒ごとに取得)が STALE_MS を超えて届かない・起動から STALE_BOOT_MS たっても1度も届かない・足が止まっている、のどれかで「古い」とする。
+  const STALE_MS = 12e3, STALE_BOOT_MS = 15e3, STALE_BACK_MS = 6e3; ST.fresh0 = Date.now(); ST.stale = null;
+  function staleOf(v) {
+    if (ST.paused || CHARTONLY_ || v.manualIn) return null; const now = v.now, i = v.i, f0 = ST.fresh0, p = ST.px[i.id];
+    if (!p) { if (now - f0 > STALE_BOOT_MS) return { s: Math.floor((now - f0) / 1000), k: 'never' }; }
+    else if (now - p.t > STALE_MS && now - f0 > STALE_BACK_MS) return { s: Math.floor((now - p.t) / 1000), k: 'px' };
+    const d = ST.data[i.id][v.tf], lim = Math.max(45e3, POLL[v.tf] * 3);
+    if (!d) { if (now - f0 > STALE_BOOT_MS && !(ST.manual[i.id] && ST.manual[i.id].use)) return { s: Math.floor((now - f0) / 1000), k: 'nobars' }; }
+    else if (now - d.t > lim && now - f0 > STALE_BACK_MS) return { s: Math.floor((now - d.t) / 1000), k: 'bars' };
+    return null; }
+  function staleText(x) { return x.k === 'never' || x.k === 'nobars' ? '⚠ データがまだ届いていません(' + x.s + '秒)。この画面の値は使えません(通信を確かめてください)'
+    : x.k === 'bars' ? '⚠ 足のデータが ' + x.s + '秒 止まっています。この画面の指示は古いです(通信を確かめてください)'
+    : '⚠ データが ' + x.s + '秒 止まっています。この画面の値は古いです(通信を確かめてください)'; }
+  function renderStale(v) { const root = $('tabScalp'); if (!root) return; const x = ST.stale = staleOf(v); let b = $('sStale');
+    if (!b) { b = document.createElement('div'); b.id = 'sStale'; b.hidden = true; b.setAttribute('role', 'alert'); }
+    if (b.parentNode !== root || root.firstElementChild !== b) root.insertBefore(b, root.firstChild);
+    b.hidden = !x; if (x) { const t = staleText(x); if (b.textContent !== t) b.textContent = t; }
+    root.classList.toggle('stale51', !!x); root.querySelectorAll('[data-act="enter"]').forEach(e => { if (e.disabled !== !!x) e.disabled = !!x; }); }
+  ITA_VIS.cbs.push(vis => { if (!vis) return; ST.fresh0 = Date.now(); try { render(); pollMid().then(render); pollData().then(render); } catch (e) {} }); // 戻った直後は、取り直すまで少し待ってから判定する
+
   // ---------------- 画面 ----------------
   const setH = (el, h) => { if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
-  function verMark(i, tf) { if (i.verified && i.verified[tf]) return { t: '検証済', c: 'ok' }; if (i.bad && i.bad[tf]) return { t: '未検証・不利', c: 'bad' }; return { t: '未検証', c: 'un' }; }
+  function verMark(i, tf) { if (i.verified && i.verified[tf]) return { t: '弱い優位・追試中', c: 'weak', h: '弱い優位<br>追試中' }; /* v51: 下の説明と同じ言い方にそろえる(成功の色は使わない) */ if (i.bad && i.bad[tf]) return { t: '未検証・不利', c: 'bad' }; return { t: '未検証', c: 'un' }; }
   function tfNote(i, tf) {
     if (i.verified && i.verified[tf]) return '<b>検証済み(ゴールド1分のみ・弱い優位・追試中)</b>: PAXG現物1年で往復0.28ドルを引いても平均 +0.12〜0.25ドル/回。余裕は薄く勝てる保証はありません。';
     if (i.bad && i.bad[tf]) return '<b>未検証</b>。ゴールド5分の同じ形(転換の初動)は測定で不利(平均 −0.30ドル)。表示はダウ理論の基本ルールで、成績の裏付けはありません。';
@@ -3637,8 +3706,9 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
       + '</div>'; }
   function render() {
     const v = compute(), i = v.i; if (!$('tabScalp') || !$('sInst')) return; ST.view = v;
+    if (!ITA_VIS.on) { ST.stale = staleOf(v); return; } // v51: 殻で別のタブを見ている間は、計算だけ続けて描かない(答え合わせの自動記録は続く)
     setH($('sInst'), INSTRUMENTS.map(x => '<button data-inst="' + x.id + '" class="' + (x.id === i.id ? 'on' : '') + '">' + esc(x.name) + '</button>').join(''));
-    setH($('sTf'), V43_SCALP_TFS.map(t => { const m = verMark(i, t); return '<button data-tf="' + t + '" class="' + (t === v.tf ? 'on' : '') + '">' + V43_TF[t].label + '<small class="vm ' + m.c + '">' + m.t + '</small></button>'; }).join(''));
+    setH($('sTf'), V43_SCALP_TFS.map(t => { const m = verMark(i, t); return '<button data-tf="' + t + '" class="' + (t === v.tf ? 'on' : '') + '">' + V43_TF[t].label + '<small class="vm ' + m.c + '">' + (m.h || m.t) + '</small></button>'; }).join(''));
     setH($('sTfNote'), tfNote(i, v.tf) + (v.info && v.info.derived ? ' <span class="xwarn2">下位足から集計</span>' : '') + ' ' + HONEST44);
     setH($('sDir'), '<div class="dirrow">' + v.dirs.map(d => '<span class="dcell ' + (d.state === 1 ? 'up' : d.state === -1 ? 'dn' : d.state === 0 ? 'rg' : 'na') + '"><span class="dtf">' + (V43_TF[d.tf].label) + '</span> <span class="dar">' + (d.state == null ? '?' : v43Arrow(d.state)) + '</span></span>').join('') + '<span class="dsum ' + v.agree.k + '"><b>' + esc(v.agree.text) + '</b></span></div>');
     const s = v.state, sideTxt = s.side > 0 ? 'buy' : s.side < 0 ? 'sell' : '';
@@ -3655,7 +3725,7 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
       if (!ins && px != null) lh += '<div class="v43now">現在 <b>' + pxTxt + '</b></div>';
       nop.forEach(r => { lh += rowHtml(v, r); }); }
     setH($('sLines'), lh);
-    renderChart(v); renderCards(v); renderHold(v); renderAlertBox(v); renderManual(v);
+    renderChart(v); renderCards(v); renderHold(v); renderStale(v); renderAlertBox(v); renderManual(v); // v51: renderStale
     const stl = $('sStatus'); const dd = ST.data[i.id][v.tf], ds = dd ? Math.round((v.now - dd.t) / 1000) : null;
     setH(stl, 'データ元: ' + esc(SOURCES[i.source.kind].name) + '(' + esc(i.source.coin) + ')' + (ST.err[i.id] ? ' <span class="calw">接続エラー: ' + esc(ST.err[i.id]) + '</span>' : (ds != null ? ' ・' + v.tfi.label + '足 更新 ' + ds + '秒前' : ' ・読み込み中')));
   }
@@ -3666,7 +3736,7 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
     const info = $('sHoldInfo'); if (info && v.hold) { const H = v.hold, vf = !!(i.verified && i.verified[H.h.tf || ST.tf]);
       setH(info, '損切り幅R ' + fmtP(i, Math.abs(H.h.R)) + (v.rmax != null && H.h.R > v.rmax + 1e-9 ? ' <span class="calw">上限' + v.rmax + '超(検証した形から外れます)</span>' : '') + ' ・ 最高値までの含み +' + (H.sim.hiR || 0).toFixed(2) + 'R ・ ' + (vf && H.h.fromSig ? '検証した形の出口' : '<span class="un">出口は未検証(ダウ理論の基本=押し安値/戻り高値の外に損切り・+1Rで追従)</span>') + (v.tf !== (H.h.tf || v.tf) ? ' ・ 入った時間足(' + V43_TF[H.h.tf].label + ')の指示を表示中' : '')); } }
   function renderAlertBox(v) { const on = ST.alert.on, n = v.alertRows.length; const el = $('sSound'); if (el) { el.setAttribute('aria-pressed', on ? 'true' : 'false'); el.classList.toggle('on', on); el.textContent = on ? '音と振動: 監視中(' + n + '本)' : '音と振動'; }
-    const msg = []; if (on) { msg.push('この画面を開いておく間だけ働きます(閉じると止まります)'); if (ST.wakeMsg) msg.push(ST.wakeMsg); if (!navigator.vibrate) msg.push('このブラウザは振動に対応していません(音のみ)'); }
+    const msg = []; if (on) { if (ST.stale) msg.push('データが止まっている間は、音と振動も止まります'); /* v51 */ msg.push('この画面を開いておく間だけ働きます(閉じると止まります)'); if (ST.wakeMsg) msg.push(ST.wakeMsg); if (!navigator.vibrate) msg.push('このブラウザは振動に対応していません(音のみ)'); }
     setH($('sAlertMsg'), esc(msg.join(' ・ ')) + (ST.alert.fired.length ? '<div class="fired">' + ST.alert.fired.slice(0, 3).map(f => '<div>● ' + esc(f) + '</div>').join('') + '</div>' : '')); }
   function renderManual(v) { const box = $('sManual'); if (!box) return; const i = v.i, m = ST.manual[i.id] || {}; const need = v.noData && ST.loaded[i.id] && (ST.err[i.id] || !(v.info && v.info.bars.length)) || !!m.use || !!m.open;
     const html = need ? '<details class="man" open><summary>' + (ST.err[i.id] ? '<b>データ元未接続</b>。' : '') + '手入力で使う(現在価格・山と谷・足の貼り付け)</summary><div class="manp">'
@@ -3812,9 +3882,10 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
 
 
   // ---------------- 操作 ----------------
-  function setInst(id) { ST.inst = instById(id).id; ST.alert.st = { armed: {}, prev: null }; { const pf = ST.tfBy[ST.inst]; if (pf && V43_SCALP_TFS.includes(pf)) ST.tf = pf; else if (ST.inst === 'JPY') ST.tf = '15m'; } const h = holdOf(inst()); if (h && h.tf) ST.tf = h.tf; save(); $('sHold')._k = ''; render(); pollData().then(render); loadMid(inst()).then(render); }
-  function setTf(tf) { if (!V43_SCALP_TFS.includes(tf)) return; ST.tf = tf; ST.tfBy[ST.inst] = tf; ST.alert.st = { armed: {}, prev: null }; save(); render(); pollData().then(render); }
-  function startHold(side) { const v = compute(), i = v.i; if (v.raw == null) return; const tf = v.tf, now = Date.now(); let stop0 = null, fromSig = false, entry = v.raw;
+  function setInst(id) { ST.fresh0 = Date.now(); /* v51 */ ST.inst = instById(id).id; ST.alert.st = { armed: {}, prev: null }; { const pf = ST.tfBy[ST.inst]; if (pf && V43_SCALP_TFS.includes(pf)) ST.tf = pf; else if (ST.inst === 'JPY') ST.tf = '15m'; } const h = holdOf(inst()); if (h && h.tf) ST.tf = h.tf; save(); $('sHold')._k = ''; render(); pollData().then(render); loadMid(inst()).then(render); }
+  function setTf(tf) { if (!V43_SCALP_TFS.includes(tf)) return; ST.fresh0 = Date.now(); /* v51 */ ST.tf = tf; ST.tfBy[ST.inst] = tf; ST.alert.st = { armed: {}, prev: null }; save(); render(); pollData().then(render); }
+  function startHold(side) { const v = compute(), i = v.i; if (v.raw == null) return; if (staleOf(v)) return; // v51: 古い値では入値を記録しない
+    const tf = v.tf, now = Date.now(); let stop0 = null, fromSig = false, entry = v.raw;
     if (v.state.k === 'enter' && v.state.sig && v.state.side === side) { stop0 = v.state.sig.stop; fromSig = true; }
     if (stop0 == null) stop0 = v43StopFor(side, entry, v.dow, v.cs);
     const R = side * (entry - stop0); if (!(R > 0)) return;
@@ -3844,7 +3915,8 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
     ST.alert.on = true; ST.alert.st = { armed: {}, prev: null }; ST.alert.fired = []; wakeOn(); tickAlert(); render(); }
   function fireNotice(f) { const r = f.line.line || f.line; const msg = fmtP(inst(), (ST.view ? ST.view.V(f.price) : f.price)) + ' を' + (f.dir === 'up' ? '上抜け' : '下抜け') + ': ' + (r.label || r.cond || '') + ' → ' + (r.text || r.instr || '');
     ST.alert.fired.unshift(jst(Date.now()) + ' ' + msg); ST.alert.fired = ST.alert.fired.slice(0, 5); ST.alert.hist++; beep(3); try { navigator.vibrate && navigator.vibrate([220, 90, 220, 90, 320]); } catch (e) {} }
-  function tickAlert() { if (!ST.alert.on) return; const v = compute(); ST.view = v; if (v.raw == null || !v.alertRows.length) return; const h = Math.max(0.1 * (v.atr || 0), inst().tick * 2);
+  function tickAlert() { if (!ST.alert.on) return; const v = compute(); ST.view = v; if (v.raw == null || !v.alertRows.length) return; if (staleOf(v)) return; // v51: 古い値では鳴らさない
+    const h = Math.max(0.1 * (v.atr || 0), inst().tick * 2);
     const fired = v43Cross(ST.alert.st, v.raw, v.alertRows.map(r => ({ key: r.key, price: r.price, line: r.line })), h); fired.forEach(fireNotice); if (fired.length) render(); }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ST.alert.on && !ST.wake) wakeOn(); });
 
@@ -3907,10 +3979,10 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
     render(); pollData().then(render); pollMid().then(render);
     setInterval(() => { try { pollData().then(() => { try { render(); } catch (e) { console.error('v43 render', e); } }); } catch (e) {} }, 5000);
     setInterval(() => { try { pollMid().then(() => { try { if (ST.tab === 'scalp') render(); } catch (e) {} }); } catch (e) {} }, 3000);
-    setInterval(() => { try { if (ST.tab === 'scalp' && !document.hidden) render(); tickAlert(); } catch (e) { console.error('v43 tick', e); } }, 1000);
+    setInterval(() => { try { if (ST.tab === 'scalp' && !document.hidden) render(); tickAlert(); } /* v51: 殻で隠れている間の描画停止は render() の中 */ catch (e) { console.error('v43 tick', e); } }, 1000);
   }
   // 試験・他画面から使う入口
-  window.v43 = { ST, INSTRUMENTS, compute, render, saveImage, togglePlan, renderPng, chartModel, computePlans, wallZones, rawPx, calOf, fmtP, setTab, setInst, setTf, startHold, endHold, tickAlert, alertText, copyAlert, toggleSound, ensureAudio,
+  window.v43 = { ST, INSTRUMENTS, staleOf, STALE_MS, compute, render, saveImage, togglePlan, renderPng, chartModel, computePlans, wallZones, rawPx, calOf, fmtP, setTab, setInst, setTf, startHold, endHold, tickAlert, alertText, copyAlert, toggleSound, ensureAudio,
     pause() { ST.paused = true; }, resume() { ST.paused = false; },
     setBars(id, tf, bars) { ST.data[id][tf] = { bars, t: Date.now() }; ST.loaded[id] = true; ST.err[id] = ''; ST.lastFetch[id + '|' + tf] = Date.now(); },
     setPx(id, raw) { ST.px[id] = { raw, t: Date.now() }; }, rawMid: id => { const i = instById(id), p = ST.px[i.id]; return p && Date.now() - p.t < 30e3 ? p.raw : rawPx(i, Date.now()); } };
@@ -4088,7 +4160,9 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
     ctx.lineJoin = 'round'; L.labels.forEach(lb => { ctx.font = font(fs, lb.bold); ctx.textAlign = lb.anchor === 'end' ? 'right' : 'left'; ctx.lineWidth = 3; ctx.strokeStyle = th.bg; ctx.strokeText(lb.text, lb.x, lb.y); ctx.fillStyle = lb.fill; ctx.fillText(lb.text, lb.x, lb.y); });
     ctx.restore();
     // 右端の最新価格ラベル(色つき)
-    if (tag) { const hh = fs + 5, y0 = clamp(tag.y - hh / 2, padT, padT + ph - hh); ctx.fillStyle = tag.col; ctx.fillRect(px1 + 1, y0, W - px1 - 1, hh); ctx.fillStyle = '#fff'; ctx.font = font(fs - 1, true); ctx.textAlign = 'right'; ctx.fillText(tag.text, W - 3, y0 + hh / 2 + (fs - 1) * 0.36); L.lastTag = { y: y0, h: hh, text: tag.text, col: tag.col }; }
+    if (tag) { const hh = fs + 5, y0 = clamp(tag.y - hh / 2, padT, padT + ph - hh);
+      L.gridY.forEach(g => { if (g.y + fs * 0.45 > y0 - 1 && g.y - fs * 0.55 < y0 + hh + 1) { ctx.fillStyle = th.bg; ctx.fillRect(px1 + 1, g.y - fs * 0.6, W - px1 - 1, fs * 1.2); } }); // v51: 現在値の札と重なる目盛りの数字は消す
+      ctx.fillStyle = tag.col; ctx.fillRect(px1 + 1, y0, W - px1 - 1, hh); ctx.fillStyle = '#fff'; ctx.font = font(fs - 1, true); ctx.textAlign = 'right'; ctx.fillText(tag.text, W - 3, y0 + hh / 2 + (fs - 1) * 0.36); L.lastTag = { y: y0, h: hh, text: tag.text, col: tag.col }; }
     // 表題・換算なしの赤印
     ctx.font = font(fs - 1, false); ctx.textAlign = 'left'; ctx.fillStyle = th.sub; ctx.fillText(m.title || '', px0 + 2, fs);
     { const tw0 = ctx.measureText(m.title || '').width, lim = (m.calOk ? px1 : px1 - 96) - (px0 + 2 + tw0 + 8), q = m.q, parts = []; // v49: 画像にも「薄いデータ」「表示の形」を残す
@@ -4180,7 +4254,7 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
   }
   function curRight() { return C.view.follow ? nOf() + rmOf(C.view.span) : C.view.right; }
   function freeze() { if (C.view.follow) { C.view.right = curRight(); C.view.follow = false; } }
-  function schedule() { if (C.raf) return; C.raf = requestAnimationFrame(() => { C.raf = 0; try { drawNow(); } catch (e) { console.error('v46 draw', e); } }); }
+  function schedule() { if (C.raf) return; if (ITA_VIS.hidden()) return; /* v51: 見えていない間は描かない(戻ると render() から呼ばれる) */ C.raf = requestAnimationFrame(() => { C.raf = 0; try { drawNow(); } catch (e) { console.error('v46 draw', e); } }); }
   function fsz() { return C.W < 500 ? 11 : 12; }
   function drawNow() {
     if (!C.mounted) return; if (!C.m || !C.W || !C.H) { ui(); return; }
@@ -4774,8 +4848,9 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
   const KEY_LOG = 'ita47:log', KEY_CFG = 'ita47:cfg', HLURL = 'https://api.hyperliquid.xyz/info';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
-  let saveErr = '';
-  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); saveErr = ''; return true; } catch (e) { saveErr = '保存できません(' + (e && e.name || 'エラー') + ')。書き出しで退避してください'; return false; } };
+  let saveErr = ''; const saveBad = {}; // v51: 失敗は保存先ごとに覚える(記録の保存に失敗したあと、小さい設定の保存が成功しても警告を消さない)
+  const lsSet = (k, v) => { let ok = true; try { localStorage.setItem(k, JSON.stringify(v)); delete saveBad[k]; } catch (e) { ok = false; saveBad[k] = '保存できません(' + (e && e.name || 'エラー') + ')。このままだと記録が消えます。答え合わせタブの「全部バックアップ」か「記録を書き出す」で退避してください'; }
+    saveErr = saveBad[KEY_LOG] || Object.values(saveBad)[0] || ''; return ok; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const api = { now: () => Date.now() };
   const J = 9 * 3600e3, p2 = n => (n < 10 ? '0' : '') + n;
@@ -4791,7 +4866,7 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
   const cfg = Object.assign({ auto: true, planRec: true, replay: true, incLow: false, jpyPips: K47.JPY_PIPS, sess: [], reps: [], seen: {}, rpTotal: { made: 0, agree: 0, mismatch: 0 }, importedAt: null }, lsGet(KEY_CFG, {}) || {});
   { const L0 = lsGet(KEY_LOG, null); if (L0 && Array.isArray(L0.recs)) { st.recs = L0.recs; st.dropped = L0.dropped || 0; } }
   const ui = { filter: 'rt', shown: 60, msg: '', judging: '', replaying: '', rpInfo: null };
-  function save() { lsSet(KEY_LOG, { v: 1, recs: st.recs, dropped: st.dropped }); lsSet(KEY_CFG, cfg); }
+  function save() { const a = lsSet(KEY_LOG, { v: 1, recs: st.recs, dropped: st.dropped }), b = lsSet(KEY_CFG, cfg); return a && b; } // v51: どちらかが失敗したら false(警告は lsSet が残す)
   function saveCfg() { lsSet(KEY_CFG, cfg); }
   // ---------------- 通信(同時1本・0.7秒以上あけ・失敗時は待ちを延ばす) ----------------
   let lastReq = 0, chain = Promise.resolve(), backoff = 4000, nextOk = 0, inflight = 0, maxInflight = 0; const reqLog = [];
@@ -4990,7 +5065,7 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
     const list = st.recs.filter(r => ui.filter === 'all' || r.src === ui.filter).sort((a, b) => b.t - a.t);
     if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.k47row'))) setH('k47List', list.slice(0, ui.shown).map(rowHtml).join('') || '<div class="k47s">この区分の記録はまだありません。スキャルタブを開いて足が確定するたびに、画面の指示が自動で記録されます。</div>' );
     const mo = $('k47More'); if (mo) { mo.hidden = list.length <= ui.shown; mo.textContent = 'もっと見る(残り ' + (list.length - ui.shown) + '件)'; }
-    const m = $('k47msg'); if (m) m.textContent = (ui.judging || ui.replaying || ui.msg || '') + (saveErr ? ' ・ ' + saveErr : '');
+    const m = $('k47msg'); if (m) m.textContent = (ui.judging || ui.replaying || ui.msg || '') + (saveErr ? ' ・ ' + saveErr : ''); setH('k51bk', warnHtml(false)); // v51
     const jb = $('k47Judge'); if (jb) jb.disabled = judging;
     const lw = $('k49low'); if (lw) lw.checked = !!cfg.incLow; const a = $('k47auto'); if (a) a.checked = !!cfg.auto; const b = $('k47plan'); if (b) b.checked = !!cfg.planRec; const c = $('k47replay'); if (c) c.checked = !!cfg.replay; const p = $('k47pips'); if (p && document.activeElement !== p) p.value = cfg.jpyPips;
     const f = $('k47filter'); if (f) f.value = ui.filter;
@@ -5000,7 +5075,7 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
   function renderLine() {
     const el = $('sRec47'); if (!el) return; const rt = st.recs.filter(r => r.src === 'rt'), done = rt.filter(k47Entered).length, last = cfg.lastJudge;
     const lastRes = st.recs.filter(r => r.res && r.res.state === 'done').sort((a, b) => (b.res.at || 0) - (a.res.at || 0))[0];
-    setH('sRec47', '答え合わせ: リアルタイム記録 <b>' + rt.length + '</b>件(判定済み ' + done + '件) ・ 自動で記録 <b>' + (cfg.auto ? 'オン' : 'オフ') + '</b>' + (lastRes ? ' ・ 最後の判定: ' + esc(INST(lastRes.inst).name + V43_TF[lastRes.tf].label + ' ' + (lastRes.kind === 'S' ? '本合図' : lastRes.kind) + (lastRes.side === 'buy' ? '買' : '売') + ' → ' + outLabel(lastRes) + (lastRes.res.rGross != null ? ' ' + sg(lastRes.res.rGross) + 'R' : '')) : '') + (ui.msg ? '<div class="k47s">' + esc(ui.msg) + '</div>' : ''));
+    setH('sRec47', '答え合わせ: リアルタイム記録 <b>' + rt.length + '</b>件(判定済み ' + done + '件) ・ 自動で記録 <b>' + (cfg.auto ? 'オン' : 'オフ') + '</b>' + (lastRes ? ' ・ 最後の判定: ' + esc(INST(lastRes.inst).name + V43_TF[lastRes.tf].label + ' ' + (lastRes.kind === 'S' ? '本合図' : lastRes.kind) + (lastRes.side === 'buy' ? '買' : '売') + ' → ' + outLabel(lastRes) + (lastRes.res.rGross != null ? ' ' + sg(lastRes.res.rGross) + 'R' : '')) : '') + (ui.msg ? '<div class="k47s">' + esc(ui.msg) + '</div>' : '') + warnHtml(true)); // v51: 保存の失敗(赤)・未退避と上限(黄)
   }
   // ---------------- チャートで見る ----------------
   const V = { rec: null, bars: [], model: null, view: null, L: null, err: '', cv: null };
@@ -5072,10 +5147,74 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
     const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
     ui.msg = '画像を保存しました: ' + name + '(' + Math.round(blob.size / 1024) + 'KB)。どこにも送信していません'; renderTab(); return { name, size: blob.size, w: cv.width, h: cv.height };
   }
+  // ---------------- v51: 退避(書き出し)の見張りと、全部バックアップ ----------------
+  const KEY_EXP = 'ita51:exp', DAY51 = 86400e3, EXP_OLD_DAYS = 7, NEAR_FULL = 0.9, BK_PREFIX = /^(ita|o39:)/;
+  const BK_FULL = ['ita_paper', 'o39:ita_paper'], BK_COUNT = ['ita_rec', 'o39:ita_rec', 'ita_cfg', 'o39:ita_cfg'];
+  const expInfo = () => { const e = lsGet(KEY_EXP, null); return e && isFinite(e.t) ? e : null; };
+  function markExported(kind) { lsSet(KEY_EXP, { t: api.now(), n: st.recs.length, kind }); }
+  function expState() { const e = expInfo(), now = api.now(), n = st.recs.length; return { e, n, max: st.max, un: e ? st.recs.filter(r => r.t > e.t).length : n, days: e ? Math.floor((now - e.t) / DAY51) : null, never: !e, old: !!e && now - e.t > EXP_OLD_DAYS * DAY51, nearFull: n >= st.max * NEAR_FULL, full: n >= st.max }; }
+  function expText(x) { return '未退避 ' + x.un + '件 / ' + (x.never ? 'まだ一度も書き出していません' : '最後に書き出したのは ' + (x.days < 1 ? '今日(24時間以内)' : x.days + '日前')); }
+  function fullText(x) { return x.full ? '記録が上限(' + x.max + '件)に達しました。新しい記録が入るたびに、古い順に消えます' + (st.dropped ? '(これまでに ' + st.dropped + '件)' : '') + '。先に書き出してください' : '記録が上限に近づいています(' + x.n + ' / ' + x.max + '件)。上限を超えると古い順に消えます。先に書き出してください'; }
+  function warnHtml(scalp) { const x = expState(); let h = '';
+    if (saveErr) h += '<div class="k51red">⚠ 記録を' + esc(saveErr) + '</div>';
+    if (x.nearFull) h += '<div class="k51y">' + esc(fullText(x)) + '</div>';
+    if (scalp) { if (x.n > 0 && (x.never || x.old)) h += '<div class="k51y">' + (x.never ? '記録をまだ一度も書き出していません' : '最後の書き出しから ' + x.days + '日たっています') + '(未退避 ' + x.un + '件)。答え合わせタブの「全部バックアップ」で退避できます</div>'; }
+    else h = '<div>' + esc(expText(x)) + (ui.persist == null ? '' : ' ・ ブラウザに「消さないで」と頼む設定: ' + (ui.persist ? '有効' : '無効(ブラウザが許可しませんでした。こまめに書き出してください)')) + '</div>' + h;
+    return h; }
+  const rq2p = rq => new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); });
+  async function idbNames() { try { if (indexedDB.databases) return (await indexedDB.databases()).map(d => d.name); } catch (e) {} return null; }
+  // 無い入れ物を、形の違う空の入れ物として作ってしまわないよう、あるかどうかを先に確かめる(確かめられないブラウザでは、形の分かっている ita_paper だけ開く)
+  function idbOpen51(name, names, make) { return new Promise((res, rej) => { const isPaper = /ita_paper$/.test(name); if (names ? (!names.includes(name) && !(make && isPaper)) : !isPaper) { res(null); return; }
+    let rq; try { rq = isPaper ? indexedDB.open(name, 1) : indexedDB.open(name); } catch (e) { rej(e); return; }
+    rq.onupgradeneeded = () => { if (isPaper && !rq.result.objectStoreNames.contains('t')) rq.result.createObjectStore('t', { keyPath: 'id' }); }; rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); rq.onblocked = () => rej(new Error('ほかの画面が使用中')); }); }
+  async function idbDump(name, names, full) { const db = await idbOpen51(name, names, false); if (!db) return null;
+    try { const out = { version: db.version, stores: {} };
+      for (const sn of [...db.objectStoreNames]) { const os = db.transaction(sn, 'readonly').objectStore(sn), o = { keyPath: os.keyPath, autoIncrement: os.autoIncrement };
+        if (full) { const keys = os.keyPath == null ? rq2p(os.getAllKeys()) : null, rows = rq2p(os.getAll()); o.rows = await rows; if (keys) o.keys = await keys; o.n = o.rows.length; } else o.n = await rq2p(os.count());
+        out.stores[sn] = o; }
+      return out; } finally { try { db.close(); } catch (e) {} } }
+  async function buildBackup() { save(); const now = api.now(), ls = {}, idb = {}, counts = {}, names = await idbNames();
+    for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (BK_PREFIX.test(key)) ls[key] = localStorage.getItem(key); }
+    for (const n of BK_FULL) { try { const d = await idbDump(n, names, true); if (d) idb[n] = d; } catch (e) { idb[n] = { error: String(e && e.message || e) }; } }
+    for (const n of BK_COUNT) { try { const d = await idbDump(n, names, false); if (d) counts[n] = d; } catch (e) { counts[n] = { error: String(e && e.message || e) }; } }
+    return { app: 'ita_backup', ver: 1, exportedAt: now, exportedAtJST: jtl(now) + '(日本時間)', page: '板ラダー v51',
+      _about: { 説明: '板ラダーの「全部バックアップ」です。このブラウザの中に保存している設定と記録の写しで、どこにも送信していません。',
+        入っているもの: ['localStorage のうち、名前が ita または o39: で始まるもの全部(答え合わせの記録 ita47:log、各画面の設定、価格合わせ、指値の集まりの記録 ita_radar_* 、元の画面(v39)の分 o39:* など)。中身は保存されている文字のまま', 'IndexedDB の ita_paper と o39:ita_paper(デモ売買の結果)の全件'],
+        入っていないもの: ['IndexedDB の ita_rec / o39:ita_rec(板の記録)。大きいので件数だけ(notIncluded に記載)。中身は分析タブの「記録」の書き出しを使ってください', 'IndexedDB の ita_cfg(保存先フォルダの指定)。ブラウザの外へ持ち出せないので件数だけ'],
+        戻し方: '答え合わせタブの「バックアップから戻す」で、このファイルを選びます。バックアップに無い項目は消しません。' },
+      localStorage: ls, indexedDB: idb, notIncluded: counts }; }
+  function dl51(text, name) { const blob = new Blob([text], { type: 'application/json' }), a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500); return blob.size; }
+  async function backupAll(tag) { const o = await buildBackup(), text = JSON.stringify(o), name = 'ita_backup_' + (tag ? tag + '_' : '') + jtl(api.now()).replace(/[\/: ]/g, '') + '.json', size = dl51(text, name), nk = Object.keys(o.localStorage).length, np = BK_FULL.reduce((a, n) => a + ((o.indexedDB[n] && o.indexedDB[n].stores && o.indexedDB[n].stores.t && o.indexedDB[n].stores.t.n) || 0), 0);
+    if (!tag) { markExported('all'); ui.msg = '全部バックアップを書き出しました: ' + name + '(設定と記録 ' + nk + '個・デモ売買 ' + np + '件・' + Math.round(size / 1024) + 'KB)。どこにも送信していません'; renderTab(); renderLine(); }
+    return { name, text, obj: o, size, nk, np }; }
+  function restorePlan(o) { const keys = Object.keys(o.localStorage).filter(k => BK_PREFIX.test(k) && typeof o.localStorage[k] === 'string'); let add = 0, repl = 0, same = 0;
+    keys.forEach(k => { const cur = localStorage.getItem(k); if (cur == null) add++; else if (cur === o.localStorage[k]) same++; else repl++; });
+    const dbs = BK_FULL.filter(n => o.indexedDB && o.indexedDB[n] && o.indexedDB[n].stores && o.indexedDB[n].stores.t && Array.isArray(o.indexedDB[n].stores.t.rows)), np = dbs.reduce((a, n) => a + o.indexedDB[n].stores.t.rows.length, 0);
+    return { keys, add, repl, same, dbs, np }; }
+  async function restoreText(text, opt) { opt = opt || {}; const fail = t => { ui.msg = t; renderTab(); return { err: t }; };
+    let o; try { o = JSON.parse(text); } catch (e) { return fail('戻せません: JSON として読めません(何も変えていません)'); }
+    if (!o || o.app !== 'ita_backup' || !o.localStorage || typeof o.localStorage !== 'object') return fail('戻せません: 「全部バックアップ」で作ったファイルではありません(「記録を書き出す」のファイルは「記録を取り込む」から。何も変えていません)');
+    const p = restorePlan(o);
+    const q = 'バックアップ(' + (isFinite(o.exportedAt) ? jtl(o.exportedAt) : '日時不明') + ' に書き出したもの)から戻します。\n\n・設定と記録: いまの中身を置きかえる ' + p.repl + '個 / 新しく入る ' + p.add + '個 / 同じ ' + p.same + '個\n・デモ売買の結果: ' + p.np + '件(同じ番号のものは置きかえます)\n・バックアップに無い項目は、消さずに残します\n\n置きかえた中身は元に戻せません(念のため、いまの状態を先に自動で書き出します)。\n終わると画面を読み込み直します。戻しますか?';
+    if (!opt.force && !window.confirm(q)) return fail('戻すのをやめました(何も変えていません)');
+    let before = null; if (!opt.noSafety) { try { before = await backupAll('modosu_mae'); } catch (e) { if (!opt.force && !window.confirm('いまの状態の書き出しに失敗しました(' + (e && e.message || e) + ')。それでも戻しますか?')) return fail('戻すのをやめました(何も変えていません)'); } }
+    let rows = 0; const names = await idbNames();
+    try { for (const n of p.dbs) { const db = await idbOpen51(n, names, true); if (!db) continue; try { if (!db.objectStoreNames.contains('t')) continue; const tx = db.transaction('t', 'readwrite'), os = tx.objectStore('t'); o.indexedDB[n].stores.t.rows.forEach(r => { if (r && r.id != null) { os.put(r); rows++; } }); await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('中断')); }); } finally { try { db.close(); } catch (e) {} } } }
+    catch (e) { return fail('戻せませんでした(デモ売買の結果を書き込めません: ' + (e && e.message || e) + ')。設定と記録は変えていません'); }
+    const raw = Storage.prototype.setItem; let done = 0;
+    try { p.keys.forEach(k => { raw.call(localStorage, k, o.localStorage[k]); done++; }); }
+    catch (e) { return fail('途中で止まりました(' + (e && e.name || 'エラー') + '。' + done + ' / ' + p.keys.length + '個まで戻しました)。ブラウザの空き容量を確かめて、もう一度やり直してください'); }
+    // 読み込み直すまでの間に、いま動いている画面が古い中身で上書きしないよう、保存を止める(この画面・元の画面・殻の中のほかの画面)
+    const lock = w => { try { const S = w.Storage.prototype; S.setItem = function () {}; S.removeItem = function () {}; } catch (e) {} };
+    lock(window); try { const f = document.getElementById('origFrame'); if (f && f.contentWindow) lock(f.contentWindow); } catch (e) {}
+    let top = window; try { if (window.parent !== window && window.parent.location.origin === location.origin) { top = window.parent; lock(top); for (let k = 0; k < top.frames.length; k++) lock(top.frames[k]); } } catch (e) { top = window; }
+    const res = { ok: true, keys: done, add: p.add, repl: p.repl, same: p.same, rows, before: before && before.name };
+    if (!opt.noReload) setTimeout(() => { try { top.location.reload(); } catch (e) { location.reload(); } }, 300);
+    return res; }
   // ---------------- 書き出し・取り込み・全消去 ----------------
   function exportObj() { return { app: 'ita47', ver: 1, exportedAt: api.now(), dropped: st.dropped, recs: st.recs, cfg: { jpyPips: cfg.jpyPips, sess: cfg.sess, reps: cfg.reps, rpTotal: cfg.rpTotal } }; }
   function exportJson() { const o = exportObj(), blob = new Blob([JSON.stringify(o)], { type: 'application/json' }), name = 'ita47_kiroku_' + jtl(api.now()).replace(/[\/: ]/g, '') + '.json', a = document.createElement('a'), url = URL.createObjectURL(blob);
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500); ui.msg = '書き出しました: ' + name + '(' + st.recs.length + '件・' + Math.round(blob.size / 1024) + 'KB)'; renderTab(); return { name, n: st.recs.length, text: JSON.stringify(o) }; }
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500); markExported('recs'); /* v51 */ ui.msg = '書き出しました: ' + name + '(' + st.recs.length + '件・' + Math.round(blob.size / 1024) + 'KB)'; renderTab(); renderLine(); return { name, n: st.recs.length, text: JSON.stringify(o) }; }
   const okRec = r => r && typeof r.id === 'string' && V43_TF[r.tf] && (r.inst === 'GOLD' || r.inst === 'JPY') && (r.side === 'buy' || r.side === 'sell') && r.cond && isFinite(r.cond.trig) && isFinite(r.stop) && isFinite(r.t);
   function importText(text) {
     let o; try { o = JSON.parse(text); } catch (e) { ui.msg = '取り込めません: JSON として読めません'; renderTab(); return { err: 'json' }; }
@@ -5101,20 +5240,22 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
       + '<div id="k47Sum"></div><div id="k47Skip"></div><div id="k47Took"></div><div id="k47Rw"></div>'
       + '<div id="k47Viewer" class="k47card" hidden><div id="k47VHead"></div><canvas id="k47cv" class="k47cv"></canvas><div class="k47vb"><button data-k47="vin">拡大</button><button data-k47="vout">縮小</button><button data-k47="vleft">◀</button><button data-k47="vright">▶</button><button data-k47="vall">全体</button><button data-k47="vclose">閉じる</button></div></div>'
       + '<div class="k47lh"><b>記録の一覧</b> <select id="k47filter"><option value="rt">リアルタイム記録</option><option value="rw">後から再現</option><option value="all">すべて(区別して表示)</option></select></div><div id="k47List"></div><button id="k47More" data-k47="more" hidden>もっと見る</button>'
-      + '<div class="k47tools"><button data-k47="img">画像で保存</button><button data-k47="export">記録を書き出す</button><button data-k47="import">記録を取り込む</button><input type="file" id="k47file" accept="application/json,.json" hidden><button data-k47="clear" class="danger">全消去</button></div>'
-      + '<div class="k47s">保存先はこのブラウザだけです。ブラウザを変える・消す前に「書き出す」で退避すると、別のブラウザで「取り込む」から続けられます。</div></div>';
+      + '<div class="k47tools"><button data-k47="img">画像で保存</button><button data-k47="export">記録を書き出す</button><button data-k47="import">記録を取り込む</button><input type="file" id="k47file" accept="application/json,.json" hidden><button data-k47="bkall">全部バックアップ</button><button data-k47="bkrestore">バックアップから戻す</button><input type="file" id="k51file" accept="application/json,.json" hidden><button data-k47="clear" class="danger">全消去</button></div><div id="k51bk" class="k47s"></div>'
+      + '<div class="k47s">保存先はこのブラウザだけです。ブラウザを変える・消す前に「書き出す」で退避すると、別のブラウザで「取り込む」から続けられます。「全部バックアップ」は、答え合わせの記録に加えて、各画面の設定・指値の集まりの記録・デモ売買の結果も1つのファイルにまとめます(板の記録は大きいので件数だけ)。</div></div>';
     root.addEventListener('click', e => { const b = e.target.closest('[data-k47]'); if (!b) return; const a = b.dataset.k47;
       if (a === 'judge') judgeAll(false); else if (a === 'rejudgeall') judgeAll(true); else if (a === 'rejudge') judgeAll(true, b.dataset.id); else if (a === 'chart') { openChart(b.dataset.id); const v = $('k47Viewer'); if (v) setTimeout(() => v.scrollIntoView({ block: 'start' }), 60); }
-      else if (a === 'more') { ui.shown += 60; renderTab(); } else if (a === 'img') saveSummaryImage(); else if (a === 'export') exportJson(); else if (a === 'import') $('k47file').click(); else if (a === 'clear') clearAll();
+      else if (a === 'more') { ui.shown += 60; renderTab(); } else if (a === 'img') saveSummaryImage(); else if (a === 'export') exportJson(); else if (a === 'import') $('k47file').click(); else if (a === 'bkall') backupAll().catch(e => { ui.msg = '全部バックアップを作れませんでした: ' + (e && e.message || e); renderTab(); }); else if (a === 'bkrestore') $('k51file').click(); /* v51 */ else if (a === 'clear') clearAll();
       else if (a === 'vin' || a === 'vout' || a === 'vleft' || a === 'vright' || a === 'vall') viewerOp(a.slice(1)); else if (a === 'vclose') { $('k47Viewer').hidden = true; V.rec = null; V.model = null; } });
     root.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.k47took != null && t.tagName === 'SELECT') { k47SetNote(st, t.dataset.k47took, { took: t.value }); save(); ui.msg = '自己申告を保存しました'; renderTab(); return; } if (t.dataset && t.dataset.k47memo != null) { k47SetNote(st, t.dataset.k47memo, { memo: t.value }); save(); ui.msg = 'メモを保存しました'; renderTab(); return; } if (t.id === 'k47auto') { cfg.auto = t.checked; saveCfg(); renderLine(); } else if (t.id === 'k47plan') { cfg.planRec = t.checked; saveCfg(); } else if (t.id === 'k47replay') { cfg.replay = t.checked; saveCfg(); } else if (t.id === 'k49low') { cfg.incLow = t.checked; saveCfg(); ui.msg = t.checked ? '低品質データも含めて集計します' : '低品質データを集計から除きます(既定)'; renderTab(); renderLine(); }
       else if (t.id === 'k47pips') { const x = parseFloat(String(t.value).replace(/,/g, '')); if (isFinite(x) && x >= 0) { cfg.jpyPips = x; saveCfg(); const l = $('k47pipsLab'); if (l) l.textContent = x; ui.msg = 'ドル円コストを ' + x + ' pips にしました(集計のコスト後が変わります)'; } renderTab(); }
-      else if (t.id === 'k47filter') { ui.filter = t.value; ui.shown = 60; renderTab(); } else if (t.id === 'k47file') { const f = t.files && t.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { importText(String(rd.result || '')); t.value = ''; }; rd.readAsText(f); } });
+      else if (t.id === 'k47filter') { ui.filter = t.value; ui.shown = 60; renderTab(); } else if (t.id === 'k47file') { const f = t.files && t.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { importText(String(rd.result || '')); t.value = ''; }; rd.readAsText(f); }
+      else if (t.id === 'k51file') { const f = t.files && t.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { t.value = ''; restoreText(String(rd.result || '')).catch(e => { ui.msg = '戻せませんでした: ' + (e && e.message || e); renderTab(); }); }; rd.readAsText(f); } }); // v51
     viewerDrag(); renderTab();
   }
   // ---------------- 起動 ----------------
   async function boot() {
     buildTab(); const now = api.now(), lastEnd = openSession(now); renderLine(); renderTab();
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => { ui.persist = !!ok; try { renderTab(); } catch (e) {} }).catch(() => {}); } catch (e) {} // v51: ブラウザに「勝手に消さないで」と頼む(断られても続ける)
     document.addEventListener('visibilitychange', () => { if (!document.hidden) heartbeat(api.now()); }); window.addEventListener('pagehide', () => { heartbeat(api.now()); saveCfg(); });
     setInterval(() => { try { tick(); } catch (e) { console.error('v47 tick', e); } }, 2000);
     setInterval(() => { try { if (!judging && st.recs.some(r => !k47Done(r))) judgeAll(false); } catch (e) {} }, 60e3);
@@ -5122,7 +5263,7 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
     const startAll = async () => { try { if (cfg.replay && lastEnd != null && now - lastEnd > 2 * 60e3) await runReplay(lastEnd, now); } catch (e) { console.error('v47 replay', e); ui.replaying = ''; } try { await judgeAll(false); } catch (e) {} };
     setTimeout(startAll, 2500);
   }
-  Object.assign(api, { box48, ui48, st, cfg, ui, tick, recordScenario, recordPlan, onPlanOpen, judgeAll, runReplay, renderTab, renderLine, exportJson, exportObj, importText, clearAll, openChart, saveSummaryImage, summaryCanvas, setNote: (id, o) => { const r = k47SetNote(st, id, o); save(); renderTab(); return r; }, reqLog: () => reqLog, flight: () => ({ now: inflight, max: maxInflight }), fetchBars, ctxOf, save, viewer: V, drawViewer, openSession, lastBar, hl: hlRaw, busy: () => judging });
+  Object.assign(api, { box48, ui48, st, cfg, ui, tick, recordScenario, recordPlan, onPlanOpen, judgeAll, runReplay, renderTab, renderLine, exportJson, exportObj, importText, buildBackup, backupAll, restoreText, restorePlan, expState, saveState: () => ({ err: saveErr, bad: Object.assign({}, saveBad) }), clearAll, openChart, saveSummaryImage, summaryCanvas, setNote: (id, o) => { const r = k47SetNote(st, id, o); save(); renderTab(); return r; }, reqLog: () => reqLog, flight: () => ({ now: inflight, max: maxInflight }), fetchBars, ctxOf, save, viewer: V, drawViewer, openSession, lastBar, hl: hlRaw, busy: () => judging });
   window.v47 = api;
   const go = () => setTimeout(boot, 0);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
@@ -5153,7 +5294,7 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
       if (ISOLATE) html = html.replace(/<head>/i, m => m + '<script>' + SHIM + '<\/script>');
       const f = document.createElement('iframe'); f.id = 'origFrame'; f.title = '元の板ラダー(v39)';
       f.setAttribute('allow', 'clipboard-write *; fullscreen *; autoplay *; screen-wake-lock *');
-      f.addEventListener('load', () => { st.loadedAt = Date.now(); const n = document.getElementById('origNote'); if (n) n.hidden = true; });
+      f.addEventListener('load', () => { try { if (ITA51_EMBED) ita51Dark(f.contentDocument); } catch (e) {} /* v51 */ st.loadedAt = Date.now(); const n = document.getElementById('origNote'); if (n) n.hidden = true; });
       f.srcdoc = html; host.appendChild(f);
     }).catch(e => { st.loaded = false; const n = document.getElementById('origNote'); if (n) { n.hidden = false; n.textContent = '元の画面(v39)を読み込めませんでした(' + (e && e.message || e) + ')。通信を確かめて、もう一度このタブを押してください。'; } });
   }
@@ -5179,6 +5320,7 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
   function measure() { try { const t = document.getElementById('v50Top'); if (t) document.documentElement.style.setProperty('--v50h', t.offsetHeight + 'px'); } catch (e) {} }
   function paint() {
     document.querySelectorAll('#v50Top [data-v50]').forEach(b => { const on = b.dataset.v50 === st.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    { const t = document.getElementById('v50Top'); if (t) t.dataset.mode = st.mode; } // v51: スマホ幅では、元の画面のときだけ説明文を出す
     measure();
   }
   // 下のタブが変わったとき(setTab から呼ばれる)
