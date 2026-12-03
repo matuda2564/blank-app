@@ -273,6 +273,33 @@ with open(os.path.join(ad13, "三菱納期(2).csv"), "w", encoding="cp932", newl
 r = M.run(root13, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}; f = [x for x in r["files"] if x["file"] == "三菱納期(2).csv"][0]
 chk("名前を覚える: 覚えた名前より、中身(型式の多数決)を先に信じる", f["sup"]["name"] == "乙電機" and f["sup"]["by"] == "型式" and by["1000005"]["a"]["ans"] == "2030-02-02", f["sup"])
 
+# ---- 『要確認』に人が答える → 覚えて、次から、その答えどおりに結ぶ ----
+root14 = os.path.join(tmp, "v14"); ad14 = build(root14, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")])
+def f14(when):
+    with open(os.path.join(ad14, "未設定.csv"), "w", encoding="cp932", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["AB-100 3P 10A", 2, "2030/1/18"]); w.writerow(["AB-200 2P 5A", 1, "2030/2/9"]); w.writerow(["MSO-T10 2P 2.2KW AC200V", 1, "2030/2/12"]); w.writerow(["AB-300", 5, when])
+f14("2030/1/16"); r = M.run(root14, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("要確認: 1回目は、甲商事の注文に結んで『要確認』", "DUPSUP" in by["1000003"]["flags"] and by["1000003"]["a"]["pk"], by["1000003"])
+chk("要確認: 違う → 正しい注文(丙産業の 1000020)へ付け替える", M.pin(root14, by["1000003"]["a"]["pk"], "1000020") and not M.pin(root14, by["1000003"]["a"]["pk"], "9999999"))
+r = M.run(root14, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("要確認: 付け替えたとおりに結ぶ(要確認は消え、『人が決めた』の印)", by["1000020"]["a"] and by["1000020"]["a"]["ans"] == "2030-01-16" and "PINNED" in by["1000020"]["flags"] and "DUPSUP" not in by["1000020"]["flags"] and "CHECK" not in by["1000020"]["flags"] and by["1000003"]["a"] is None, (by["1000020"], by["1000003"]["a"]))
+f14("2030/1/30"); time.sleep(0.05); r = M.run(root14, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("要確認: 次のファイルで同じ行が来ても、覚えた注文へ結ぶ(回答の日付は新しくなる)", by["1000020"]["a"]["ans"] == "2030-01-30" and "PINNED" in by["1000020"]["flags"], by["1000020"]["a"])
+root15 = os.path.join(tmp, "v15"); ad15 = build(root15, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")]); ad14, _ad = ad15, ad14
+f14("2030/1/16"); ad14 = _ad; r = M.run(root15, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("要確認: 合っている →『確認した』で覚える", "DUPSUP" in by["1000003"]["flags"] and M.ack(root15, ["1000003"]) == 1)
+r = M.run(root15, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("要確認: 確認したあとは、同じ行に『要確認』を出さない", "DUPSUP" not in by["1000003"]["flags"] and "PINNED" in by["1000003"]["flags"] and by["1000003"]["a"]["ans"] == "2030-01-16", by["1000003"]["flags"])
+# 会社が分からないファイルに、人が会社を決める
+root16 = os.path.join(tmp, "v16"); ad16 = build(root16, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")])
+with open(os.path.join(ad16, "山田さんから.csv"), "w", encoding="cp932", newline="") as fh:
+    w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["AB-300", 5, "2030/1/16"])
+r = M.run(root16, "t")["nr"]
+chk("会社が分からないファイル: 1回目は、結ばない", r["files"][0]["sup"] is None and len(r["miss"]) == 1 and "丙産業" in r["sup_names"])
+chk("会社が分からないファイル: 人が会社を決める(知らない会社名は、受けつけない)", M.setsup(root16, "山田さんから.csv", "丙産業") and not M.setsup(root16, "山田さんから.csv", "どこにも無い会社"))
+r = M.run(root16, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("会社が分からないファイル: 決めた会社の注文に結ぶ", r["files"][0]["sup"]["name"] == "丙産業" and by["1000020"]["a"]["ans"] == "2030-01-16" and by["1000003"]["a"] is None, (r["files"][0]["sup"], by["1000020"]["a"]))
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
