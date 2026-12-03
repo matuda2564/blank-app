@@ -314,8 +314,6 @@ def file_sups(orders, answers):
         fk = supkey(os.path.splitext(f)[0])
         c = [k for k in names if len(k) >= 2 and (k in fk or (len(fk) >= 2 and fk in k))]
         if len(c) == 1: out[f] = {"key": c[0], "name": names[c[0]], "by": "ファイル名", "n": 0, "of": 0}; continue
-        ak = ALIAS.get(fstem(f))                      # 前に、同じ名前のファイルを、どの仕入先のものと決めたか(覚えている)
-        if ak and len(fstem(f)) >= 2: out[f] = {"key": ak, "name": names.get(ak, ak), "by": "覚えた名前", "n": 0, "of": 0}; continue
         # 注番も、ファイル名の手がかりも無い → 型式の多数決: 行ごとに、型式(と個数)が合う注文を探し、それが1社だけの行を、その会社の1票とする(2社以上に合う行は、票にしない)
         v, rows_ = {}, [a for a in answers if a["file"] == f]
         for a in rows_:
@@ -323,7 +321,9 @@ def file_sups(orders, answers):
             if len(ks) == 1: k = next(iter(ks)); v[k] = v.get(k, 0) + 1
         if v:
             k, n = max(v.items(), key=lambda x: x[1]); tot = sum(v.values())
-            if n >= 0.6 * tot and (n >= 2 or len(rows_) == 1): out[f] = {"key": k, "name": names.get(k, k), "by": "型式", "n": n, "of": len(rows_)}
+            if n >= 0.6 * tot and (n >= 2 or len(rows_) == 1): out[f] = {"key": k, "name": names.get(k, k), "by": "型式", "n": n, "of": len(rows_)}; continue
+        ak = ALIAS.get(fstem(f))                      # 中身では決まらないときだけ: 前に、同じ名前のファイルを、どの仕入先のものと決めたか(覚えている)。中身の手がかりのほうを、先に見る
+        if ak and len(fstem(f)) >= 2: out[f] = {"key": ak, "name": names.get(ak, ak), "by": "覚えた名前", "n": 0, "of": 0}
     return out
 
 
