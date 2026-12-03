@@ -268,6 +268,11 @@ with open(os.path.join(ad13, "三菱納期(1).csv"), "w", encoding="cp932", newl
 r = M.run(root13, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}; f = [x for x in r["files"] if x["file"].startswith("三菱")][0]
 chk("名前を覚える: 2回目は、覚えた名前から会社を決めて、結ぶ(2社に頼んだ型式なので、要確認つき)", f["sup"] and f["sup"]["name"] == "甲商事" and f["sup"]["by"] == "覚えた名前" and by["1000003"]["a"]["ans"] == "2030-01-16" and "DUPSUP" in by["1000003"]["flags"] and by["1000020"]["a"] is None, (f["sup"], by["1000003"]["a"]))
 
+with open(os.path.join(ad13, "三菱納期(2).csv"), "w", encoding="cp932", newline="") as fh:               # 3回目: 同じ名前だが、中身は 乙電機 の型式ばかり(別の代理店から、同じ名前で届いた)
+    w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["ZZ-9", 3, "2030/2/2"]); w.writerow(["QQ-1", 1, "2030/4/4"])
+r = M.run(root13, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}; f = [x for x in r["files"] if x["file"] == "三菱納期(2).csv"][0]
+chk("名前を覚える: 覚えた名前より、中身(型式の多数決)を先に信じる", f["sup"]["name"] == "乙電機" and f["sup"]["by"] == "型式" and by["1000005"]["a"]["ans"] == "2030-02-02", f["sup"])
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
