@@ -7,7 +7,7 @@
   請求書の多くは、紙をスキャンした画像なので、中身は機械で読まない(読み違えた金額で『違い』を出さないため)。文字入りのPDFだけ、中身に、同じ金額があるかを確かめる。
 ・仕入先の名前は、書き方がゆれる(半角カナ / (株) / 『・』 / 略称 / 打ち間違い)。そろえてから、含まれるか・近いかで、組にする。
 ・同じ仕入先の請求書が、何枚もあれば、足す。"""
-import os, re, csv, io, unicodedata, difflib, zipfile
+import os, re, csv, io, json, time, unicodedata, difflib, zipfile
 
 LIST_EXT = (".xlsx", ".xlsm", ".csv")
 LIST_DOC_EXT = (".pdf", ".png", ".jpg", ".jpeg", ".jfif", ".webp", ".tif", ".tiff", ".bmp")   # 仕入リストを、PDF・画像で入れたとき: 読み取って(文字 or OCR)、表にしてから、同じ手順へ
@@ -248,7 +248,34 @@ def _stem_name(fn):
     return b.strip(" _-")
 
 
-def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "請求書"), reader=default_reader):
+def _sha(path):
+    import hashlib
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""): h.update(b)
+    return h.hexdigest()
+
+
+def list_month(rows):
+    """仕入リストの月(計上日のいちばん多い年月)。例 '2026-10'。分からなければ ''"""
+    c = {}
+    for r in rows:
+        m = re.match(r"(\d{4})[-/.](\d{1,2})[-/.]\d{1,2}", nf(r.get("date", "")))   # 年月日がそろった日付だけ(途中で切れた日付から、月を決めない)
+        if m: k = f"{m.group(1)}-{int(m.group(2)):02d}"; c[k] = c.get(k, 0) + 1
+    return max(c, key=c.get) if c else ""
+
+
+def inv_month_ok(fn, month):
+    """請求書のファイル名の日付が、仕入リストの月のものか。日付が無い・月が分からないときは、使う(True)。
+    『20260930MK電装￥26,125(10月).pdf』のように、名前に『10月』と書いてあれば、その月の分として使う"""
+    if not month: return True
+    m = re.match(r"(\d{4})(\d{2})\d{2}", nf(fn))
+    if not m: return True
+    if f"{m.group(1)}-{m.group(2)}" == month: return True
+    return bool(re.search(r"(?<!\d)0?%d月" % int(month[5:]), nf(fn)))
+
+
+def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "請求書"), reader=default_reader, all_months=False, keep=False):
     """流れ: ①仕入リストをデータ化 → ②請求書を1枚ずつデータ化(文字 or OCR)し、合計の検算をする → ③仕入先ごとに、合計と、行を、照合する"""
     out = {"vendor": name or os.path.basename(vdir), "pairs": [], "warnings": [], "seconds": 0}
     ld, idr = os.path.join(vdir, roles[0]), os.path.join(vdir, roles[1])
@@ -273,13 +300,33 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "
         if "未" in r["chk"]: s["unchecked"] += 1
         s["rows"].append({"d": r["date"][5:] if len(r["date"]) >= 10 else r["date"], "m": r["model"][:30], "n": r["name"][:30], "q": r["qty"], "p": r["price"], "net": r["net"], "g": r["gross"], "c": r["chk"]})
     pays = {p: key(p) for p in sup}
-    # ② 請求書を、1枚ずつ、データ化する
-    read = {}
-    if reader is default_reader and invs:   # 並列に読む(スキャンの読み取りが遅いので)
+    # フォルダごと入れたとき: ほかの月の日付の請求書は、使わない(何を外したかは、必ず見せる)
+    month = list_month(rows); other_month = []
+    if not all_months and rows:
+        other_month = [os.path.basename(p) for p in invs if not inv_month_ok(os.path.basename(p), month)]
+        invs = [p for p in invs if inv_month_ok(os.path.basename(p), month)]
+    # ② 請求書を、1枚ずつ、データ化する。keep=True のときは、読み取りの結果を覚えておき、同じファイルは読み直さない(後から届いた請求書だけ読む)
+    read = {}; cdir = os.path.join(vdir, "_cache"); sha = {}
+    if keep and reader is default_reader:
+        os.makedirs(cdir, exist_ok=True)
+        for p in invs:
+            try:
+                sha[p] = _sha(p); cp = os.path.join(cdir, sha[p] + ".json")
+                if os.path.exists(cp):
+                    with open(cp, encoding="utf-8") as f: j = json.load(f)
+                    read[p] = (j["l1"], j["l2"])
+            except Exception: pass
+    todo = [p for p in invs if p not in read]
+    n_cached = len(invs) - len(todo)
+    if reader is default_reader and todo:   # 並列に読む(スキャンの読み取りが遅いので)
         try:
             import mc_core as C
-            for d in C.read_many([(p, "請求書") for p in invs], C.auto_workers(), (lambda a, b: progress(len(lists) + a, len(lists) + len(invs))) if progress else None, cancel):
+            for d in C.read_many([(p, "請求書") for p in todo], C.auto_workers(), (lambda a, b: progress(len(lists) + n_cached + a, len(lists) + len(invs))) if progress else None, cancel):
                 read[d.path] = (d.lines, d.lines2)
+                if keep and d.path in sha:
+                    try:
+                        with open(os.path.join(cdir, sha[d.path] + ".json"), "w", encoding="utf-8") as f: json.dump({"l1": d.lines, "l2": d.lines2}, f, ensure_ascii=False)
+                    except Exception: pass
         except Exception as e:
             if type(e).__name__ == "Cancelled": raise
             out["warnings"].append(f"請求書の読み取りで、問題がありました({type(e).__name__})。読めた分だけで、比べています")
@@ -354,7 +401,26 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("仕入リスト", "
     res.sort(key=lambda r: (order[r["status"]], -abs(r["gross"])))
     tl = sum(r["gross"] for r in res)
     allinv = [i for r in res for i in r["inv"]] + orphan
+    # 前回との違い(keep=True のとき): 新しく入った請求書・前回から変わった仕入先
+    changes, new_inv, last_at = [], [], ""
+    if keep:
+        lp = os.path.join(vdir, "_last.json")
+        try:
+            with open(lp, encoding="utf-8") as f: last = json.load(f)
+        except Exception: last = None
+        files_now = sorted(i["file"] for r in res for i in r["inv"]) + sorted(i["file"] for i in orphan)
+        if last and last.get("month") == month:
+            last_at = last.get("at", "")
+            new_inv = [f for f in files_now if f not in set(last.get("files", []))]
+            for r in res:
+                b = last.get("st", {}).get(r["pay"])
+                if b and b != r["status"]: changes.append({"pay": r["pay"], "from": b, "to": r["status"]})
+            for i in [i for r in res for i in r["inv"]] + orphan: i["new"] = i["file"] in new_inv
+        try:
+            with open(lp, "w", encoding="utf-8") as f: json.dump({"month": month, "at": time.strftime("%Y-%m-%d %H:%M"), "files": files_now, "st": {r["pay"]: r["status"] for r in res}}, f, ensure_ascii=False)
+        except Exception: pass
     out["sh"] = {"rows": res, "orphan": orphan, "unread": unread, "n_list": len(rows), "n_inv": len(invs), "list_total": tl, "list_net": sum(r["net"] for r in res),
+                 "month": month, "other_month": other_month, "n_cached": n_cached, "changes": changes, "new_inv": new_inv, "last_at": last_at, "keep": keep,
                  "n_checked": sum(1 for i in allinv if i.get("dat") and i["dat"]["check"] == "ok"), "n_read": sum(1 for i in allinv if i.get("dat")),
                  "count": {k: sum(1 for r in res if r["status"] == k) for k in ("OK", "DIFF", "NOINV")}}
     return out
