@@ -216,6 +216,19 @@ if has_ocr:
     chk("写真(OCR): 回答を結ぶ", by["1000001"]["a"] and by["1000001"]["a"]["ans"] == "2030-01-18" and by["1000002"]["a"]["ans"] == "2030-02-09" and by["1000004"]["a"]["ans"] == "2030-02-12", [(k, (v["a"] or {}).get("ans")) for k, v in by.items()])
 else: print("--  写真(OCR)の試験は、この環境に OCR が無いので飛ばした")
 
+# ---- 仕入先が、注番を書き間違えたとき ----
+root9 = os.path.join(tmp, "v9"); ad9 = build(root9, ORD)
+with open(os.path.join(ad9, "甲商事.csv"), "w", encoding="cp932", newline="") as fh:
+    w = csv.writer(fh); w.writerow(["客先注番", "型番", "受注数", "受注回答"])
+    w.writerow(["551-1000002", "AB-100 3P 10A", 2, "2030/1/18"])      # 1000001 の品物なのに、注番を 1000002 と書いてきた(1000002 は、まるで違う型式)
+    w.writerow(["551-1000099", "AB-300", 5, "2030/1/20"])             # 1000003 の品物なのに、一覧に無い注番を書いてきた
+    w.writerow(["551-1000098", "NAI-0", 9, "2030/1/21"])              # 一覧に無い注番・型式も無い = ほんとうに売上済み
+r = M.run(root9, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("注番は合うが型式がまるで違う → 黙って結ばず、赤い印", "NUMODD" in by["1000002"]["flags"] and "CHECK" in by["1000002"]["flags"], by["1000002"]["flags"])
+chk("注番の書き間違いは、対応表に覚えない", not json.load(open(os.path.join(root9, "_last_nr.json"), encoding="utf-8"))["map"])
+chk("注番が一覧に無い → 型式と個数が同じ注文が1つだけなら、印つきで結ぶ", by["1000003"]["a"] and by["1000003"]["a"]["ans"] == "2030-01-20" and "NUMGONE" in by["1000003"]["flags"] and "CHECK" in by["1000003"]["flags"], by["1000003"])
+chk("注番が一覧に無く、同じ注文も無い → 売上済みのまま", len(r["gone"]) == 1 and r["gone"][0]["model"] == "NAI-0" and r["files"][0]["sum_ok"], (r["gone"], r["files"][0]["stat"]))
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
