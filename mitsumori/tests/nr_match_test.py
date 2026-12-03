@@ -91,13 +91,20 @@ chk("確認した → 帳面に入る", M.ack(root, ["1000007", "1000001"]) == 2
 r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("4回目: 確認したものは、印が消える", not any("UPDATED" in x["flags"] for x in r["rows"]), [x["no"] for x in r["rows"] if "UPDATED" in x["flags"]])
 
-# ---- 古い回答ファイルは消す。消しても、中身は帳面が覚えている ----
-old = time.time() - 30 * 86400; os.utime(os.path.join(ad, "甲商事.xlsx"), (old, old))
+# ---- 仕入先ごとの棚: 同じ仕入先のファイルは、新しい順に3つだけ残す(4つ目からは古いものが消える)。消しても、中身は帳面が覚えている ----
+kou = os.path.join(ad, "甲商事.xlsx")
+for n, back in ((2, 20), (3, 10), (4, 5)):                                   # 甲商事から、あと3回 届いた(中身は同じ)
+    q = os.path.join(ad, f"甲商事({n}).xlsx"); shutil.copy(kou, q); t = time.time() - back * 86400; os.utime(q, (t, t))
+old = time.time() - 30 * 86400; os.utime(kou, (old, old))
 r = M.run(root, "t")["nr"]
-chk("古い回答ファイルを消す(いちばん新しいものは残す)", r["removed"] == ["甲商事.xlsx"] and os.listdir(ad) == ["丙産業.csv"], (r["removed"], os.listdir(ad)))
+chk("同じ仕入先の4つ目のファイルが届いたら、いちばん古いものを消す", r["removed"] == ["甲商事.xlsx"] and sorted(os.listdir(ad)) == sorted(["丙産業.csv", "甲商事(2).xlsx", "甲商事(3).xlsx", "甲商事(4).xlsx"]), (r["removed"], os.listdir(ad)))
+sh = {x["name"]: x for x in r["sups"]}
+chk("仕入先ごとの棚(甲商事は3つ・丙産業は1つ)", [g["file"] for g in sh["甲商事"]["gens"]] == ["甲商事(4).xlsx", "甲商事(3).xlsx", "甲商事(2).xlsx"] and len(sh["丙産業"]["gens"]) == 1, sh)
+for n in (2, 3, 4): os.remove(os.path.join(ad, f"甲商事({n}).xlsx"))
 r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("消したあとも、前に届いた回答が出る", by["1000002"]["status"] == "CHANGED" and by["1000002"]["a"]["ans"] == "2030-02-09" and by["1000002"]["a"]["kept"], by["1000002"])
 chk("消したあとも、印は増えない", not any("UPDATED" in x["flags"] for x in r["rows"]))
+chk("ファイルが入っていない仕入先の棚も、残る", any(x["name"] == "甲商事" and x["absent"] for x in r["sups"]), r["sups"])
 import json
 sz = os.path.getsize(os.path.join(root, "_last_nr.json")); bk = json.load(open(os.path.join(root, "_last_nr.json"), encoding="utf-8"))
 chk("帳面は、いま残っている注文の分だけ", set(bk["book"]) <= set(bk["nos"]) and "1000003" not in bk["book"] and sz < 20000, sz)
@@ -135,6 +142,24 @@ chk("同じ形の2回目は、知らせない", [x for x in r["files"] if x["fil
 os.remove(os.path.join(ad4, "回答0001.xlsx"))                                             # 甲商事のファイルを外して、乙電機だけで照合
 r = M.run(root4, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("前の会社のファイルを外しても、その回答は残る・『変わった』にならない", by["1000001"]["a"]["ans"] == "2030-01-18" and "UPDATED" not in by["1000001"]["flags"], by["1000001"])
+
+# ---- 同じ仕入先の、前のファイルと今回のファイルを比べる: 消えた行(注文はまだ残っている)を出す ----
+root5 = os.path.join(tmp, "v5"); ad5 = build(root5, ORD)
+def otsu(name, rows, back):
+    q = os.path.join(ad5, name)
+    with open(q, "w", encoding="cp932", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["客先注番", "型番", "受注数", "受注回答"]); [w.writerow(x) for x in rows]
+    t = time.time() - back; os.utime(q, (t, t))
+otsu("乙電機1.csv", [["551-1000005", "ZZ-9", 3, "2030/2/2"], ["551-1000006", "QQ-1", 1, "2030/4/1"]], 100)
+shutil.copy(os.path.join(tmp, "kou.xlsx"), os.path.join(ad5, "甲.xlsx"))
+r = M.run(root5, "t")["nr"]; sh = {x["name"]: x for x in r["sups"]}
+chk("棚: 1回目は、消えた行なし", sh["乙電機"]["dropped"] == [] and sh["甲商事"]["dropped"] == [])
+otsu("乙電機2.csv", [["551-1000005", "ZZ-9", 3, "2030/2/2"]], 10)               # 乙電機の2回目: 1000006 の行が消えた。甲商事は、そのまま
+r = M.run(root5, "t")["nr"]; sh = {x["name"]: x for x in r["sups"]}
+chk("棚: 同じ仕入先の前のファイルと比べて、消えた行を出す", [x["no"] for x in sh["乙電機"]["dropped"]] == ["1000006"], sh["乙電機"]["dropped"])
+chk("棚: ほかの仕入先(甲商事)は、何も変わらない", sh["甲商事"]["dropped"] == [] and len(sh["甲商事"]["gens"]) == 1)
+r = M.run(root5, "t")["nr"]; sh = {x["name"]: x for x in r["sups"]}
+chk("棚: もう一度 照合しても、消えた行は出たまま(新しいファイルが届くまで)", [x["no"] for x in sh["乙電機"]["dropped"]] == ["1000006"], sh["乙電機"]["dropped"])
 
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
