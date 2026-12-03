@@ -76,9 +76,8 @@ button.sm.pri{background:var(--pri);color:#fff}
 <b>✅ 確実に一致</b>=文字入りPDF・Excelで型式・品名が一致 / <b>☑ 画像で一致</b>=画像を2種類の読み取りで確認(<b>画像は、品名を機械では判定しません。目で確認してください</b>) / <b>❌ 違い</b>=片方の見積にしかない品目など / <b>⚠ 要確認</b>=読み取れない・自信がない。<b>✅以外は、必ず人が見てください。</b>
 </div>
 <div class="note" id="note-nr" hidden>
-<b>使い方(毎日・仕入先からの納期回答を、受注の一覧に当てはめる)</b>: ①<b>受注一覧</b>の枠に、販売管理から出した受注残の一覧(CSV)を入れる → ②<b>納期回答</b>の枠に、仕入先から届いた回答(Excel・CSV)を、<b>届いた分だけ、何個でも</b>入れる → ③<b>「照合する」</b>。<br>
-<b>🆕 新しく回答が来た注文</b>(販売管理に入れる日付)・<b>🔁 回答が変わった注文</b>・<b>❓ まだ回答が無い注文</b>(仕入先ごと)・<b>⏰ お客様の希望日に間に合わない注文</b>が、出ます。<b>🔴 赤い枠は、前回から変わったところ</b>です。<br>
-お客様に納期を聞かれたら、<b>🔍 の箱に、型式や得意先を打つと、すぐ出ます</b>。仕入先の回答は、同じものを何回入れても大丈夫です(新しいものを、あとから入れてください)。
+<b>①受注一覧</b>(販売管理のCSV)と <b>②納期回答</b>(仕入先から届いたExcel・CSV。どの会社のものでも、何個でも)を入れて、<b>③「照合する」</b>。結果は、下のボタンで切り替えます。
+<details><summary>くわしい使い方</summary>🆕 販売管理に入れる = 仕入先から回答が来ていて、販売管理が空白・または日付が違う注文。🔴 前回から変わった = 前の照合から、回答が変わった・新しく来た注文(「確認した」を押すまで残ります)。❓ まだ回答なし = 仕入先に聞く注文。📦 なくなった = 売上になって、一覧から消えた注文。<br>お客様に納期を聞かれたら、🔍 の箱に型式や得意先を打つと、すぐ出ます。書類は、アプリを閉じても残ります。違う会社のファイルを続けて入れても、混ざりません(ファイルごとに、どの仕入先のものかを見分けています)。</details>
 </div>
 <div class="note" id="note-sh" hidden>
 <b>使い方(月に1回・仕入リストと、仕入先からの請求書の突き合わせ)</b>: ①<b>仕入リスト</b>の枠に、その月の仕入リスト(<b>Excel・CSV・PDF のどれでも</b>)を入れる → ②<b>請求書</b>の枠に、仕入先からの請求書を、まとめて入れる(<b>PDFを何枚でも。zip のままでも入ります</b>) → ③<b>「照合する」</b>。<br>
@@ -238,10 +237,10 @@ function xlsxSheets(){
  return [{title:'照合結果',rows}]}
 $('savex').onclick=async()=>{try{const r=await api('/api/savexlsx',{method:'POST',body:JSON.stringify({name:MODES[MODE].title.replace(/[((].*$/,'').trim(),sheets:xlsxSheets()})});alert('デスクトップに保存しました:\n'+r.path)}catch(e){alert('保存できませんでした: '+e.message)}};
 /* ---------- 納期回答の突き合わせ ---------- */
-let NRR=null,NRQ='';
+let NRR=null,NRQ='',NRV='new',NRALL=false;
 const NRF={LATE:['⏰ 希望日に間に合わない','#b00020'],OVERDUE:['⚠ 回答が無いまま、希望日を過ぎた','#b00020'],CHECK:['型式の書き方が違う(目で確認)','#a15c00'],QTY:['個数が違う','#a15c00'],UPDATED:['🔴 前回から変わった','#b00020'],NEWORDER:['新しい注文','#555'],SUPDIFF:['⚠ この回答ファイルの仕入先と、注文の仕入先が違う','#b00020']};
 const nrKey=r=>dkey('nr',r.no,r.status,(r.a&&(r.a.ans||r.a.st))||'');
-function nrChk(r){const k=nrKey(r),on=SHDONE.has(k);return `<label class="chk"><input type="checkbox" ${on?'checked':''} data-k="${encodeURIComponent(k)}" onchange="shDone(this);const t=this.closest('tr');if(t&&t.dataset.up)t.style.outline=this.checked?'':'2px solid #d00'"> 確認した</label>`}
+function nrChk(r){const k=nrKey(r),on=SHDONE.has(k);return `<label class="chk"><input type="checkbox" ${on?'checked':''} data-k="${encodeURIComponent(k)}" onchange="shDone(this);setTimeout(nrDraw,400)"> 確認した</label>`}
 async function nrLink(b){const tr=b.closest('tr'),no=tr.querySelector('input').value.trim();if(!no)return;b.disabled=true;let ok=false;try{ok=(await api('/api/nrlink',{method:'POST',body:JSON.stringify({model:decodeURIComponent(tr.dataset.m),no})})).ok}catch(e){}
  b.disabled=false;b.nextElementSibling.textContent=ok?'✅ 覚えました。「照合する」を押すと、結ばれます':'⚠ その受注Noは、一覧にありません'}
 function nrRow(r,mode){const a=r.a||{},up=r.flags.includes('UPDATED'),ans=a.ans_s||a.st||'';
@@ -255,29 +254,28 @@ function nrDraw(){
  for(const v of R){const s=v.nr,c=s.count,q=NRQ.trim().toLowerCase();
   for(const r of s.rows){const a=r.a||{};window.SHCSV.push([LAB[r.status],r.no,r.cno,r.cust,r.model,r.qty,r.sup,r.want_s,r.ans_s,a.ans_s||a.st||'',a.model||'',r.flags.map(f=>NRF[f]?NRF[f][0].replace(/^[^\p{L}]+/u,''):'').join(' / '),a.file||''])}
   const hitq=r=>!q||[r.no,r.cno,r.cust,r.model,r.name,r.sup,r.dest,(r.a||{}).model].some(x=>String(x||'').toLowerCase().includes(q));
-  h+=`<div class="vendor"><h2>${esc(v.vendor)}</h2><div class="chips"><span class="chip c-ok">🆕 新しく回答が来た <b>${c.NEW}</b></span><span class="chip c-rv">🔁 回答が変わった <b>${c.CHANGED}</b></span><span class="chip c-ng">❓ まだ回答が無い <b>${c.NOANS}</b>(うち、希望日を過ぎた <b>${c.OVERDUE}</b>)</span><span class="chip c-img">⏰ 希望日に間に合わない <b>${c.LATE}</b></span>${s.last_at?`<span class="chip c-np">🔴 前回から変わった <b>${c.UPDATED}</b></span>`:''}</div>
-  <div class="meta">受注の一覧: ${s.n_orders}行 / 仕入先の回答: ${s.files.map(f=>`${esc(f.file)}(${f.n}行)`).join(' ・ ')||'なし'}${s.other?` / ほかの担当・拠点の ${s.other}行は、外しました`:''}${s.last_at?` / 前回: ${esc(s.last_at)}`:''}</div>
-  <div class="meta">📌 このタブの書類は、アプリを閉じても残ります。🔴の赤枠は、「確認した」を押すまで残ります。仕入先から新しい回答が届いたら、足して「照合する」。受注の一覧は、新しいCSVに入れ替えてください。</div>`;
-  v.warnings.forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
-  if(s.files.length)h+=`<details ${s.files.some(f=>f.first||!f.sup||f.sup_changed||!f.sum_ok||f.stat.miss)?'open':''}><summary><b>📄 回答のファイルごとの、読み取り</b>(どの仕入先のファイルと判断したか・何行を結んだか)</summary><table class="rd"><tr><th>ファイル</th><th>仕入先(判断のしかた)</th><th>行数</th><th>結んだ</th><th>ほかの拠点</th><th>売上済み</th><th>結べず</th><th>読んだ列・知らせ</th></tr>${s.files.map(f=>`<tr><td>${esc(f.file)}</td><td>${f.sup?`<b>${esc(f.sup.name)}</b><br><small>${f.sup.by==='注番'?`注番で当たった ${f.sup.of}行のうち ${f.sup.n}行が、この仕入先`:'ファイル名から'}</small>`:'<span style="color:#a15c00">分かりません<br><small>注番が無く、ファイル名にも仕入先の名前がありません。ファイル名に仕入先の名前を入れると、ほかの会社の注文と混ざりません</small></span>'}</td><td>${f.n}</td><td>${f.stat.hit}</td><td>${f.stat.other}</td><td>${f.stat.gone}</td><td style="${f.stat.miss?'color:#b00020;font-weight:700':''}">${f.stat.miss}</td><td><small>${f.notes.map(esc).join('<br>')}${f.first?'<br><b style="color:#a15c00">この形のファイルは、初めてです。読んだ列が合っているか、見てください</b>':''}${f.sup_changed?'<br><b style="color:#b00020">前に同じ形のファイルを入れたときと、仕入先が違います</b>':''}${f.sum_ok?'':'<br><b style="color:#b00020">行数が合いません(読み落としの疑い)</b>'}</small></td></tr>`).join('')}</table></details>`;
+  const sec=f=>{const o=h;h='';f();const x=h;h=o;return x},dn=r=>SHDONE.has(nrKey(r)),vis=L=>NRALL?L:L.filter(r=>!dn(r));
+  const G={new:s.rows.filter(r=>r.status==='NEW'||r.status==='CHANGED'),upd:s.rows.filter(r=>r.flags.includes('UPDATED')),no:s.rows.filter(r=>r.status==='NOANS'),late:s.rows.filter(r=>r.flags.includes('LATE'))};
+  const goneN=(s.done_since||[]).length+s.gone.length,fwarn=s.files.some(f=>f.first||!f.sup||f.sup_changed||!f.sum_ok)||s.miss.length>0;
+  const B=(k,lab,n,cls)=>`<button class="fb ${cls} ${NRV===k&&!q?'on':''}" onclick="NRV='${k}';NRQ='';nrDraw()">${lab} <b>${n}</b></button>`;
+  h+=`<div class="vendor"><h2>${esc(v.vendor)}</h2>`;
   h+=`<div style="margin:10px 0"><input id="nrq" value="${esc(NRQ)}" placeholder="🔍 型式・得意先・注番・仕入先で探す(お客様に納期を聞かれたとき)" style="width:100%;max-width:560px;padding:9px 12px;font-size:16px;border:2px solid #1f3a6b;border-radius:8px" oninput="NRQ=this.value;clearTimeout(window._nrt);window._nrt=setTimeout(()=>{nrDraw();const e=document.getElementById('nrq');e.focus();e.setSelectionRange(e.value.length,e.value.length)},250)"></div>`;
+  h+=`<div class="fbar">${B('new','🆕 販売管理に入れる',G.new.filter(r=>!dn(r)).length,'c-ok')}${B('upd','🔴 前回から変わった',G.upd.filter(r=>!dn(r)).length,'c-ng')}${B('no','❓ まだ回答なし',G.no.filter(r=>!dn(r)).length,'c-rv')}${B('late','⏰ 間に合わない',G.late.length,'')}${B('gone','📦 なくなった(売上済み)',goneN,'c-np')}${B('file',(fwarn?'⚠':'📄')+' ファイルの読み取り',s.files.length,fwarn?'c-rv':'c-np')}</div>`;
+  v.warnings.forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
+  if(s.miss.length&&NRV!=='file'&&!q)h+=`<div class="warn">⚠ どの注文か決められなかった回答が、${s.miss.length}行あります →「ファイルの読み取り」を押してください</div>`;
+  const tog=`<label class="chk" style="float:right"><input type="checkbox" ${NRALL?'checked':''} onchange="NRALL=this.checked;nrDraw()"> 確認したものも見る</label>`;
+  const T=(L,mode)=>L.length?`<table class="rd">${NRH}${L.map(r=>nrRow(r,mode)).join('')}</table>`:'<div class="meta">ありません 👍</div>';
   if(q){const m=s.rows.filter(hitq);h+=`<h3>🔍 「${esc(NRQ)}」の結果(${m.length}件)</h3>`+(m.length?`<table class="rd">${NRH}${m.map(r=>nrRow(r,'all')).join('')}</table>`:'<div class="meta">見つかりませんでした(売上済みで、一覧から消えているかもしれません)</div>')}
-  else{
-   const nw=s.rows.filter(r=>r.status==='NEW'||r.status==='CHANGED');
-   h+=`<h3>🆕 販売管理に入れる回答(${nw.length}件)</h3><div class="meta">仕入先から回答が届いていて、販売管理の「発注回答」が空白、または、日付が違うものです。<b>「仕入先の回答」の日付を押すと、コピーできます。</b>🔴の赤い枠は、前回の照合から変わったところです。</div>`+(nw.length?`<table class="rd">${NRH}${nw.map(r=>nrRow(r)).join('')}</table>`:'<div class="meta">ありません</div>');
-   const ud=s.rows.filter(r=>r.flags.includes('UPDATED')&&r.status!=='NEW'&&r.status!=='CHANGED');
-   if(ud.length)h+=`<h3>🔴 そのほかの、前回から変わった回答(${ud.length}件)</h3><div class="meta">販売管理の日付とは合っている、または「未定」などの知らせに変わったものです。見たら「確認した」を押してください(押すまで、赤枠のまま残ります)。</div><table class="rd">${NRH}${ud.map(r=>nrRow(r)).join('')}</table>`;
-   const na=s.rows.filter(r=>r.status==='NOANS'),by={};na.forEach(r=>(by[r.sup||'(仕入先なし)']=by[r.sup||'(仕入先なし)']||[]).push(r));
+  else if(NRV==='new')h+=`<div class="meta">${tog}日付を押すとコピーできます。販売管理に入れたら「確認した」→ ここから消えます。</div>`+T(vis(G.new));
+  else if(NRV==='upd')h+=`<div class="meta">${tog}前回の照合から、仕入先の回答が変わった・新しく来たものです。見たら「確認した」→ ここから消えます。</div>`+T(vis(G.upd));
+  else if(NRV==='no'){const by={};vis(G.no).forEach(r=>(by[r.sup||'(仕入先なし)']=by[r.sup||'(仕入先なし)']||[]).push(r));
    const sups=Object.keys(by).sort((x,y)=>by[y].filter(r=>r.flags.includes('OVERDUE')).length-by[x].filter(r=>r.flags.includes('OVERDUE')).length||by[y].length-by[x].length);
-   h+=`<h3>❓ まだ回答が無い(${na.length}件・仕入先ごと)</h3><div class="meta">仕入先に、納期を聞く注文です。希望日を過ぎたものが多い順に、並べています。</div>`+sups.map(k=>{const L=by[k],od=L.filter(r=>r.flags.includes('OVERDUE')).length;return `<details><summary><b>${esc(k)}</b> ${L.length}件${od?` <span style="color:#b00020">(希望日を過ぎた ${od}件)</span>`:''}</summary><table class="rd">${NRH}${L.map(r=>nrRow(r)).join('')}</table></details>`}).join('');
-   const lt=s.rows.filter(r=>r.flags.includes('LATE'));
-   h+=`<details><summary><b>⏰ 希望日に間に合わない(${lt.length}件)</b></summary><div class="meta">回答の日付が、お客様の希望日より、あとの注文です(「上旬=10日・中旬=20日・末=月末」として、比べています)。</div><table class="rd">${NRH}${lt.map(r=>nrRow(r,'all')).join('')}</table></details>`;
-   if(s.done_since&&s.done_since.length)h+=`<details><summary>前回から、一覧に無くなった注文(${s.done_since.length}件・売上済み)</summary><div class="meta">${s.done_since.map(x=>esc(`${x.no} ${x.model||''} ${x.cust||''}`)).join('<br>')}</div></details>`;
-   if(s.gone.length)h+=`<details><summary>仕入先の回答にはあるが、受注の一覧に無い行(${s.gone.length}行・売上済みのはず)</summary><div class="meta">${s.gone.map(x=>esc(`${x.ono} ${x.model} → ${x.ans_s||x.st||''}`)).join('<br>')}</div></details>`;
-   if(s.miss.length)h+=`<details open><summary><b>⚠ 仕入先の回答のうち、どの注文か決められなかった行(${s.miss.length}行)</b></summary><div class="meta">型式の書き方が、うちの型番と違いすぎて、結べませんでした。<b>うちの受注No を入れて「結ぶ」を押すと、その書き方を覚えます</b>(次からは、自動で結びます)。</div><table class="rd"><tr><th>注番</th><th>型式</th><th>個数</th><th>回答</th><th>ファイル</th><th>うちの受注No</th></tr>${s.miss.map(x=>`<tr data-m="${encodeURIComponent(x.model)}"><td>${esc(x.ono)}</td><td>${esc(x.model)}</td><td>${x.qty==null?'':x.qty}</td><td>${esc(x.ans_s||x.st||'')}</td><td>${esc(x.file)}</td><td style="white-space:nowrap"><input style="width:90px" placeholder="受注No"> <button class="mini" onclick="nrLink(this)">結ぶ</button> <small></small></td></tr>`).join('')}</table></details>`;
-   if(s.removed&&s.removed.length)h+=`<div class="meta">🧹 14日より古い回答ファイルを、片づけました(${s.removed.map(esc).join('・')})。中身は覚えているので、回答は消えません。</div>`;
-  }
-  h+=`<div class="meta">結び方: 仕入先のファイルの注番(営業担当の番号−受注No。範囲や、末尾だけの書き方も読みます)で候補をしぼり、型式と個数で決めています。番号が無いときは、型式と個数だけで、ひとつに決まるものだけ結びます。</div></div>`;
+   h+=`<div class="meta">${tog}仕入先ごとです(希望日を過ぎたものが多い順)。仕入先の名前を押すと、開きます。</div>`+(sups.length?sups.map(k=>{const L=by[k],od=L.filter(r=>r.flags.includes('OVERDUE')).length;return `<details><summary><b>${esc(k)}</b> ${L.length}件${od?` <span style="color:#b00020">(希望日を過ぎた ${od}件)</span>`:''}</summary>${T(L)}</details>`}).join(''):'<div class="meta">ありません 👍</div>')}
+  else if(NRV==='late')h+=`<div class="meta">回答の日付が、お客様の希望日より あとの注文です(上旬=10日・中旬=20日・末=月末 として比べています)。</div>`+T(G.late,'all');
+  else if(NRV==='gone'){const x=sec(()=>{if(s.done_since&&s.done_since.length)h+=`<details><summary>前回から、一覧に無くなった注文(${s.done_since.length}件・売上済み)</summary><div class="meta">${s.done_since.map(x=>esc(`${x.no} ${x.model||''} ${x.cust||''}`)).join('<br>')}</div></details>`;if(s.gone.length)h+=`<details><summary>仕入先の回答にはあるが、受注の一覧に無い行(${s.gone.length}行・売上済みのはず)</summary><div class="meta">${s.gone.map(x=>esc(`${x.ono} ${x.model} → ${x.ans_s||x.st||''}`)).join('<br>')}</div></details>`;}).replace(/<details>/g,'<details open>');h+=x||'<div class="meta">ありません</div>'}
+  else{h+=sec(()=>{if(s.files.length)h+=`<details ${s.files.some(f=>f.first||!f.sup||f.sup_changed||!f.sum_ok||f.stat.miss)?'open':''}><summary><b>📄 回答のファイルごとの、読み取り</b>(どの仕入先のファイルと判断したか・何行を結んだか)</summary><table class="rd"><tr><th>ファイル</th><th>仕入先(判断のしかた)</th><th>行数</th><th>結んだ</th><th>ほかの拠点</th><th>売上済み</th><th>結べず</th><th>読んだ列・知らせ</th></tr>${s.files.map(f=>`<tr><td>${esc(f.file)}</td><td>${f.sup?`<b>${esc(f.sup.name)}</b><br><small>${f.sup.by==='注番'?`注番で当たった ${f.sup.of}行のうち ${f.sup.n}行が、この仕入先`:'ファイル名から'}</small>`:'<span style="color:#a15c00">分かりません<br><small>注番が無く、ファイル名にも仕入先の名前がありません。ファイル名に仕入先の名前を入れると、ほかの会社の注文と混ざりません</small></span>'}</td><td>${f.n}</td><td>${f.stat.hit}</td><td>${f.stat.other}</td><td>${f.stat.gone}</td><td style="${f.stat.miss?'color:#b00020;font-weight:700':''}">${f.stat.miss}</td><td><small>${f.notes.map(esc).join('<br>')}${f.first?'<br><b style="color:#a15c00">この形のファイルは、初めてです。読んだ列が合っているか、見てください</b>':''}${f.sup_changed?'<br><b style="color:#b00020">前に同じ形のファイルを入れたときと、仕入先が違います</b>':''}${f.sum_ok?'':'<br><b style="color:#b00020">行数が合いません(読み落としの疑い)</b>'}</small></td></tr>`).join('')}</table></details>`;if(s.miss.length)h+=`<details open><summary><b>⚠ 仕入先の回答のうち、どの注文か決められなかった行(${s.miss.length}行)</b></summary><div class="meta">型式の書き方が、うちの型番と違いすぎて、結べませんでした。<b>うちの受注No を入れて「結ぶ」を押すと、その書き方を覚えます</b>(次からは、自動で結びます)。</div><table class="rd"><tr><th>注番</th><th>型式</th><th>個数</th><th>回答</th><th>ファイル</th><th>うちの受注No</th></tr>${s.miss.map(x=>`<tr data-m="${encodeURIComponent(x.model)}"><td>${esc(x.ono)}</td><td>${esc(x.model)}</td><td>${x.qty==null?'':x.qty}</td><td>${esc(x.ans_s||x.st||'')}</td><td>${esc(x.file)}</td><td style="white-space:nowrap"><input style="width:90px" placeholder="受注No"> <button class="mini" onclick="nrLink(this)">結ぶ</button> <small></small></td></tr>`).join('')}</table></details>`;if(s.removed&&s.removed.length)h+=`<div class="meta">🧹 14日より古い回答ファイルを、片づけました(${s.removed.map(esc).join('・')})。中身は覚えているので、回答は消えません。</div>`;}).replace(/<details >|<details open>/,'<details open>');
+   h+=`<div class="meta">受注の一覧: ${s.n_orders}行${s.other?` / ほかの担当・拠点の ${s.other}行は、外しました`:''}${s.last_at?` / 前回の照合: ${esc(s.last_at)}`:''}${s.n_map?` / 覚えている型式の書き方: ${s.n_map}組`:''}</div>`}
+  h+=`</div>`;
  }
  $('out').innerHTML=h;$('save').style.display=$('savex').style.display='';
 }
