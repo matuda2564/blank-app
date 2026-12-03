@@ -283,6 +283,16 @@ def supkey(s):
     return re.sub(r"株式会社|有限会社|\(株\)|\(有\)|㈱|㈲|[\s\-‐ー－_/.,()・]", "", nf(s)).upper()
 
 
+ALIAS = {}   # 覚えたファイル名の言葉 → 仕入先(『三菱納期』→ 立花エレテック、のように、利用者が付けた名前を覚える)。照合のたびに、帳面から読み込む
+
+
+def fstem(f):
+    """ファイル名から、日付・連番・『納期』『回答』などの決まり文句を取った、名前の芯(『三菱納期(2).csv』→『三菱』)"""
+    b = nf(os.path.splitext(os.path.basename(f))[0])
+    b = re.sub(r"\(\d+\)|\d+|納期回答|納期|回答|一覧|未設定|予定|入荷|出荷|リスト|ファイル|コピー|copy", "", b, flags=re.I)
+    return supkey(b)
+
+
 def file_sups(orders, answers):
     """回答のファイルごとに、どの仕入先のものかを決める。①注番で当たった注文の仕入先(多数決) ②ファイル名に仕入先の名前 の順"""
     byno = {}
@@ -304,6 +314,8 @@ def file_sups(orders, answers):
         fk = supkey(os.path.splitext(f)[0])
         c = [k for k in names if len(k) >= 2 and (k in fk or (len(fk) >= 2 and fk in k))]
         if len(c) == 1: out[f] = {"key": c[0], "name": names[c[0]], "by": "ファイル名", "n": 0, "of": 0}; continue
+        ak = ALIAS.get(fstem(f))                      # 前に、同じ名前のファイルを、どの仕入先のものと決めたか(覚えている)
+        if ak and len(fstem(f)) >= 2: out[f] = {"key": ak, "name": names.get(ak, ak), "by": "覚えた名前", "n": 0, "of": 0}; continue
         # 注番も、ファイル名の手がかりも無い → 型式の多数決: 行ごとに、型式(と個数)が合う注文を探し、それが1社だけの行を、その会社の1票とする(2社以上に合う行は、票にしない)
         v, rows_ = {}, [a for a in answers if a["file"] == f]
         for a in rows_:
@@ -576,6 +588,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         book = {n: {"cur": v, "ack": True} for n, v in (last.get("ans") or {}).items()}
     mp = {k: list(v) for k, v in ((last or {}).get("map") or {}).items()}
     ORD.clear(); ORD.update(_order_files(ad, orders, answers)); answers.sort(key=lambda a: ORD.get(a["file"], (0,))[0])   # 古い順(あとの行が、新しい回答)
+    ALIAS.clear(); ALIAS.update((last or {}).get("alias") or {})
     hit, ex = match(orders, answers, mp)
     rows = []
     for o in orders:
@@ -635,6 +648,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         f["first"] = bool(f["n"]) and known is None
         f["sup_changed"] = bool(known and f["sup"] and known != f["sup"]["key"])
         if f.get("sig") and f["sup"]: prof[f["sig"]] = f["sup"]["key"]
+        if f["sup"] and f["sup"]["by"] in ("注番", "型式") and len(fstem(f["file"])) >= 2: ALIAS[fstem(f["file"])] = f["sup"]["key"]   # 中身から会社が決まったファイルの名前を、覚える
     nos_keep = {o["no"] for o in orders}
     shelves = _shelves(ad, answers, ex["fs"], (last or {}).get("sups"), nos_keep)
     removed = _prune(ad, today, ex["fs"]) if (keep and orders and answers) else []
@@ -642,7 +656,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         try:
             with open(lp, "w", encoding="utf-8") as f:
                 json.dump({"at": time.strftime("%Y-%m-%d %H:%M"), "nos": [o["no"] for o in orders],
-                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp, "prof": prof, "sups": shelves,
+                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp, "prof": prof, "sups": shelves, "alias": dict(ALIAS),
                            "info": {o["no"]: {"model": o["model"], "cust": o["cust"], "sup": o["sup"]} for o in orders}}, f, ensure_ascii=False)
         except Exception: pass
     cnt = {k: sum(1 for r in rows if r["status"] == k) for k in order_}
