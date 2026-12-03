@@ -155,9 +155,87 @@ def _find(cells, words, avoid=()):
     return None
 
 
-def read_answers(path):
-    """→ (行の一覧, 知らせ)。見出しを、言葉で探す: 注番 / 型式 / 数量 / 回答(納期)/ 状況 / 相手(取引先名)"""
-    g = grid(path); notes = []
+DOC_EXT = (".pdf", ".png", ".jpg", ".jpeg", ".jfif", ".webp", ".tif", ".tiff", ".bmp")   # PDF・FAXの画像・写真: 読み取って(文字 or OCR)、表にしてから、Excel・CSV と同じ手順へ
+_HW = ("注番", "注文番号", "注文No", "発注番号", "発注No", "貴社注文", "型番", "型式", "商品名", "品名", "品番", "数量", "受注数", "納期", "回答", "出荷予定", "出荷日", "状況", "手配日", "受注日", "取引先", "伝票", "単価", "金額", "備考")
+
+
+_ZH = str.maketrans("况纳货单订号码规额认", "況納貨単訂号碼規額認")   # OCR が、中国語の字体で読むことがある(状况 → 状況)
+
+
+def _is_head(tok):
+    t = re.sub(r"[\s　]", "", nf(tok)).translate(_ZH)
+    return len(t) <= 12 and any(w in t for w in _HW)
+
+
+def grid_from_lines(lines, mode="edge"):
+    """PDF・画像から読んだ行(文字と位置)を、表(行×列)にする。見出しの行(注番・型式・納期 など)を見つけ、その位置を列の位置とする。
+    ページが変わって見出しがもう一度 出たら、そのページの位置で取り直す。列の決め方は3通り(zone=見出しの左端から次の見出しまで / edge=重なりが大きい列 / mid=見出しの中心どうしの中間)"""
+    out, cols = [], None
+    for L in lines:
+        toks = [t for t in (L.get("toks") or []) if nf(t[0]).strip()]
+        if not toks: continue
+        nh = sum(1 for t in toks if _is_head(t[0]))
+        if nh >= 3 and nh >= len(toks) * 0.5:
+            cols = [(re.sub(r"[\s　]", "", nf(t[0])).translate(_ZH), float(t[1]), float(t[2])) for t in toks]
+            if not out: out.append([c[0] for c in cols])
+            continue
+        if cols is None: continue
+        n = len(cols); row = [""] * n; mids = [(c[1] + c[2]) / 2 for c in cols]
+        for t in toks:
+            txt, x0, x1 = nf(t[0]).strip().translate(_ZH), float(t[1]), float(t[2]); xc = (x0 + x1) / 2
+            if mode == "zone": j = max([k for k in range(n) if cols[k][1] <= xc + 0.5] or [0])
+            elif mode == "mid": j = next((k for k in range(n - 1) if xc < (mids[k] + mids[k + 1]) / 2), n - 1)
+            else:
+                ov = [min(x1, c[2]) - max(x0, c[1]) for c in cols]
+                j = max(range(n), key=lambda k: ov[k]) if max(ov) > 0 else min(range(n), key=lambda k: abs(mids[k] - xc))
+            if j < len(out[0]): row[j] = (row[j] + " " + txt).strip()
+        out.append(row)
+    return out
+
+
+def doc_reader(path):
+    """PDF・画像を1つ読んで、行(文字と位置)を返す(文字入りのPDFは そのまま / スキャン・写真は OCR)"""
+    import mc_core as C
+    d = C.read_doc(path, "納期回答")
+    return d.lines, getattr(d, "lines2", None), list(getattr(d, "notes", []) or [])
+
+
+def read_answers(path, reader=None):
+    """→ (行の一覧, 知らせ)。PDF・画像は、列の決め方を3通り × 読み取り2種類 試し、『注番が読めて、回答(日付)も読めた行』がいちばん多い読み方を採る"""
+    if not path.lower().endswith(DOC_EXT): return _read_answers(path, None)
+    l1, l2, dn = (reader or doc_reader)(path); best = None
+    for li, ls in enumerate([l1, l2]):
+        ls = [({"text": l} if isinstance(l, str) else l) for l in (ls or [])]
+        if not ls: continue
+        for m in ("zone", "edge", "mid"):
+            g = grid_from_lines(ls, m)
+            if not g: continue
+            rows, notes = _read_answers(path, g, doc=True)
+            sc = (sum(1 for r in rows if order_nos(r["ono"])[1] and (r["ans"] or r["st"] or r["ans_s"])), sum(1 for r in rows if r["ans"]), sum(1 for r in rows if r["qty"] is not None), len(rows))
+            if best is None or sc > best[0]: best = (sc, rows, notes)
+    if best is None or not best[1]:
+        return [], ["PDF・画像から、表として読めませんでした(見出し『注番・型式・納期(回答)』の行が、見つかりません)。" + ("".join(dn[:1]) if dn else "")]
+    n_all, n_ok = len(best[1]), best[0][0]
+    best[2].append(f"PDF・画像から読みました({n_all}行。うち、注番と回答の両方が読めたのは {n_ok}行)。読み間違いがあり得るので、結んだ行を目で確かめてください")
+    for r in best[1]: r["ocr"] = True
+    return best[1], best[2]
+
+
+def _doc_date(v):
+    """PDF・画像から読んだ日付: 文字の間の空白を取り、『/』を『7』と読み違えた形(20307279 = 2030/2/9)も直して読む"""
+    t = re.sub(r"\s+", "", nf(v)); d = parse_date(t)
+    if d[0] or not t: return d
+    for m in (re.fullmatch(r"(20\d\d)[7/1|lI](\d{1,2})[7/1|lI](\d{1,2})", t),):
+        if m:
+            try:
+                x = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))); return x.isoformat(), f"{x.year}/{x.month}/{x.day}"
+            except Exception: pass
+    return d
+
+
+def _read_answers(path, g_doc, doc=False):
+    """見出しを、言葉で探す: 注番 / 型式 / 数量 / 回答(納期)/ 状況 / 相手(取引先名)"""
+    g = g_doc if g_doc is not None else grid(path); notes = []
     hi = ix = None
     for i, r in enumerate(g[:30]):
         cells = [nf(c) for c in r]
@@ -179,8 +257,8 @@ def read_answers(path):
         def c(k): return r[ix[k]] if ix.get(k) is not None and ix[k] < len(r) else ""
         model = nf(c("model"))
         if not model: continue
-        a_d, a_s = parse_date(c("ans")); st = nf(c("st"))
-        out.append({"od": parse_date(c("od"))[0] if ix.get("od") is not None else "", "ono": nf(c("ono")), "model": model, "qty": fnum(c("qty")), "ans": a_d, "ans_s": a_s, "st": st, "to": nf(c("to")), "file": os.path.basename(path)})
+        a_d, a_s = (_doc_date if doc else parse_date)(c("ans")); st = nf(c("st"))
+        out.append({"od": parse_date(c("od"))[0] if ix.get("od") is not None else "", "ono": re.sub(r"\s+", "", nf(c("ono"))) if doc else nf(c("ono")), "model": model, "qty": fnum(c("qty")), "ans": a_d, "ans_s": a_s, "st": st, "to": nf(c("to")), "file": os.path.basename(path)})
     return out, notes
 
 
@@ -471,7 +549,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
         if a:
-            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
@@ -485,6 +563,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if a and not a["sure"]: r["flags"].append("CHECK")                              # 結び方に自信が無い(型式の書き方が違う・番号なし)
         if a and not a["qty_ok"]: r["flags"].append("QTY")
         if a and a.get("supdiff"): r["flags"].append("SUPDIFF")
+        if a and a.get("ocr") and not a.get("kept"): r["flags"].append("OCR")
         key = o["no"]; cur = sup_ans or sup_s or ""
         if last is not None and b is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
         if a:
