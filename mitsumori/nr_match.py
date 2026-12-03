@@ -276,13 +276,37 @@ def _learn(mp, amodel, omodel):
     if ka and ko and ka != ko and ko not in mp.setdefault(ka, []): mp[ka].append(ko)
 
 
+def fdate(path):
+    """回答ファイルの『いつのものか』→ (時刻, 決め方)。①ファイル名の日付(20261203・2026-12-03・261203)②Excel の中の保存日時 ③ファイルの更新日時 の順。
+    アプリに入れた順番では決めない(3回分をまとめて入れても、古い・新しいを取り違えないため)"""
+    try: mt = os.path.getmtime(path)
+    except Exception: mt = 0
+    b = nf(os.path.splitext(os.path.basename(path))[0])
+    for m in list(re.finditer(r"(?<!\d)(20\d\d)[-_./年]?(\d{1,2})[-_./月]?(\d{1,2})(?!\d)", b)) + list(re.finditer(r"(?<!\d)(\d\d)(\d\d)(\d\d)(?!\d)", b)):
+        try:
+            y = int(m.group(1)); y = y + 2000 if y < 100 else y
+            d = datetime.datetime(y, int(m.group(2)), int(m.group(3)))
+            if 2015 <= y <= 2099: return d.timestamp() + (mt % 86400) / 100000.0, "ファイル名の日付"
+        except Exception: pass
+    if path.lower().endswith((".xlsx", ".xlsm")):
+        try:
+            import zipfile
+            with zipfile.ZipFile(path) as z: core = z.read("docProps/core.xml").decode("utf-8", "replace")
+            m = re.search(r"<dcterms:modified[^>]*>([^<]+)<", core)
+            if m:
+                d = datetime.datetime.fromisoformat(m.group(1).strip().replace("Z", "+00:00"))
+                if d.year >= 2015: return d.timestamp(), "Excelの保存日時"
+        except Exception: pass
+    return mt, "ファイルの更新日時"
+
+
 KEEP_GEN = 3     # 仕入先ごとに、残す回答ファイルの数(新しい順。4つ目からは、古いものが消える)
 
 
 def _prune(ad, today, fs_of=None):
     """仕入先ごとの棚: その仕入先のファイルは、新しい順に KEEP_GEN 個だけ残す。どの仕入先か分からないファイルは、KEEP_DAYS 日で片づける(いちばん新しい1つは残す)"""
     try:
-        fs = sorted((os.path.join(ad, f) for f in os.listdir(ad)), key=os.path.getmtime)
+        fs = sorted((os.path.join(ad, f) for f in os.listdir(ad)), key=lambda p: fdate(p)[0])
     except Exception: return []
     out, fs_of, shelf, rest = [], fs_of or {}, {}, []
     for p in fs:
@@ -304,9 +328,7 @@ def _shelves(ad, answers, fs_of, old, nos_now):
     groups = {}
     for f, s_ in fs_of.items(): groups.setdefault(s_["key"], {"name": s_["name"], "files": []})["files"].append(f)
     for k, g in groups.items():
-        def mt(f):
-            try: return os.path.getmtime(os.path.join(ad, f))
-            except Exception: return 0
+        def mt(f): return fdate(os.path.join(ad, f))[0]
         fl = sorted(g["files"], key=mt, reverse=True); new = fl[0]
         sig = f"{new}|{int(mt(new))}"
         rows = {f'{a["ono"]}|{mkey(a["model"])}': {"cur": a["ans"] or a["ans_s"] or a["st"] or "", "no": a.get("no", ""), "model": a["model"], "ono": a["ono"]} for a in byfile.get(new, [])}
@@ -314,7 +336,7 @@ def _shelves(ad, answers, fs_of, old, nos_now):
         if o.get("sig") == sig: prev_rows, dropped = o.get("prev_rows") or {}, None      # 同じファイルのまま(新しいのは届いていない)
         else: prev_rows = o.get("rows") or {}
         dropped = [dict(v, key=kk) for kk, v in prev_rows.items() if kk not in rows and v.get("no") in nos_now]   # 前のファイルには在ったのに、今回のファイルから消えた(注文は、まだ残っている)
-        gens = [{"file": f, "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(mt(f))), "n": len(byfile.get(f, []))} for f in fl[:KEEP_GEN]]
+        gens = [{"file": f, "at": time.strftime("%Y-%m-%d", time.localtime(mt(f))), "by": fdate(os.path.join(ad, f))[1], "n": len(byfile.get(f, []))} for f in fl[:KEEP_GEN]]
         out[k] = {"name": g["name"], "sig": sig, "rows": rows, "prev_rows": prev_rows, "gens": gens, "dropped": dropped}
     for k, o in old.items():                      # 今回ファイルが入っていない仕入先の棚も、消さない
         if k not in out: out[k] = dict(o, absent=True)
@@ -356,7 +378,19 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     out = {"vendor": name or os.path.basename(vdir), "pairs": [], "warnings": [], "seconds": 0}
     od, ad = os.path.join(vdir, roles[0]), os.path.join(vdir, roles[1])
     ofs = [os.path.join(od, f) for f in sorted(os.listdir(od))] if os.path.isdir(od) else []
-    afs = sorted([os.path.join(ad, f) for f in os.listdir(ad)], key=lambda p: os.path.getmtime(p)) if os.path.isdir(ad) else []   # 古い順(あとのファイルが、新しい回答)
+    afs = sorted([os.path.join(ad, f) for f in os.listdir(ad)], key=lambda p: fdate(p)[0]) if os.path.isdir(ad) else []   # 古い順(あとのファイルが、新しい回答)
+    dup = []
+    if keep:                                              # 同じ中身のファイルを2回入れても、1つとして扱う(棚の3つを、同じもので埋めない)
+        import hashlib
+        seen = {}
+        for p in list(afs):
+            try:
+                with open(p, "rb") as f: h = hashlib.sha1(f.read()).hexdigest()
+            except Exception: continue
+            if h in seen:
+                try: os.remove(p); afs.remove(p); dup.append(os.path.basename(p))
+                except Exception: pass
+            else: seen[h] = p
     orders, answers, files = [], [], []
     for k, p in enumerate(ofs):
         try: r, notes = read_orders(p)
@@ -452,7 +486,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     out["nr"] = {"rows": rows, "count": cnt, "files": files, "n_orders": len(orders), "n_answers": len(answers), "other": ex["other"],
                  "gone": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["gone"]],
                  "miss": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["miss"]],
-                 "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today, "removed": removed,
+                 "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today, "removed": removed, "dup": dup,
                  "sups": [{"name": v["name"], "gens": v.get("gens") or [], "dropped": v.get("dropped") or [], "absent": bool(v.get("absent")),
                            "noans": sum(1 for r in rows if r["status"] == "NOANS" and supkey(r["sup"]) == k), "orders": sum(1 for r in rows if supkey(r["sup"]) == k)} for k, v in shelves.items()], "n_map": sum(len(v) for v in mp.values())}
     return out
