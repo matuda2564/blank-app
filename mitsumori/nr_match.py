@@ -327,6 +327,7 @@ def file_sups(orders, answers):
     return out
 
 
+ROWC = {}    # 今回の照合で見た、回答の行の目印 → 当てはまりうる注文(人が決めるときに、そのときの状況として一緒に覚える)
 PINS = {}    # 人が決めた結び方(回答の行の目印 → 受注No)。『要確認』に人が答えたものを覚えて、次からは、同じ行を迷わずそこへ結ぶ。照合のたびに、帳面から読み込む
 
 
@@ -347,14 +348,24 @@ def match(orders, answers, mp=None):
     fs = file_sups(orders, answers); stat = {}
     hit = {}          # id(order) → 回答
     gone, other, loose, miss, odd = [], 0, [], [], []
+    npk = {}
+    for a in answers:
+        k = (a["file"], pinkey(a, (fs.get(a["file"]) or {}).get("key"))); npk[k] = npk.get(k, 0) + 1
+    ROWC.clear()
     for a in answers:
         pre, nos = order_nos(a["ono"]); st_ = stat.setdefault(a["file"], {"hit": 0, "other": 0, "gone": 0, "miss": 0}); fsup = (fs.get(a["file"]) or {}).get("key")
-        a["pk"] = pinkey(a, fsup); pn = PINS.get(a["pk"])
-        if pn and byno.get(pn):                            # 前に、人が『この行は、この注文』と決めた → そのとおりに結ぶ
-            o = byno[pn][0]
-            hit[id(o)] = dict(a, how="人が決めた", score=1.0, qty_ok=(a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]), sure=True, supdiff=False, numodd=False, pinned=True)
-            st_["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]; continue
+        a["pk"] = pinkey(a, fsup)
         if pre and tans and pre not in tans: a["cat"] = "other"; other += 1; st_["other"] += 1; continue          # ほかの営業担当・ほかの拠点の分
+        a["cands"] = sorted(o["no"] for o in orders if msim(a["model"], o["model"]) >= 0.85 and (a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]))   # この行が当てはまりうる注文(型式と個数が同じ)。人が決めたときの『状況』として覚える
+        ROWC[a["pk"]] = a["cands"]; pn = PINS.get(a["pk"])
+        if isinstance(pn, dict) and byno.get(pn.get("no")):
+            # 前に、人が『この行は、この注文』と決めた。使ってよいのは、状況が、決めたときと同じときだけ:
+            #   ①当てはまりうる注文の顔ぶれが同じ(同じ型式の注文が、新しく増えていない・減っていない)②このファイルに、同じ行が1つだけ
+            if pn.get("cands") == a["cands"] and npk.get((a["file"], a["pk"]), 0) == 1:
+                o = byno[pn["no"]][0]
+                hit[id(o)] = dict(a, how="人が決めた", score=1.0, qty_ok=(a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]), sure=True, supdiff=False, numodd=False, pinned=True)
+                st_["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]; continue
+            a["reask"] = True                              # 状況が変わった → 覚えた答えは使わず、もう一度 人に聞く
         cand = [o for n in nos for o in byno.get(n, [])]
         how = "注番"
         if not cand and pre and nos:
@@ -539,7 +550,7 @@ def ack(vdir, nos, on=True):
         if not on and not b.get("chg"): continue
         b["ack"] = bool(on); n += 1
         pk = (b.get("a") or {}).get("pk")
-        if pk and on: last.setdefault("pins", {})[pk] = no        # 『確認した』= この行は、この注文で合っている → 次からは、要確認を出さずに結ぶ
+        if pk and on: last.setdefault("pins", {})[pk] = {"no": no, "cands": (last.get("rowc") or {}).get(pk)}        # 『確認した』= この行は、この注文で合っている → 次からは、要確認を出さずに結ぶ
         if on and (b.get("a") or {}).get("model") and (info.get(no) or {}).get("model"): _learn(mp, b["a"]["model"], info[no]["model"])
     if n:
         with open(lp, "w", encoding="utf-8") as f: json.dump(last, f, ensure_ascii=False)
@@ -556,7 +567,7 @@ def pin(vdir, pk, no):
     if not pk: return False
     if not no: pins.pop(pk, None)
     elif no in (last.get("info") or {}):
-        pins[pk] = no
+        pins[pk] = {"no": no, "cands": (last.get("rowc") or {}).get(pk)}
         bk = last.get("book") or {}
         for n in [n for n, b in bk.items() if n != no and (b.get("a") or {}).get("pk") == pk]: bk.pop(n)   # 付け替え前の注文に残っている、同じ回答は消す
     else: return False
@@ -647,7 +658,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
         if a:
-            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep", "dupsup", "pinned", "pk")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep", "dupsup", "pinned", "pk", "reask")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
@@ -666,6 +677,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if a and a.get("numrep"): r["flags"].append("NUMREP")
         if a and a.get("dupsup"): r["flags"].append("DUPSUP")
         if a and a.get("pinned"): r["flags"].append("PINNED")
+        if a and a.get("reask") and not a.get("kept"): r["flags"].append("REASK")
         if a and a.get("ocr") and not a.get("kept"): r["flags"].append("OCR")
         key = o["no"]; cur = sup_ans or sup_s or ""
         if last is not None and b is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
@@ -704,7 +716,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         try:
             with open(lp, "w", encoding="utf-8") as f:
                 json.dump({"at": time.strftime("%Y-%m-%d %H:%M"), "nos": [o["no"] for o in orders],
-                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp, "prof": prof, "sups": shelves, "alias": dict(ALIAS), "pins": {k: v for k, v in PINS.items() if v in nos_keep},
+                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp, "prof": prof, "sups": shelves, "alias": dict(ALIAS), "pins": {k: v for k, v in PINS.items() if isinstance(v, dict) and v.get("no") in nos_keep}, "rowc": dict(ROWC),
                            "info": {o["no"]: {"model": o["model"], "cust": o["cust"], "sup": o["sup"]} for o in orders}}, f, ensure_ascii=False)
         except Exception: pass
     cnt = {k: sum(1 for r in rows if r["status"] == k) for k in order_}

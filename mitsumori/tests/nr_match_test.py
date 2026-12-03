@@ -290,6 +290,20 @@ f14("2030/1/16"); ad14 = _ad; r = M.run(root15, "t")["nr"]; by = {x["no"]: x for
 chk("要確認: 合っている →『確認した』で覚える", "DUPSUP" in by["1000003"]["flags"] and M.ack(root15, ["1000003"]) == 1)
 r = M.run(root15, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("要確認: 確認したあとは、同じ行に『要確認』を出さない", "DUPSUP" not in by["1000003"]["flags"] and "PINNED" in by["1000003"]["flags"] and by["1000003"]["a"]["ans"] == "2030-01-16", by["1000003"]["flags"])
+# 覚えた答えを使ってよいのは、状況が同じときだけ。同じ型式の注文が増えたら、もう一度 聞く
+build(root15, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05"), O("1000030", "AB-300", 5, "甲商事", "", "2030/06/06")])    # 甲商事に、同じ型式・同じ個数の注文が、もう1つ増えた
+r = M.run(root15, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("覚えた答え: 同じ型式の注文が増えたら、自動では結ばない(もう一度 人に聞く)", "PINNED" not in by["1000003"]["flags"] and not (by["1000030"]["a"] and by["1000030"]["a"].get("pinned")) and (len(r["miss"]) == 1 or "REASK" in by["1000003"]["flags"] or "REASK" in by["1000030"]["flags"]), (by["1000003"]["flags"], by["1000030"]["flags"], r["miss"]))
+build(root15, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")])                                                    # 元の状況に戻る(増えた注文が、売上で消えた)
+r = M.run(root15, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("覚えた答え: 状況が元に戻れば、また覚えた答えで結ぶ", "PINNED" in by["1000003"]["flags"], by["1000003"]["flags"])
+build(root15, [x for x in ORD if x[0] != "1000003"] + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")])                    # 覚えた先の注文(1000003)が、売上で消えた
+r = M.run(root15, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("覚えた答え: 覚えた先の注文が消えたら、覚えも消える(よその会社の注文へ、勝手に付け替えない)", not json.load(open(os.path.join(root15, "_last_nr.json"), encoding="utf-8"))["pins"] and by["1000020"]["a"] is None, by["1000020"]["a"])
+with open(os.path.join(ad15, "未設定.csv"), "a", encoding="cp932", newline="") as fh: csv.writer(fh).writerow(["AB-200 2P 5A", 1, "2030/2/20"])   # 同じ行(AB-200×1)が、ファイルに2つ
+r0 = M.run(root15, "t")["nr"]; M.ack(root15, ["1000002"]); r = M.run(root15, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("覚えた答え: ファイルに同じ行が2つあるときは、覚えた答えを使わない", "PINNED" not in by["1000002"]["flags"], by["1000002"]["flags"])
+
 # 会社が分からないファイルに、人が会社を決める
 root16 = os.path.join(tmp, "v16"); ad16 = build(root16, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")])
 with open(os.path.join(ad16, "山田さんから.csv"), "w", encoding="cp932", newline="") as fh:
