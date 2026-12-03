@@ -221,13 +221,26 @@ root9 = os.path.join(tmp, "v9"); ad9 = build(root9, ORD)
 with open(os.path.join(ad9, "甲商事.csv"), "w", encoding="cp932", newline="") as fh:
     w = csv.writer(fh); w.writerow(["客先注番", "型番", "受注数", "受注回答"])
     w.writerow(["551-1000002", "AB-100 3P 10A", 2, "2030/1/18"])      # 1000001 の品物なのに、注番を 1000002 と書いてきた(1000002 は、まるで違う型式)
+    w.writerow(["551-1000004", "DOKONIMO-NAI 9", 1, "2030/1/19"])     # 注番は 1000004 だが、型式が、どの注文とも合わない
     w.writerow(["551-1000099", "AB-300", 5, "2030/1/20"])             # 1000003 の品物なのに、一覧に無い注番を書いてきた
     w.writerow(["551-1000098", "NAI-0", 9, "2030/1/21"])              # 一覧に無い注番・型式も無い = ほんとうに売上済み
 r = M.run(root9, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
-chk("注番は合うが型式がまるで違う → 黙って結ばず、赤い印", "NUMODD" in by["1000002"]["flags"] and "CHECK" in by["1000002"]["flags"], by["1000002"]["flags"])
+chk("注番が違う注文を指している → 同じ仕入先の、型式と個数が合う注文へ、印つきで結ぶ", by["1000001"]["a"]["ans"] == "2030-01-18" and "NUMREP" in by["1000001"]["flags"] and by["1000002"]["a"] is None, (by["1000001"]["a"], by["1000002"]["a"]))
+chk("注番は合うが、型式がどの注文とも合わない → 黙って結ばず、赤い印", "NUMODD" in by["1000004"]["flags"] and "CHECK" in by["1000004"]["flags"], by["1000004"]["flags"])
 chk("注番の書き間違いは、対応表に覚えない", not json.load(open(os.path.join(root9, "_last_nr.json"), encoding="utf-8"))["map"])
 chk("注番が一覧に無い → 型式と個数が同じ注文が1つだけなら、印つきで結ぶ", by["1000003"]["a"] and by["1000003"]["a"]["ans"] == "2030-01-20" and "NUMGONE" in by["1000003"]["flags"] and "CHECK" in by["1000003"]["flags"], by["1000003"])
 chk("注番が一覧に無く、同じ注文も無い → 売上済みのまま", len(r["gone"]) == 1 and r["gone"][0]["model"] == "NAI-0" and r["files"][0]["sum_ok"], (r["gone"], r["files"][0]["stat"]))
+
+# ---- 仕入先が、何品目かを、1つの注番にまとめて書いてきたとき(めぐみさんの話: 5品目なのに、注番は1つだけ) ----
+root10 = os.path.join(tmp, "v10"); ad10 = build(root10, ORD)
+with open(os.path.join(ad10, "甲商事.csv"), "w", encoding="cp932", newline="") as fh:
+    w = csv.writer(fh); w.writerow(["客先注番", "型番", "受注数", "受注回答"])
+    w.writerow(["551-1000001", "AB-100 3P 10A", 2, "2030/1/18"]); w.writerow(["551-1000001", "AB-200 2P 5A", 1, "2030/2/1"]); w.writerow(["551-1000001", "AB-300", 5, "2030/1/15"]); w.writerow(["551-1000001", "MSO-T10 2.2 200V", 1, "2030/2/2"])
+    w.writerow(["551-1000001", "KK-7 100V", 4, "2030/3/3"])           # これは 丙産業 の注文と同じ型式(甲商事の注文には無い)
+r = M.run(root10, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("まとめ注番: 1行目は、その注番の注文に、ふつうに結ぶ", by["1000001"]["a"]["ans"] == "2030-01-18" and "NUMODD" not in by["1000001"]["flags"] and "NUMREP" not in by["1000001"]["flags"], by["1000001"])
+chk("まとめ注番: ほかの行は、同じ仕入先の注文から、型式と個数で結ぶ(印つき)", by["1000002"]["a"]["ans"] == "2030-02-01" and by["1000003"]["a"]["ans"] == "2030-01-15" and by["1000004"]["a"]["ans"] == "2030-02-02" and all("NUMREP" in by[k]["flags"] for k in ("1000002", "1000003", "1000004")), [(k, (by[k]["a"] or {}).get("ans"), by[k]["flags"]) for k in ("1000002", "1000003", "1000004")])
+chk("まとめ注番: よその仕入先の注文には結ばず、ちゃんと合っている1行目も上書きしない(結べなかった行に出す)", by["1000007"]["a"] is None and len(r["miss"]) == 1 and r["files"][0]["sum_ok"], (by["1000007"]["a"], r["miss"], r["files"][0]["stat"]))
 
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
