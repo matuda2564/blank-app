@@ -339,11 +339,21 @@ def match(orders, answers, mp=None):
         if len(top) > 1 and how != "注番": miss.append(a); st_["miss"] += 1; continue       # 番号なしで、ひとつに決まらないものは、結ばない
         sc, o = top[0]
         rec = dict(a, how=how, score=sc, qty_ok=(a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]),
-                   sure=(sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ())) or (how == "注番" and sc >= 0.85) or (how == "注番" and len(nos) == 1 and len(byno.get(nos[0], [])) == 1))
+                   sure=(sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ())) or (how == "注番" and sc >= 0.85) or (how == "注番" and sc >= 0.6 and len(nos) == 1 and len(byno.get(nos[0], [])) == 1))
+        rec["numodd"] = how == "注番" and sc < 0.6          # 注番は一覧にあるが、型式がまるで違う(仕入先が、注番を書き間違えた疑い)
         rec["supdiff"] = bool(fsup and o["sup"] and supkey(o["sup"]) != fsup)      # このファイルの仕入先と、注文の仕入先が違う
         if rec["supdiff"] or (how != "注番" and not fsup and not (sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ()))): rec["sure"] = False
         hit[id(o)] = rec; st_["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]
         if how != "注番": loose.append(rec)
+    # 注番が一覧に無い回答(売上済みのはず)を、もう一度 見る: 仕入先が注番を書き間違えただけなら、まだ回答の無い注文の中に、型式も個数も同じものが、ちょうど1つ あるはず
+    for a in list(gone):
+        fsup = (fs.get(a["file"]) or {}).get("key")
+        if not (a["ans"] or a["st"]) or a["qty"] is None: continue
+        c = [o for o in orders if id(o) not in hit and (not fsup or supkey(o["sup"]) == fsup) and o["qty"] == a["qty"] and sim(a, o) >= 0.85]
+        if len(c) != 1: continue
+        o = c[0]
+        hit[id(o)] = dict(a, how="型式と個数(注番が一覧に無い)", score=sim(a, o), qty_ok=True, sure=False, supdiff=False, numodd=False, numgone=True)
+        gone.remove(a); stat[a["file"]]["gone"] -= 1; stat[a["file"]]["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]
     return hit, {"gone": gone, "other": other, "miss": miss, "fs": fs, "stat": stat}
 
 
@@ -549,7 +559,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
         if a:
-            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
@@ -563,6 +573,8 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if a and not a["sure"]: r["flags"].append("CHECK")                              # 結び方に自信が無い(型式の書き方が違う・番号なし)
         if a and not a["qty_ok"]: r["flags"].append("QTY")
         if a and a.get("supdiff"): r["flags"].append("SUPDIFF")
+        if a and a.get("numodd"): r["flags"].append("NUMODD")
+        if a and a.get("numgone"): r["flags"].append("NUMGONE")
         if a and a.get("ocr") and not a.get("kept"): r["flags"].append("OCR")
         key = o["no"]; cur = sup_ans or sup_s or ""
         if last is not None and b is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
