@@ -238,7 +238,7 @@ function xlsxSheets(){
 $('savex').onclick=async()=>{try{const r=await api('/api/savexlsx',{method:'POST',body:JSON.stringify({name:MODES[MODE].title.replace(/[((].*$/,'').trim(),sheets:xlsxSheets()})});alert('デスクトップに保存しました:\n'+r.path)}catch(e){alert('保存できませんでした: '+e.message)}};
 /* ---------- 納期回答の突き合わせ ---------- */
 let NRR=null,NRQ='',NRV='new',NRALL=false,NRS='';
-const NRF={LATE:['⏰ 希望日に間に合わない','#b00020'],OVERDUE:['⚠ 回答が無いまま、希望日を過ぎた','#b00020'],CHECK:['型式の書き方が違う(目で確認)','#a15c00'],QTY:['個数が違う','#a15c00'],UPDATED:['🔴 前回から変わった','#b00020'],NEWORDER:['新しい注文','#555'],SUPDIFF:['⚠ この回答ファイルの仕入先と、注文の仕入先が違う','#b00020'],OCR:['📷 PDF・写真から読んだ回答(目で確認)','#a15c00']};
+const NRF={LATE:['⏰ 希望日に間に合わない','#b00020'],OVERDUE:['⚠ 回答が無いまま、希望日を過ぎた','#b00020'],CHECK:['型式の書き方が違う(目で確認)','#a15c00'],QTY:['個数が違う','#a15c00'],UPDATED:['🔴 前回から変わった','#b00020'],NEWORDER:['新しい注文','#555'],SUPDIFF:['⚠ この回答ファイルの仕入先と、注文の仕入先が違う','#b00020'],OCR:['📷 PDF・写真から読んだ回答(目で確認)','#a15c00'],NUMODD:['⚠ 注番は合うのに、型式がまるで違う(仕入先の、注番の書き間違いかも)','#b00020'],NUMGONE:['⚠ 注番は一覧に無いが、型式と個数が同じ注文に結んだ(注番の書き間違いかも・目で確認)','#b00020']};
 const nrKey=r=>dkey('nr',r.no,r.status,(r.a&&(r.a.ans||r.a.st))||'');
 function nrChk(r){const k=nrKey(r),on=SHDONE.has(k);return `<label class="chk"><input type="checkbox" ${on?'checked':''} data-k="${encodeURIComponent(k)}" onchange="shDone(this);setTimeout(nrDraw,400)"> 確認した</label>`}
 async function nrLink(b){const tr=b.closest('tr'),no=tr.querySelector('input').value.trim();if(!no)return;b.disabled=true;let ok=false;try{ok=(await api('/api/nrlink',{method:'POST',body:JSON.stringify({model:decodeURIComponent(tr.dataset.m),no})})).ok}catch(e){}
