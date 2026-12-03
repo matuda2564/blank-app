@@ -166,6 +166,7 @@ def read_answers(path):
             hi = i; ix = {"model": m, "ono": o, "ans": a, "qty": _find(cells, ("受注数", "数量", "数")), "st": _find(cells, ("状況", "状態", "ステータス")),
                           "to": _find(cells, ("取引先名", "得意先", "お客様")), "want": _find(cells, ("納期",), avoid=("回答",))}
             if ix["want"] == a: ix["want"] = None
+            notes.append("sig=" + "|".join(c for c in cells if c)[:300])
             notes.append(f"読んだ列: 注番={cells[o] if o is not None else '(無し)'} / 型式={cells[m]} / 回答={cells[a]}" + (f" / 状況={cells[ix['st']]}" if ix["st"] is not None else ""))
             break
     if hi is None: return [], ["納期回答として読めませんでした(型式・回答(納期)の見出しが、見つかりません)"]
@@ -195,6 +196,35 @@ def order_nos(s):
     return pre, nos
 
 
+def supkey(s):
+    """仕入先の名前を、比べるための形に((株)・株式会社・空白・記号を外す)"""
+    return re.sub(r"株式会社|有限会社|\(株\)|\(有\)|㈱|㈲|[\s\-‐ー－_/.,()・]", "", nf(s)).upper()
+
+
+def file_sups(orders, answers):
+    """回答のファイルごとに、どの仕入先のものかを決める。①注番で当たった注文の仕入先(多数決) ②ファイル名に仕入先の名前 の順"""
+    byno = {}
+    for o in orders: byno.setdefault(o["no"], []).append(o)
+    vote, names = {}, {}
+    for o in orders:
+        if o["sup"]: names[supkey(o["sup"])] = o["sup"]
+    for a in answers:
+        pre, nos = order_nos(a["ono"])
+        for o in (o for n in nos for o in byno.get(n, [])):
+            if o["sup"] and msim(a["model"], o["model"]) >= 0.6:
+                v = vote.setdefault(a["file"], {}); v[supkey(o["sup"])] = v.get(supkey(o["sup"]), 0) + 1
+    out = {}
+    for f in {a["file"] for a in answers}:
+        v = vote.get(f) or {}
+        if v:
+            k, n = max(v.items(), key=lambda x: x[1])
+            if n >= 0.6 * sum(v.values()): out[f] = {"key": k, "name": names.get(k, k), "by": "注番", "n": n, "of": sum(v.values())}; continue
+        fk = supkey(os.path.splitext(f)[0])
+        c = [k for k in names if len(k) >= 2 and (k in fk or (len(fk) >= 2 and fk in k))]
+        if len(c) == 1: out[f] = {"key": c[0], "name": names[c[0]], "by": "ファイル名", "n": 0, "of": 0}
+    return out
+
+
 def match(orders, answers, mp=None):
     """回答の1行ずつを、受注の1行に結ぶ。同じ受注に、何行も当たったら、いちばん新しい(あとのファイル・あとの行)を採る"""
     byno = {}
@@ -204,32 +234,35 @@ def match(orders, answers, mp=None):
     def sim(a, o):
         if mkey(o["model"]) in mp.get(mkey(a["model"]), ()): return 1.0      # 前に結んだ(覚えている)書き方
         return max(msim(a["model"], o["model"]), msim(a["model"], o.get("nmodel", "")))
+    fs = file_sups(orders, answers); stat = {}
     hit = {}          # id(order) → 回答
     gone, other, loose, miss = [], 0, [], []
     for a in answers:
-        pre, nos = order_nos(a["ono"])
-        if pre and tans and pre not in tans: other += 1; continue          # ほかの営業担当・ほかの拠点の分
+        pre, nos = order_nos(a["ono"]); st_ = stat.setdefault(a["file"], {"hit": 0, "other": 0, "gone": 0, "miss": 0}); fsup = (fs.get(a["file"]) or {}).get("key")
+        if pre and tans and pre not in tans: other += 1; st_["other"] += 1; continue          # ほかの営業担当・ほかの拠点の分
         cand = [o for n in nos for o in byno.get(n, [])]
         how = "注番"
         if not cand and pre and nos:
-            gone.append(a); continue                                       # 番号は自分の分だが、一覧に無い = 売上済み(正常)
+            gone.append(a); st_["gone"] += 1; continue                                       # 番号は自分の分だが、一覧に無い = 売上済み(正常)
         if not cand:                                                        # 番号が無い → 型式と個数だけで探す
-            cand = orders; how = "型式と個数"
+            cand = [o for o in orders if supkey(o["sup"]) == fsup] if fsup else orders; how = "型式と個数"   # どの仕入先のファイルか分かっていれば、その仕入先の注文だけから探す
         scored = sorted(((sim(a, o), o) for o in cand), key=lambda x: -x[0])
         best = [x for x in scored if x[0] >= (0.6 if how == "注番" else 0.85)]
         if len(nos) == 1 and how == "注番" and len(cand) == 1 and not best: best = [(scored[0][0], cand[0])]   # 番号がぴったり1件なら、型式の書き方が違っても結ぶ(印をつける)
-        if not best: miss.append(a); continue
+        if not best: miss.append(a); st_["miss"] += 1; continue
         top = [x for x in best if x[0] >= best[0][0] - 0.001]
         if len(top) > 1:
             q = [x for x in top if a["qty"] is not None and x[1]["qty"] == a["qty"]]
             if len(q) >= 1: top = q
-        if len(top) > 1 and how != "注番": miss.append(a); continue       # 番号なしで、ひとつに決まらないものは、結ばない
+        if len(top) > 1 and how != "注番": miss.append(a); st_["miss"] += 1; continue       # 番号なしで、ひとつに決まらないものは、結ばない
         sc, o = top[0]
         rec = dict(a, how=how, score=sc, qty_ok=(a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]),
                    sure=(sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ())) or (how == "注番" and sc >= 0.85) or (how == "注番" and len(nos) == 1 and len(byno.get(nos[0], [])) == 1))
-        hit[id(o)] = rec
+        rec["supdiff"] = bool(fsup and o["sup"] and supkey(o["sup"]) != fsup)      # このファイルの仕入先と、注文の仕入先が違う
+        if rec["supdiff"] or (how != "注番" and not fsup and not (sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ()))): rec["sure"] = False
+        hit[id(o)] = rec; st_["hit"] += 1
         if how != "注番": loose.append(rec)
-    return hit, {"gone": gone, "other": other, "miss": miss}
+    return hit, {"gone": gone, "other": other, "miss": miss, "fs": fs, "stat": stat}
 
 
 KEEP_DAYS = 14   # 仕入先の回答ファイルを、残す日数(中身は帳面に写してあるので、古いものは消す。いちばん新しい1つは、消さない)
@@ -300,7 +333,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if progress: progress(len(ofs) + k + 1, len(ofs) + len(afs))
         try: r, notes = read_answers(p)
         except Exception as e: r, notes = [], [f"読めませんでした({type(e).__name__})"]
-        answers += r; files.append({"file": os.path.basename(p), "n": len(r), "notes": notes})
+        answers += r; files.append({"file": os.path.basename(p), "n": len(r), "notes": [n for n in notes if not n.startswith("sig=")], "sig": next((n[4:] for n in notes if n.startswith("sig=")), "")})
         if not r:
             for n in notes: out["warnings"].append(f"「{os.path.basename(p)}」: {n}")
     today = datetime.date.today().isoformat()
@@ -325,7 +358,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
         if a:
-            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
@@ -338,17 +371,19 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not eff and o["want"] and o["want"] < today: r["flags"].append("OVERDUE")   # 回答が無いまま、希望日を過ぎている
         if a and not a["sure"]: r["flags"].append("CHECK")                              # 結び方に自信が無い(型式の書き方が違う・番号なし)
         if a and not a["qty_ok"]: r["flags"].append("QTY")
+        if a and a.get("supdiff"): r["flags"].append("SUPDIFF")
         key = o["no"]; cur = sup_ans or sup_s or ""
         if last is not None and b is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
         if a:
             nb = dict(b or {})
             if (b or {}).get("cur", "") != cur:            # 仕入先の回答が、変わった・新しく来た → 『確認した』を押すまで、赤枠のまま
+                if b is not None: nb["hist"] = ((b.get("hist") or []) + [{"v": b.get("cur", ""), "to": b.get("chg", "")}])[-3:]   # 前の回答を、3回分まで覚える
                 nb.update(prev=(b or {}).get("cur", ""), chg=today, ack=(last is None or (not cur and not (b or {}).get("cur"))))
             nb["cur"] = cur
             nb["a"] = {k: r["a"][k] for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono")}
             book[key] = nb
             if not nb.get("ack", True): r["flags"].append("UPDATED")
-            r["a"]["prev"] = nb.get("prev", ""); r["a"]["chg"] = nb.get("chg", "")
+            r["a"]["prev"] = nb.get("prev", ""); r["a"]["chg"] = nb.get("chg", ""); r["a"]["hist"] = nb.get("hist") or []
             if a.get("how") == "注番" and a.get("sure") and a.get("score", 0) < 1 and len(order_nos(a.get("ono") or "")[1]) == 1:
                 _learn(mp, a["model"], o["model"])        # 注番がぴったり1件で結べた書き方は、覚える
         rows.append(r)
@@ -358,13 +393,21 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     if last is not None:
         nos_now = {o["no"] for o in orders}
         done_since = [{"no": n, **(last.get("info", {}).get(n) or {})} for n in (last.get("nos") or []) if n not in nos_now]
+    prof = dict((last or {}).get("prof") or {})          # ファイルの形(見出しの並び)ごとに、どの仕入先のものだったかを覚える
+    for f in files:
+        f["sup"] = ex["fs"].get(f["file"]); f["stat"] = ex["stat"].get(f["file"], {"hit": 0, "other": 0, "gone": 0, "miss": 0})
+        f["sum_ok"] = sum(f["stat"].values()) == f["n"]
+        known = prof.get(f.get("sig") or "")
+        f["first"] = bool(f["n"]) and known is None
+        f["sup_changed"] = bool(known and f["sup"] and known != f["sup"]["key"])
+        if f.get("sig") and f["sup"]: prof[f["sig"]] = f["sup"]["key"]
     nos_keep = {o["no"] for o in orders}
     removed = _prune(ad, today) if (keep and orders and answers) else []
     if keep and orders:
         try:
             with open(lp, "w", encoding="utf-8") as f:
                 json.dump({"at": time.strftime("%Y-%m-%d %H:%M"), "nos": [o["no"] for o in orders],
-                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp,
+                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp, "prof": prof,
                            "info": {o["no"]: {"model": o["model"], "cust": o["cust"], "sup": o["sup"]} for o in orders}}, f, ensure_ascii=False)
         except Exception: pass
     cnt = {k: sum(1 for r in rows if r["status"] == k) for k in order_}

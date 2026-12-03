@@ -55,7 +55,7 @@ ws.append(["4", "テスト", "551-1000004", "MSO-T10 2.2 200V", 1, "", "", "3002
 ws.append(["5", "テスト", "551-1000006", "QQ-1", 1, "", "", "未定"])
 ws.append(["6", "よその拠点", "559-2000001", "AB-100 3P 10A", 2, "", "", "2030/1/1"])       # ほかの担当 → 外す
 ws.append(["7", "テスト", "551-0999999", "OLD-1", 1, "", "", "2029/12/1"])               # 一覧に無い = 売上済み
-wb.save(os.path.join(ad, "甲商事.xlsx"))
+wb.save(os.path.join(ad, "甲商事.xlsx")); wb.save(os.path.join(tmp, "kou.xlsx"))
 
 r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("読んだ数", r["n_orders"] == 7 and r["n_answers"] == 7, f'{r["n_orders"]} {r["n_answers"]}')
@@ -115,6 +115,34 @@ bk = json.load(open(os.path.join(root3, "_last_nr.json"), encoding="utf-8")); bk
 json.dump(bk, open(os.path.join(root3, "_last_nr.json"), "w", encoding="utf-8"), ensure_ascii=False)
 r = M.run(root3, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("対応表: 覚えた書き方は、注番が無くても結ぶ", by["1000009"]["status"] == "NEW" and by["1000009"]["a"]["ans"] == "2030-06-01" and "CHECK" not in by["1000009"]["flags"], by["1000009"])
+
+# ---- 違う会社のファイルを続けて入れても、混ざらない ----
+root4 = os.path.join(tmp, "v4"); ad4 = build(root4, ORD)
+shutil.copy(os.path.join(tmp, "kou.xlsx"), os.path.join(ad4, "回答0001.xlsx"))          # 名前では分からないファイル(注番から、甲商事と決める)
+r = M.run(root4, "t")["nr"]; f = r["files"][0]
+chk("ファイルの仕入先を、注番から決める", f["sup"] and f["sup"]["name"] == "甲商事" and f["sup"]["by"] == "注番", f["sup"])
+chk("ファイルごとの検算(行数 = 結んだ + ほかの拠点 + 売上済み + 結べず)", f["sum_ok"] and f["stat"] == {"hit": 5, "other": 1, "gone": 1, "miss": 0}, f["stat"])
+chk("初めての形のファイルは、知らせる", f["first"] is True)
+time.sleep(1.1)
+with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:   # 乙電機のファイルに、丙産業の注文と同じ型式が、注番なしで載っている
+    w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["KK-7 100V", 4, "2030/3/5"]); w.writerow(["ZZ-9", 3, "2030/2/2"])
+r = M.run(root4, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}; f2 = [x for x in r["files"] if x["file"].startswith("乙")][0]
+chk("ファイル名から仕入先を決める", f2["sup"] and f2["sup"]["name"] == "乙電機" and f2["sup"]["by"] == "ファイル名", f2["sup"])
+chk("よその仕入先の注文には、結ばない", by["1000007"]["a"] is None and len(r["miss"]) == 1, (by["1000007"]["a"], r["miss"]))
+chk("自分の仕入先の注文には、結ぶ", by["1000005"]["status"] == "NEW" and by["1000005"]["a"]["ans"] == "2030-02-02", by["1000005"])
+chk("別の会社のファイルを足しても、前の会社の分は『変わった』にならない", [x["no"] for x in r["rows"] if "UPDATED" in x["flags"]] == ["1000005"], [x["no"] for x in r["rows"] if "UPDATED" in x["flags"]])
+chk("同じ形の2回目は、知らせない", [x for x in r["files"] if x["file"] == "回答0001.xlsx"][0]["first"] is False)
+os.remove(os.path.join(ad4, "回答0001.xlsx"))                                             # 甲商事のファイルを外して、乙電機だけで照合
+r = M.run(root4, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("前の会社のファイルを外しても、その回答は残る・『変わった』にならない", by["1000001"]["a"]["ans"] == "2030-01-18" and "UPDATED" not in by["1000001"]["flags"], by["1000001"])
+
+# ---- 前の回答を、3回分まで覚える ----
+for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
+    with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["ZZ-9", 3, d])
+    r = M.run(root4, "t")["nr"]
+h = {x["no"]: x for x in r["rows"]}["1000005"]["a"]
+chk("前の回答を3回分", [x["v"] for x in h["hist"]] == ["2030-02-03", "2030-02-04", "2030-02-05"] and h["ans"] == "2030-02-06", h["hist"])
 
 # ---- 番号なし(型式と個数だけ) ----
 root2 = os.path.join(tmp, "v2"); ad2 = build(root2, ORD)
