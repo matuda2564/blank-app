@@ -242,11 +242,11 @@ def match(orders, answers, mp=None):
     gone, other, loose, miss = [], 0, [], []
     for a in answers:
         pre, nos = order_nos(a["ono"]); st_ = stat.setdefault(a["file"], {"hit": 0, "other": 0, "gone": 0, "miss": 0}); fsup = (fs.get(a["file"]) or {}).get("key")
-        if pre and tans and pre not in tans: other += 1; st_["other"] += 1; continue          # ほかの営業担当・ほかの拠点の分
+        if pre and tans and pre not in tans: a["cat"] = "other"; other += 1; st_["other"] += 1; continue          # ほかの営業担当・ほかの拠点の分
         cand = [o for n in nos for o in byno.get(n, [])]
         how = "注番"
         if not cand and pre and nos:
-            gone.append(a); st_["gone"] += 1; continue                                       # 番号は自分の分だが、一覧に無い = 売上済み(正常)
+            a["cat"] = "gone"; gone.append(a); st_["gone"] += 1; continue                                       # 番号は自分の分だが、一覧に無い = 売上済み(正常)
         if not cand:                                                        # 番号が無い → 型式と個数だけで探す
             cand = [o for o in orders if supkey(o["sup"]) == fsup] if fsup else orders; how = "型式と個数"   # どの仕入先のファイルか分かっていれば、その仕入先の注文だけから探す
         scored = sorted(((sim(a, o), o) for o in cand), key=lambda x: -x[0])
@@ -263,7 +263,7 @@ def match(orders, answers, mp=None):
                    sure=(sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ())) or (how == "注番" and sc >= 0.85) or (how == "注番" and len(nos) == 1 and len(byno.get(nos[0], [])) == 1))
         rec["supdiff"] = bool(fsup and o["sup"] and supkey(o["sup"]) != fsup)      # このファイルの仕入先と、注文の仕入先が違う
         if rec["supdiff"] or (how != "注番" and not fsup and not (sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ()))): rec["sure"] = False
-        hit[id(o)] = rec; st_["hit"] += 1
+        hit[id(o)] = rec; st_["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]
         if how != "注番": loose.append(rec)
     return hit, {"gone": gone, "other": other, "miss": miss, "fs": fs, "stat": stat}
 
@@ -276,15 +276,48 @@ def _learn(mp, amodel, omodel):
     if ka and ko and ka != ko and ko not in mp.setdefault(ka, []): mp[ka].append(ko)
 
 
-def _prune(ad, today):
+KEEP_GEN = 3     # 仕入先ごとに、残す回答ファイルの数(新しい順。4つ目からは、古いものが消える)
+
+
+def _prune(ad, today, fs_of=None):
+    """仕入先ごとの棚: その仕入先のファイルは、新しい順に KEEP_GEN 個だけ残す。どの仕入先か分からないファイルは、KEEP_DAYS 日で片づける(いちばん新しい1つは残す)"""
     try:
         fs = sorted((os.path.join(ad, f) for f in os.listdir(ad)), key=os.path.getmtime)
     except Exception: return []
-    out = []
-    for p in fs[:-1]:
-        try:
-            if time.time() - os.path.getmtime(p) > KEEP_DAYS * 86400: os.remove(p); out.append(os.path.basename(p))
+    out, fs_of, shelf, rest = [], fs_of or {}, {}, []
+    for p in fs:
+        k = (fs_of.get(os.path.basename(p)) or {}).get("key")
+        if k: shelf.setdefault(k, []).append(p)
+        else: rest.append(p)
+    kill = [p for L in shelf.values() for p in L[:-KEEP_GEN]] + [p for p in rest if p != fs[-1] and time.time() - os.path.getmtime(p) > KEEP_DAYS * 86400]
+    for p in kill:
+        try: os.remove(p); out.append(os.path.basename(p))
         except Exception: pass
+    return out
+
+
+def _shelves(ad, answers, fs_of, old, nos_now):
+    """仕入先ごとの棚を作る。棚ごとに: 届いたファイル(新しい順に3つ)・いちばん新しいファイルと、その前のファイルの違い(消えた行)"""
+    old = old or {}; out = {}; byfile = {}
+    for a in answers:
+        if a.get("cat") != "other": byfile.setdefault(a["file"], []).append(a)
+    groups = {}
+    for f, s_ in fs_of.items(): groups.setdefault(s_["key"], {"name": s_["name"], "files": []})["files"].append(f)
+    for k, g in groups.items():
+        def mt(f):
+            try: return os.path.getmtime(os.path.join(ad, f))
+            except Exception: return 0
+        fl = sorted(g["files"], key=mt, reverse=True); new = fl[0]
+        sig = f"{new}|{int(mt(new))}"
+        rows = {f'{a["ono"]}|{mkey(a["model"])}': {"cur": a["ans"] or a["ans_s"] or a["st"] or "", "no": a.get("no", ""), "model": a["model"], "ono": a["ono"]} for a in byfile.get(new, [])}
+        o = old.get(k) or {}
+        if o.get("sig") == sig: prev_rows, dropped = o.get("prev_rows") or {}, None      # 同じファイルのまま(新しいのは届いていない)
+        else: prev_rows = o.get("rows") or {}
+        dropped = [dict(v, key=kk) for kk, v in prev_rows.items() if kk not in rows and v.get("no") in nos_now]   # 前のファイルには在ったのに、今回のファイルから消えた(注文は、まだ残っている)
+        gens = [{"file": f, "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(mt(f))), "n": len(byfile.get(f, []))} for f in fl[:KEEP_GEN]]
+        out[k] = {"name": g["name"], "sig": sig, "rows": rows, "prev_rows": prev_rows, "gens": gens, "dropped": dropped}
+    for k, o in old.items():                      # 今回ファイルが入っていない仕入先の棚も、消さない
+        if k not in out: out[k] = dict(o, absent=True)
     return out
 
 
@@ -405,12 +438,13 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         f["sup_changed"] = bool(known and f["sup"] and known != f["sup"]["key"])
         if f.get("sig") and f["sup"]: prof[f["sig"]] = f["sup"]["key"]
     nos_keep = {o["no"] for o in orders}
-    removed = _prune(ad, today) if (keep and orders and answers) else []
+    shelves = _shelves(ad, answers, ex["fs"], (last or {}).get("sups"), nos_keep)
+    removed = _prune(ad, today, ex["fs"]) if (keep and orders and answers) else []
     if keep and orders:
         try:
             with open(lp, "w", encoding="utf-8") as f:
                 json.dump({"at": time.strftime("%Y-%m-%d %H:%M"), "nos": [o["no"] for o in orders],
-                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp, "prof": prof,
+                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp, "prof": prof, "sups": shelves,
                            "info": {o["no"]: {"model": o["model"], "cust": o["cust"], "sup": o["sup"]} for o in orders}}, f, ensure_ascii=False)
         except Exception: pass
     cnt = {k: sum(1 for r in rows if r["status"] == k) for k in order_}
@@ -418,5 +452,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     out["nr"] = {"rows": rows, "count": cnt, "files": files, "n_orders": len(orders), "n_answers": len(answers), "other": ex["other"],
                  "gone": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["gone"]],
                  "miss": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["miss"]],
-                 "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today, "removed": removed, "n_map": sum(len(v) for v in mp.values())}
+                 "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today, "removed": removed,
+                 "sups": [{"name": v["name"], "gens": v.get("gens") or [], "dropped": v.get("dropped") or [], "absent": bool(v.get("absent")),
+                           "noans": sum(1 for r in rows if r["status"] == "NOANS" and supkey(r["sup"]) == k), "orders": sum(1 for r in rows if supkey(r["sup"]) == k)} for k, v in shelves.items()], "n_map": sum(len(v) for v in mp.values())}
     return out
