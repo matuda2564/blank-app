@@ -431,6 +431,15 @@ class H(BaseHTTPRequestHandler):
                     try: ok = nr_match.link(slot_dir(i, mode="nr"), str(j.get("model") or "")[:200], str(j.get("no") or "")[:40]) or ok
                     except Exception: pass
                 return self._send(200, {"ok": ok})
+            if u.path == "/api/nrforget":   # 納期回答: 1つの会社の分だけ、まっさらに戻す(ほかの会社・ほかのタブには、触らない)
+                import nr_match
+                if JOB["status"] == "running": return self._send(409, {"error": "照合中です"})
+                j = json.loads(body.decode("utf-8") or "{}"); n = -1
+                for i in range(1, NSLOT + 1):
+                    try: n = max(n, nr_match.forget(slot_dir(i, mode="nr"), str(j.get("name") or "")[:200], MODES["nr"]))
+                    except Exception: pass
+                if n >= 0 and JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
+                return self._send(200, {"ok": n >= 0, "n": n})
             if u.path in ("/api/nrpin", "/api/nrsup"):   # 納期回答: 『要確認』に、人が答える(この行はこの注文 / このファイルはこの会社)。覚えて、次から使う
                 import nr_match
                 j = json.loads(body.decode("utf-8") or "{}"); ok = False

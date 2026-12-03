@@ -578,6 +578,35 @@ def pin(vdir, pk, no):
     return True
 
 
+def forget(vdir, name, roles=("受注一覧", "納期回答")):
+    """『仕入先ごと』の1つの棚だけを、まっさらに戻す: その会社(または、その名前)の回答ファイル・覚えた回答・人が決めた結び方・覚えた名前を消す。
+    ほかの会社の分・受注の一覧・型式の対応表には、触らない。→ 消したファイルの数(棚が無ければ -1)"""
+    lp = os.path.join(vdir, "_last_nr.json")
+    try:
+        with open(lp, encoding="utf-8") as f: last = json.load(f)
+    except Exception: return -1
+    sups = last.get("sups") or {}
+    k = next((kk for kk, v in sups.items() if v.get("name") == name or kk == name), None)
+    if k is None: return -1
+    sh = sups.pop(k); info = last.get("info") or {}; book = last.get("book") or {}
+    files = {g.get("file") for g in (sh.get("gens") or [])}; stems = set(sh.get("stems") or [])
+    if k.startswith("名前:"): stems.add(k[3:])
+    else: stems |= {st for st, v in (last.get("alias") or {}).items() if v == k}
+    ad = os.path.join(vdir, roles[1]); n = 0
+    try:
+        for f in os.listdir(ad):
+            if f in files or (fstem(f) in stems and len(fstem(f)) >= 2):
+                try: os.remove(os.path.join(ad, f)); n += 1
+                except Exception: pass
+    except Exception: pass
+    for no in [no for no, b in book.items() if (not k.startswith("名前:") and supkey((info.get(no) or {}).get("sup") or "") == k) or (b.get("a") or {}).get("file") in files]: book.pop(no)
+    last["pins"] = {pk: v for pk, v in (last.get("pins") or {}).items() if not (not k.startswith("名前:") and pk.startswith(k + "|"))}
+    last["alias"] = {st: v for st, v in (last.get("alias") or {}).items() if v != k and st not in stems}
+    last["prof"] = {sg: v for sg, v in (last.get("prof") or {}).items() if v != k}
+    with open(lp, "w", encoding="utf-8") as f: json.dump(last, f, ensure_ascii=False)
+    return n
+
+
 def setsup(vdir, fname, sup):
     """『どの会社のファイルか分かりません』への答え: このファイルの名前を、その仕入先のものとして覚える"""
     lp = os.path.join(vdir, "_last_nr.json")

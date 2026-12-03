@@ -330,6 +330,17 @@ chk("会社未定のファイル: 同じ名前の次のファイルが、同じ�
 sh = {x["name"]: x for x in M.run(root13, "t")["nr"]["sups"]}
 chk("会社が決まった棚には、届くファイルの名前も出す", "三菱" in sh["乙電機"]["stems"] or "三菱" in sh.get("甲商事", {}).get("stems", []), {k: v["stems"] for k, v in sh.items()})
 
+# ---- 1つの会社の分だけ、まっさらに戻す(ほかの会社の分は、そのまま) ----
+root18 = os.path.join(tmp, "v18"); ad18 = build(root18, ORD)
+shutil.copy(os.path.join(tmp, "kou.xlsx"), os.path.join(ad18, "甲商事.xlsx"))
+with open(os.path.join(ad18, "丙産業.csv"), "w", encoding="cp932", newline="") as fh:
+    w = csv.writer(fh); w.writerow(["客先注番", "型番", "受注数", "受注回答"]); w.writerow(["551-1000007", "KK-7 100V", 4, "2030/3/20"])
+M.run(root18, "t"); r = M.run(root18, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("会社ごとに消す: 消す前は、2社とも回答がある", by["1000001"]["a"] and by["1000007"]["a"] and len(r["sups"]) == 2)
+chk("会社ごとに消す: 甲商事だけ消す(無い会社は、消せない)", M.forget(root18, "甲商事") == 1 and M.forget(root18, "どこにも無い会社") == -1 and os.listdir(ad18) == ["丙産業.csv"], os.listdir(ad18))
+r = M.run(root18, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("会社ごとに消す: 甲商事の回答・棚は消え、丙産業はそのまま(『変わった』にもならない)", by["1000001"]["a"] is None and by["1000002"]["a"] is None and by["1000007"]["a"]["ans"] == "2030-03-20" and "UPDATED" not in by["1000007"]["flags"] and [x["name"] for x in r["sups"]] == ["丙産業"] and os.path.exists(os.path.join(root18, "受注一覧", "受注一覧.csv")), ([x["name"] for x in r["sups"]], by["1000007"]["flags"]))
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
