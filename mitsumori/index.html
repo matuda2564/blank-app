@@ -76,7 +76,7 @@ button.sm.pri{background:var(--pri);color:#fff}
 <b>✅ 確実に一致</b>=文字入りPDF・Excelで型式・品名が一致 / <b>☑ 画像で一致</b>=画像を2種類の読み取りで確認(<b>画像は、品名を機械では判定しません。目で確認してください</b>) / <b>❌ 違い</b>=片方の見積にしかない品目など / <b>⚠ 要確認</b>=読み取れない・自信がない。<b>✅以外は、必ず人が見てください。</b>
 </div>
 <div class="note" id="note-nr" hidden>
-<b>①受注一覧</b>(販売管理のCSV)と <b>②納期回答</b>(仕入先から届いたExcel・CSV。どの会社のものでも、何個でも)を入れて、<b>③「照合する」</b>。結果は、下のボタンで切り替えます。
+<b>①受注一覧</b>(販売管理のCSV)と <b>②納期回答</b>(仕入先から届いた Excel・CSV・PDF・FAXの画像・写真。どの会社のものでも、何個でも)を入れて、<b>③「照合する」</b>。結果は、下のボタンで切り替えます。
 <details><summary>くわしい使い方</summary>🆕 販売管理に入れる = 仕入先から回答が来ていて、販売管理が空白・または日付が違う注文。🔴 前回から変わった = 前の照合から、回答が変わった・新しく来た注文(「確認した」を押すまで残ります)。❓ まだ回答なし = 仕入先に聞く注文。📦 なくなった = 売上になって、一覧から消えた注文。<br>お客様に納期を聞かれたら、🔍 の箱に型式や得意先を打つと、すぐ出ます。書類は、アプリを閉じても残ります。違う会社のファイルを続けて入れても、混ざりません(ファイルごとに、どの仕入先のものかを見分けています)。</details>
 </div>
 <div class="note" id="note-sh" hidden>
@@ -238,7 +238,7 @@ function xlsxSheets(){
 $('savex').onclick=async()=>{try{const r=await api('/api/savexlsx',{method:'POST',body:JSON.stringify({name:MODES[MODE].title.replace(/[((].*$/,'').trim(),sheets:xlsxSheets()})});alert('デスクトップに保存しました:\n'+r.path)}catch(e){alert('保存できませんでした: '+e.message)}};
 /* ---------- 納期回答の突き合わせ ---------- */
 let NRR=null,NRQ='',NRV='new',NRALL=false,NRS='';
-const NRF={LATE:['⏰ 希望日に間に合わない','#b00020'],OVERDUE:['⚠ 回答が無いまま、希望日を過ぎた','#b00020'],CHECK:['型式の書き方が違う(目で確認)','#a15c00'],QTY:['個数が違う','#a15c00'],UPDATED:['🔴 前回から変わった','#b00020'],NEWORDER:['新しい注文','#555'],SUPDIFF:['⚠ この回答ファイルの仕入先と、注文の仕入先が違う','#b00020']};
+const NRF={LATE:['⏰ 希望日に間に合わない','#b00020'],OVERDUE:['⚠ 回答が無いまま、希望日を過ぎた','#b00020'],CHECK:['型式の書き方が違う(目で確認)','#a15c00'],QTY:['個数が違う','#a15c00'],UPDATED:['🔴 前回から変わった','#b00020'],NEWORDER:['新しい注文','#555'],SUPDIFF:['⚠ この回答ファイルの仕入先と、注文の仕入先が違う','#b00020'],OCR:['📷 PDF・写真から読んだ回答(目で確認)','#a15c00']};
 const nrKey=r=>dkey('nr',r.no,r.status,(r.a&&(r.a.ans||r.a.st))||'');
 function nrChk(r){const k=nrKey(r),on=SHDONE.has(k);return `<label class="chk"><input type="checkbox" ${on?'checked':''} data-k="${encodeURIComponent(k)}" onchange="shDone(this);setTimeout(nrDraw,400)"> 確認した</label>`}
 async function nrLink(b){const tr=b.closest('tr'),no=tr.querySelector('input').value.trim();if(!no)return;b.disabled=true;let ok=false;try{ok=(await api('/api/nrlink',{method:'POST',body:JSON.stringify({model:decodeURIComponent(tr.dataset.m),no})})).ok}catch(e){}
