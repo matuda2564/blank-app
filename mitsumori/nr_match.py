@@ -303,7 +303,15 @@ def file_sups(orders, answers):
             if n >= 0.6 * sum(v.values()): out[f] = {"key": k, "name": names.get(k, k), "by": "注番", "n": n, "of": sum(v.values())}; continue
         fk = supkey(os.path.splitext(f)[0])
         c = [k for k in names if len(k) >= 2 and (k in fk or (len(fk) >= 2 and fk in k))]
-        if len(c) == 1: out[f] = {"key": c[0], "name": names[c[0]], "by": "ファイル名", "n": 0, "of": 0}
+        if len(c) == 1: out[f] = {"key": c[0], "name": names[c[0]], "by": "ファイル名", "n": 0, "of": 0}; continue
+        # 注番も、ファイル名の手がかりも無い → 型式の多数決: 行ごとに、型式(と個数)が合う注文を探し、それが1社だけの行を、その会社の1票とする(2社以上に合う行は、票にしない)
+        v, rows_ = {}, [a for a in answers if a["file"] == f]
+        for a in rows_:
+            ks = {supkey(o["sup"]) for o in orders if o["sup"] and msim(a["model"], o["model"]) >= 0.85 and (a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"])}
+            if len(ks) == 1: k = next(iter(ks)); v[k] = v.get(k, 0) + 1
+        if v:
+            k, n = max(v.items(), key=lambda x: x[1]); tot = sum(v.values())
+            if n >= 0.6 * tot and (n >= 2 or len(rows_) == 1): out[f] = {"key": k, "name": names.get(k, k), "by": "型式", "n": n, "of": len(rows_)}
     return out
 
 
@@ -342,7 +350,9 @@ def match(orders, answers, mp=None):
                    sure=(sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ())) or (how == "注番" and sc >= 0.85) or (how == "注番" and sc >= 0.6 and len(nos) == 1 and len(byno.get(nos[0], [])) == 1))
         rec["numodd"] = how == "注番" and sc < 0.6          # 注番は一覧にあるが、型式がまるで違う(仕入先が、注番を書き間違えた疑い)
         rec["supdiff"] = bool(fsup and o["sup"] and supkey(o["sup"]) != fsup)      # このファイルの仕入先と、注文の仕入先が違う
-        if rec["supdiff"] or (how != "注番" and not fsup and not (sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ()))): rec["sure"] = False
+        rec["dupsup"] = how != "注番" and any(supkey(x["sup"]) != supkey(o["sup"]) and (a["qty"] is None or x["qty"] is None or a["qty"] == x["qty"]) and sim(a, x) >= 0.85 for x in orders)   # 注番が無く、同じ型式を、ほかの仕入先にも注文している → 要確認
+        if how != "注番" and fsup and sc >= 0.85 and len(top) == 1 and rec["qty_ok"] and not rec["dupsup"]: rec["sure"] = True      # 注番は無いが、会社が分かっていて、型式も個数も、ひとつに決まる
+        if rec["supdiff"] or rec["dupsup"] or (how != "注番" and not fsup and not (sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ()))): rec["sure"] = False
         hit[id(o)] = rec; st_["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]
         if how != "注番": loose.append(rec)
     # 注番は一覧にあるのに、型式が合わなかった回答: 同じ仕入先の、まだ回答の無い注文から、型式(と個数)が同じものを探す。いくつもあれば、書かれていた注番にいちばん近い番号のもの
@@ -577,7 +587,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
         if a:
-            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep", "dupsup")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
@@ -594,6 +604,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if a and a.get("numodd"): r["flags"].append("NUMODD")
         if a and a.get("numgone"): r["flags"].append("NUMGONE")
         if a and a.get("numrep"): r["flags"].append("NUMREP")
+        if a and a.get("dupsup"): r["flags"].append("DUPSUP")
         if a and a.get("ocr") and not a.get("kept"): r["flags"].append("OCR")
         key = o["no"]; cur = sup_ans or sup_s or ""
         if last is not None and b is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文

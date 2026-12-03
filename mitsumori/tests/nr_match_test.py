@@ -242,6 +242,20 @@ chk("まとめ注番: 1行目は、その注番の注文に、ふつうに結ぶ
 chk("まとめ注番: ほかの行は、同じ仕入先の注文から、型式と個数で結ぶ(印つき)", by["1000002"]["a"]["ans"] == "2030-02-01" and by["1000003"]["a"]["ans"] == "2030-01-15" and by["1000004"]["a"]["ans"] == "2030-02-02" and all("NUMREP" in by[k]["flags"] for k in ("1000002", "1000003", "1000004")), [(k, (by[k]["a"] or {}).get("ans"), by[k]["flags"]) for k in ("1000002", "1000003", "1000004")])
 chk("まとめ注番: よその仕入先の注文には結ばず、ちゃんと合っている1行目も上書きしない(結べなかった行に出す)", by["1000007"]["a"] is None and len(r["miss"]) == 1 and r["files"][0]["sum_ok"], (by["1000007"]["a"], r["miss"], r["files"][0]["stat"]))
 
+# ---- 注番も、ファイル名の手がかりも無い回答: 型式の多数決で、どの会社のものかを決める。同じ型式を2社に頼んでいる行だけ、要確認 ----
+root11 = os.path.join(tmp, "v11"); ad11 = build(root11, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")])    # AB-300 を、甲商事にも 丙産業にも 5個ずつ頼んでいる
+with open(os.path.join(ad11, "未設定.csv"), "w", encoding="cp932", newline="") as fh:
+    w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["AB-100 3P 10A", 2, "2030/1/18"]); w.writerow(["AB-200 2P 5A", 1, "2030/2/9"]); w.writerow(["MSO-T10 2P 2.2KW AC200V", 1, "2030/2/12"]); w.writerow(["AB-300", 5, "2030/1/16"])
+r = M.run(root11, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}; f = r["files"][0]
+chk("注番なし: 型式の多数決で会社を決める(4行のうち3行が、甲商事にしか無い型式)", f["sup"] and f["sup"]["name"] == "甲商事" and f["sup"]["by"] == "型式" and f["sup"]["n"] == 3, f["sup"])
+chk("注番なし: 会社が決まり、型式も個数もひとつに決まる行は、印なしで結ぶ", by["1000001"]["a"]["ans"] == "2030-01-18" and by["1000001"]["flags"] == [] and by["1000004"]["a"]["ans"] == "2030-02-12" and "CHECK" not in by["1000004"]["flags"], (by["1000001"]["flags"], by["1000004"]["flags"]))
+chk("注番なし: 2社に頼んでいる型式は、決めた会社の注文に結び、『要確認』を出す", by["1000003"]["a"]["ans"] == "2030-01-16" and "DUPSUP" in by["1000003"]["flags"] and by["1000020"]["a"] is None, (by["1000003"]["flags"], by["1000020"]["a"]))
+root12 = os.path.join(tmp, "v12"); ad12 = build(root12, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")])
+with open(os.path.join(ad12, "未設定.csv"), "w", encoding="cp932", newline="") as fh:
+    w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["AB-300", 5, "2030/1/16"])                     # 1行だけ・しかも2社に頼んでいる型式 = 決めようがない
+r = M.run(root12, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("注番なし: 決めようがないときは、会社を決めず、結ばずに出す", r["files"][0]["sup"] is None and len(r["miss"]) == 1 and by["1000003"]["a"] is None and by["1000020"]["a"] is None, (r["files"][0]["sup"], r["miss"]))
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
