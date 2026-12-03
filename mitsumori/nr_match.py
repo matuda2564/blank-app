@@ -318,7 +318,7 @@ def match(orders, answers, mp=None):
         return max(msim(a["model"], o["model"]), msim(a["model"], o.get("nmodel", "")))
     fs = file_sups(orders, answers); stat = {}
     hit = {}          # id(order) → 回答
-    gone, other, loose, miss = [], 0, [], []
+    gone, other, loose, miss, odd = [], 0, [], [], []
     for a in answers:
         pre, nos = order_nos(a["ono"]); st_ = stat.setdefault(a["file"], {"hit": 0, "other": 0, "gone": 0, "miss": 0}); fsup = (fs.get(a["file"]) or {}).get("key")
         if pre and tans and pre not in tans: a["cat"] = "other"; other += 1; st_["other"] += 1; continue          # ほかの営業担当・ほかの拠点の分
@@ -330,7 +330,7 @@ def match(orders, answers, mp=None):
             cand = [o for o in orders if supkey(o["sup"]) == fsup] if fsup else orders; how = "型式と個数"   # どの仕入先のファイルか分かっていれば、その仕入先の注文だけから探す
         scored = sorted(((sim(a, o), o) for o in cand), key=lambda x: -x[0])
         best = [x for x in scored if x[0] >= (0.6 if how == "注番" else 0.85)]
-        if len(nos) == 1 and how == "注番" and len(cand) == 1 and not best: best = [(scored[0][0], cand[0])]   # 番号がぴったり1件なら、型式の書き方が違っても結ぶ(印をつける)
+        if how == "注番" and not best and len(cand) >= 1: odd.append((a, cand)); continue     # 注番は一覧にあるのに、型式が合わない → あとで見る(仕入先が、何品目かを1つの注番にまとめて書くことがある)
         if not best: miss.append(a); st_["miss"] += 1; continue
         top = [x for x in best if x[0] >= best[0][0] - 0.001]
         if len(top) > 1:
@@ -345,6 +345,24 @@ def match(orders, answers, mp=None):
         if rec["supdiff"] or (how != "注番" and not fsup and not (sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ()))): rec["sure"] = False
         hit[id(o)] = rec; st_["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]
         if how != "注番": loose.append(rec)
+    # 注番は一覧にあるのに、型式が合わなかった回答: 同じ仕入先の、まだ回答の無い注文から、型式(と個数)が同じものを探す。いくつもあれば、書かれていた注番にいちばん近い番号のもの
+    def _n(x):
+        try: return int(x)
+        except Exception: return 0
+    for a, cand in odd:
+        st_ = stat[a["file"]]; base = cand[0]; supk = (fs.get(a["file"]) or {}).get("key") or supkey(base["sup"])
+        c = [o for o in orders if id(o) not in hit and supkey(o["sup"]) == supk and sim(a, o) >= 0.6 and (a["qty"] is None or o["qty"] is None or o["qty"] == a["qty"])]
+        kk = lambda o: (-sim(a, o), abs(_n(o["no"]) - _n(base["no"])))      # 型式がいちばん近いもの。同じなら、書かれていた注番に、いちばん近い番号のもの
+        c.sort(key=kk)
+        if c and (len(c) == 1 or kk(c[0]) < kk(c[1])):
+            o = c[0]
+            hit[id(o)] = dict(a, how="型式と個数(注番は、まとめて1つだけ書かれていた)", score=sim(a, o), qty_ok=True, sure=False, supdiff=False, numodd=False, numrep=True)
+        elif len(cand) == 1 and id(base) not in hit:        # 探しても無い → 書かれていた注番の注文に、赤い印つきで結ぶ(その注文に、ちゃんと合う回答が来ていれば、上書きしない)
+            o = base
+            hit[id(o)] = dict(a, how="注番", score=sim(a, o), qty_ok=(a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]), sure=False, supdiff=False, numodd=True)
+        else:
+            miss.append(a); st_["miss"] += 1; continue
+        st_["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]
     # 注番が一覧に無い回答(売上済みのはず)を、もう一度 見る: 仕入先が注番を書き間違えただけなら、まだ回答の無い注文の中に、型式も個数も同じものが、ちょうど1つ あるはず
     for a in list(gone):
         fsup = (fs.get(a["file"]) or {}).get("key")
@@ -559,7 +577,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
         if a:
-            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
@@ -575,6 +593,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if a and a.get("supdiff"): r["flags"].append("SUPDIFF")
         if a and a.get("numodd"): r["flags"].append("NUMODD")
         if a and a.get("numgone"): r["flags"].append("NUMGONE")
+        if a and a.get("numrep"): r["flags"].append("NUMREP")
         if a and a.get("ocr") and not a.get("kept"): r["flags"].append("OCR")
         key = o["no"]; cur = sup_ans or sup_s or ""
         if last is not None and b is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
