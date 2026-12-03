@@ -169,6 +169,25 @@ chk("棚: ほかの仕入先(甲商事)は、何も変わらない", sh["甲商�
 r = M.run(root5, "t")["nr"]; sh = {x["name"]: x for x in r["sups"]}
 chk("棚: もう一度 照合しても、消えた行は出たまま(新しいファイルが届くまで)", [x["no"] for x in sh["乙電機"]["dropped"]] == ["1000006"], sh["乙電機"]["dropped"])
 
+# ---- ファイル名に日付が無くても、中身(手配日・注番)で、古い・新しいを決める ----
+root6 = os.path.join(tmp, "v6"); ad6 = build(root6, ORD + [O("1000010", "TT-1", 1, "戊商会", "", "2030/09/01"), O("1000011", "TT-2", 1, "戊商会", "", "2030/09/01")])
+def bo(name, rows, mt):
+    q = os.path.join(ad6, name)
+    with open(q, "w", encoding="cp932", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["客先注番", "型番", "数量", "手配日", "回答納期"]); [w.writerow(x) for x in rows]
+    os.utime(q, (mt, mt))
+now = time.time()
+bo("a.csv", [["551-1000010", "TT-1", 1, "2026/11/01", "2030/8/1"]], now - 30)                                         # 2つを同時に保存した(日時が同じ)。中身は b のほうが新しい(手配日 11/20 の行がある)
+bo("b.csv", [["551-1000010", "TT-1", 1, "2026/11/01", "2030/8/20"], ["551-1000011", "TT-2", 1, "2026/11/20", "2030/8/25"]], now - 40)
+r = M.run(root6, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}; g = [x for x in r["sups"] if x["name"] == "戊商会"][0]["gens"]
+chk("日時が同じなら、中身(手配日・注番)で新旧を決める", by["1000010"]["a"]["ans"] == "2030-08-20" and [x["file"] for x in g] == ["b.csv", "a.csv"] and g[0]["by"].startswith("中身"), (by["1000010"]["a"], g))
+bo("c.csv", [["551-1000010", "TT-1", 1, "2026/11/01", "2030/8/21"], ["551-1000011", "TT-2", 1, "2026/11/20", "2030/8/25"]], now - 40)   # 中身の手がかりも、日時も、b と同じ
+r = M.run(root6, "t")["nr"]; g = [x for x in r["sups"] if x["name"] == "戊商会"][0]["gens"]
+chk("中身も日時も同じなら、『決めきれない』と知らせる", sum(1 for x in g if x["tie"] == "tie") == 2, g)
+os.remove(os.path.join(ad6, "c.csv")); bo("a.csv", [["551-1000010", "TT-1", 1, "2026/11/01", "2030/8/1"]], now + 3600)   # 古い中身の a を、あとで保存し直した(日時は、いちばん新しい)
+r = M.run(root6, "t")["nr"]; g = [x for x in r["sups"] if x["name"] == "戊商会"][0]["gens"]
+chk("日時と中身が食い違うときは、日時を採って、知らせる", g[0]["file"] == "a.csv" and g[0]["tie"] == "odd", g)
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
