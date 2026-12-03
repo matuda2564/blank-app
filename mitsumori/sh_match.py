@@ -57,6 +57,8 @@ def _grid(path):
             continue
         empty = 0; out.append(list(r))
         if len(out) > 200000: break
+    try: wb.close()      # 閉じないと、Windows ではファイルをつかんだままになる
+    except Exception: pass
     return out
 
 

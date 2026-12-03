@@ -24,16 +24,19 @@ def _csv(path):
 def grid(path):
     if path.lower().endswith(".csv"): return _csv(path)
     import openpyxl
-    ws = openpyxl.load_workbook(path, data_only=True, read_only=True).worksheets[0]
-    out, empty = [], 0
-    for r in ws.iter_rows(values_only=True):
-        if r is None or all(c is None or c == "" for c in r):
-            empty += 1
-            if empty > 200: break
-            continue
-        empty = 0; out.append(list(r))
-        if len(out) > 100000: break
-    return out
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    try:
+        ws = wb.worksheets[0]
+        out, empty = [], 0
+        for r in ws.iter_rows(values_only=True):
+            if r is None or all(c is None or c == "" for c in r):
+                empty += 1
+                if empty > 200: break
+                continue
+            empty = 0; out.append(list(r))
+            if len(out) > 100000: break
+        return out
+    finally: wb.close()      # 閉じないと、Windows ではファイルをつかんだままになり、消す・入れ替えるができない
 
 
 # ---------- 日付 ----------
