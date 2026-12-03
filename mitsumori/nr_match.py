@@ -740,7 +740,12 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         f["first"] = bool(f["n"]) and known is None
         f["sup_changed"] = bool(known and f["sup"] and known != f["sup"]["key"])
         if f.get("sig") and f["sup"]: prof[f["sig"]] = f["sup"]["key"]
-        if f["sup"] and f["sup"]["by"] in ("注番", "型式") and len(fstem(f["file"])) >= 2: ALIAS[fstem(f["file"])] = f["sup"]["key"]   # 中身から会社が決まったファイルの名前を、覚える
+        f["name_was"] = ""
+        if f["sup"] and f["sup"]["by"] in ("注番", "型式") and len(fstem(f["file"])) >= 2:
+            old = ALIAS.get(fstem(f["file"]))
+            if old and old != f["sup"]["key"]:               # いつもは別の会社のファイルに付いている名前 → 中身を採るが、知らせる。覚えは書き換えない(同じ名前の、いつもの会社のファイルまで、引きずられないように)
+                f["name_was"] = next((o["sup"] for o in orders if supkey(o["sup"]) == old), old)
+            else: ALIAS[fstem(f["file"])] = f["sup"]["key"]  # 中身から会社が決まったファイルの名前を、覚える
     nos_keep = {o["no"] for o in orders}
     shelves = _shelves(ad, answers, ex["fs"], (last or {}).get("sups"), nos_keep)
     removed = _prune(ad, today, ex["fs"]) if (keep and orders and answers) else []
