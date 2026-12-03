@@ -256,6 +256,18 @@ with open(os.path.join(ad12, "未設定.csv"), "w", encoding="cp932", newline=""
 r = M.run(root12, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("注番なし: 決めようがないときは、会社を決めず、結ばずに出す", r["files"][0]["sup"] is None and len(r["miss"]) == 1 and by["1000003"]["a"] is None and by["1000020"]["a"] is None, (r["files"][0]["sup"], r["miss"]))
 
+# ---- 利用者が付けたファイル名(『三菱納期』= メーカーの名前で、仕入先の名前ではない)を、覚える ----
+root13 = os.path.join(tmp, "v13"); ad13 = build(root13, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05")])
+with open(os.path.join(ad13, "三菱納期.csv"), "w", encoding="cp932", newline="") as fh:                  # 1回目: 注番あり → 中身から、甲商事と決まる
+    w = csv.writer(fh); w.writerow(["客先注番", "型番", "受注数", "受注回答"]); w.writerow(["551-1000001", "AB-100 3P 10A", 2, "2030/1/18"]); w.writerow(["551-1000002", "AB-200 2P 5A", 1, "2030/2/9"])
+r = M.run(root13, "t")["nr"]
+chk("名前を覚える: 1回目は、注番から会社を決める", r["files"][0]["sup"]["name"] == "甲商事" and r["files"][0]["sup"]["by"] == "注番" and M.fstem("三菱納期(2).csv") == "三菱", (r["files"][0]["sup"], M.fstem("三菱納期(2).csv")))
+os.remove(os.path.join(ad13, "三菱納期.csv"))
+with open(os.path.join(ad13, "三菱納期(1).csv"), "w", encoding="cp932", newline="") as fh:               # 2回目: 同じ名前・注番なし・1行だけで、2社に頼んでいる型式 = 中身だけでは決めようがない
+    w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["AB-300", 5, "2030/1/16"])
+r = M.run(root13, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}; f = [x for x in r["files"] if x["file"].startswith("三菱")][0]
+chk("名前を覚える: 2回目は、覚えた名前から会社を決めて、結ぶ(2社に頼んだ型式なので、要確認つき)", f["sup"] and f["sup"]["name"] == "甲商事" and f["sup"]["by"] == "覚えた名前" and by["1000003"]["a"]["ans"] == "2030-01-16" and "DUPSUP" in by["1000003"]["flags"] and by["1000020"]["a"] is None, (f["sup"], by["1000003"]["a"]))
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
