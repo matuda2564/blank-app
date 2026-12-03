@@ -188,6 +188,34 @@ os.remove(os.path.join(ad6, "c.csv")); bo("a.csv", [["551-1000010", "TT-1", 1, "
 r = M.run(root6, "t")["nr"]; g = [x for x in r["sups"] if x["name"] == "戊商会"][0]["gens"]
 chk("日時と中身が食い違うときは、日時を採って、知らせる", g[0]["file"] == "a.csv" and g[0]["tie"] == "odd", g)
 
+# ---- PDF・FAXの画像・写真の回答: 読み取って表にしてから、同じ手順で結ぶ ----
+import fitz
+def kou_pdf(path, scan=False):
+    HD = ["貴社注文番号", "品名・型式", "数量", "出荷予定日", "状況"]; XX = [30, 150, 360, 420, 520]
+    RW = [["551-1000001", "AB-100 3P 10A", "2", "2030/1/18", "手配中"], ["551-1000002", "AB-200 2P 5A", "1", "2030/2/9", ""], ["551-1000004", "MSO-T10 2.2 200V", "1", "2030/2/12", ""], ["551-1000006", "QQ-1", "1", "未定", ""]]
+    d = fitz.open(); pg = d.new_page(width=595, height=842); pg.insert_text((30, 40), "納期回答書  甲商事株式会社", fontname="japan", fontsize=12)
+    for j, h in enumerate(HD): pg.insert_text((XX[j], 80), h, fontname="japan", fontsize=9)
+    for k, rw in enumerate(RW):
+        for j, v in enumerate(rw): pg.insert_text((XX[j], 100 + 18 * k), v, fontname=("helv" if v.isascii() else "japan"), fontsize=10)
+    if scan: pg.get_pixmap(dpi=200).save(path)
+    else: d.save(path)
+    d.close()
+root7 = os.path.join(tmp, "v7"); ad7 = build(root7, ORD); kou_pdf(os.path.join(ad7, "FAX0001.pdf"))
+r = M.run(root7, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}; f = r["files"][0]
+chk("PDF: 表として読む(4行・検算が合う)", f["n"] == 4 and f["sum_ok"] and f["stat"]["hit"] == 4, f)
+chk("PDF: どの仕入先のものかを、注番から決める", f["sup"] and f["sup"]["name"] == "甲商事", f["sup"])
+chk("PDF: 回答を結ぶ(型式が列からはみ出していても、個数と混ざらない)", by["1000001"]["a"]["ans"] == "2030-01-18" and by["1000004"]["a"]["ans"] == "2030-02-12" and by["1000004"]["a"]["qty"] == 1 and by["1000004"]["a"]["model"] == "MSO-T10 2.2 200V", by["1000004"]["a"])
+chk("PDF: 読み取った回答には、目で確かめる印", "OCR" in by["1000001"]["flags"] and by["1000006"]["status"] == "NOANS", by["1000001"]["flags"])
+chk("画像の日付の読み違い(/ を 7 と読む・間に空白)を直す", M._doc_date("20307279")[0] == "2030-02-09" and M._doc_date("2030/ 2/ 9")[0] == "2030-02-09" and M._doc_date("未定")[0] == "")
+try:
+    import rapidocr_onnxruntime; has_ocr = True
+except Exception: has_ocr = False
+if has_ocr:
+    root8 = os.path.join(tmp, "v8"); ad8 = build(root8, ORD); kou_pdf(os.path.join(ad8, "写真.png"), scan=True)
+    r = M.run(root8, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+    chk("写真(OCR): 回答を結ぶ", by["1000001"]["a"] and by["1000001"]["a"]["ans"] == "2030-01-18" and by["1000002"]["a"]["ans"] == "2030-02-09" and by["1000004"]["a"]["ans"] == "2030-02-12", [(k, (v["a"] or {}).get("ans")) for k, v in by.items()])
+else: print("--  写真(OCR)の試験は、この環境に OCR が無いので飛ばした")
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
