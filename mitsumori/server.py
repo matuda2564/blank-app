@@ -431,6 +431,15 @@ class H(BaseHTTPRequestHandler):
                     try: ok = nr_match.link(slot_dir(i, mode="nr"), str(j.get("model") or "")[:200], str(j.get("no") or "")[:40]) or ok
                     except Exception: pass
                 return self._send(200, {"ok": ok})
+            if u.path in ("/api/nrpin", "/api/nrsup"):   # 納期回答: 『要確認』に、人が答える(この行はこの注文 / このファイルはこの会社)。覚えて、次から使う
+                import nr_match
+                j = json.loads(body.decode("utf-8") or "{}"); ok = False
+                for i in range(1, NSLOT + 1):
+                    try:
+                        if u.path == "/api/nrpin": ok = nr_match.pin(slot_dir(i, mode="nr"), str(j.get("pk") or "")[:400], str(j.get("no") or "")[:40]) or ok
+                        else: ok = nr_match.setsup(slot_dir(i, mode="nr"), str(j.get("file") or "")[:200], str(j.get("sup") or "")[:100]) or ok
+                    except Exception: pass
+                return self._send(200, {"ok": ok})
             if u.path == "/api/savehtml":   # 結果をデスクトップに保存する(専用の窓では、ダウンロードが動かないことがあるため)
                 return self._send(200, {"ok": True, "path": save_html_to_desktop(body)})
             if u.path == "/api/savecsv":   # 読み取り結果を、CSVでデスクトップへ
