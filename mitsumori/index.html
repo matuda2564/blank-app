@@ -33,7 +33,7 @@ button.rst{background:#fff;color:var(--ng);border:2px solid var(--ng)}button.sv{
 .row .mdl{font-weight:700}.row .msg{font-size:14px;margin:2px 0}
 .two{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}.two>div{flex:1;min-width:260px}.two small{color:var(--sub);display:block}
 .two img{max-width:100%;border:1px solid #bcc6d4;border-radius:4px;background:#fff}.raw{font-family:monospace;font-size:12px;background:#f1f3f6;padding:3px 6px;border-radius:4px}
-label.chk{float:right;font-size:14px;cursor:pointer}.done{opacity:.45}
+label.chk{float:right;font-size:14px;cursor:pointer}b.cp{cursor:pointer;border-bottom:1px dotted #8aa}tr.done{opacity:.45}.done{opacity:.45}
 details summary{cursor:pointer;color:var(--sub);margin:4px 0}
 .warn{background:var(--rvbg);border-radius:6px;padding:6px 10px;margin:6px 0}.err{background:var(--ngbg);border-radius:6px;padding:8px 12px}
 button.sm{font:inherit;font-size:14px;padding:4px 12px;border-radius:6px;border:1px solid var(--pri);background:#fff;color:var(--pri);cursor:pointer}
@@ -68,12 +68,17 @@ button.sm.pri{background:var(--pri);color:#fff}
 <header><h1 id="ttl">見積・発注 照合</h1><small id="ver"></small><small>書類はこのパソコンの中だけで処理します(外には送りません)</small></header>
 <div class="bn ng" id="conn" hidden></div>
 <div class="bn rv" id="hl" hidden></div>
-<nav class="tabs"><button id="tab-qo" class="on">見積 ⇔ 発注</button><button id="tab-qq">見積 ⇔ 見積(客先に出した見積 と 仕入先の見積)</button><button id="tab-ks">京セラ(金額まで合わせる)</button><button id="tab-sh">仕入リスト ⇔ 請求書(月次)</button></nav>
+<nav class="tabs"><button id="tab-qo" class="on">見積 ⇔ 発注</button><button id="tab-qq">見積 ⇔ 見積(客先に出した見積 と 仕入先の見積)</button><button id="tab-ks">京セラ(金額まで合わせる)</button><button id="tab-sh">仕入リスト ⇔ 請求書(月次)</button><button id="tab-nr">納期回答(毎日)</button></nav>
 <main>
 <div class="note" id="note-qq" hidden>
 <b>使い方</b>: ①社ごとの枠に、<b>客先に出した見積書</b>と<b>仕入先の見積書</b>を入れる(ドラッグ、またはクリックして選ぶ。PDF・Excel・画像) → ②<b>「照合する」</b> → ③結果を上から確認 → ④終わったら<b>「この社をリセット」</b>で次の社へ。<br>
 判断するのは<b>型式(型番)・品名</b>。<b>個数・単価・金額は、書類ごとに違って当たり前なので、違いにはしません</b>(個数が違うときは、「参考」として、添えて出します)。1枚ずつの組のほか、<b>何枚入れても、行ごとに、型番でひもづけて</b>組にします。<br>
 <b>✅ 確実に一致</b>=文字入りPDF・Excelで型式・品名が一致 / <b>☑ 画像で一致</b>=画像を2種類の読み取りで確認(<b>画像は、品名を機械では判定しません。目で確認してください</b>) / <b>❌ 違い</b>=片方の見積にしかない品目など / <b>⚠ 要確認</b>=読み取れない・自信がない。<b>✅以外は、必ず人が見てください。</b>
+</div>
+<div class="note" id="note-nr" hidden>
+<b>使い方(毎日・仕入先からの納期回答を、受注の一覧に当てはめる)</b>: ①<b>受注一覧</b>の枠に、販売管理から出した受注残の一覧(CSV)を入れる → ②<b>納期回答</b>の枠に、仕入先から届いた回答(Excel・CSV)を、<b>届いた分だけ、何個でも</b>入れる → ③<b>「照合する」</b>。<br>
+<b>🆕 新しく回答が来た注文</b>(販売管理に入れる日付)・<b>🔁 回答が変わった注文</b>・<b>❓ まだ回答が無い注文</b>(仕入先ごと)・<b>⏰ お客様の希望日に間に合わない注文</b>が、出ます。<b>🔴 赤い枠は、前回から変わったところ</b>です。<br>
+お客様に納期を聞かれたら、<b>🔍 の箱に、型式や得意先を打つと、すぐ出ます</b>。仕入先の回答は、同じものを何回入れても大丈夫です(新しいものを、あとから入れてください)。
 </div>
 <div class="note" id="note-sh" hidden>
 <b>使い方(月に1回・仕入リストと、仕入先からの請求書の突き合わせ)</b>: ①<b>仕入リスト</b>の枠に、その月の仕入リスト(<b>Excel・CSV・PDF のどれでも</b>)を入れる → ②<b>請求書</b>の枠に、仕入先からの請求書を、まとめて入れる(<b>PDFを何枚でも。zip のままでも入ります</b>) → ③<b>「照合する」</b>。<br>
@@ -115,7 +120,7 @@ button.sm.pri{background:var(--pri);color:#fff}
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
-const MODES={sh:{roles:['仕入リスト','請求書'],title:'仕入リスト ⇔ 請求書(月次)'},ks:{roles:['発注リスト','自社請求書','京セラ請求書'],title:'京セラ 照合(金額まで)'},qo:{roles:['見積','発注'],title:'見積・発注 照合'},qq:{roles:['客先見積','仕入先見積'],title:'見積 ⇔ 見積 照合(客先と仕入先)'}};
+const MODES={nr:{roles:['受注一覧','納期回答'],title:'納期回答の突き合わせ(毎日)'},sh:{roles:['仕入リスト','請求書'],title:'仕入リスト ⇔ 請求書(月次)'},ks:{roles:['発注リスト','自社請求書','京セラ請求書'],title:'京セラ 照合(金額まで)'},qo:{roles:['見積','発注'],title:'見積・発注 照合'},qq:{roles:['客先見積','仕入先見積'],title:'見積 ⇔ 見積 照合(客先と仕入先)'}};
 let MODE='qo', ROLES=MODES.qo.roles;
 let ST=null, timer=null, PAGES={}, WORDS={}, ITEMS=[], CUR=-1, RSEL=false;
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -128,9 +133,9 @@ function render(){
  const j=ST.job,running=j.status==='running';
  let h='';
  for(const s of ST.slots){
-  h+=`<div class="slot"><input class="nm" value="${esc(s.name)}" onchange="rename(${s.id},this.value)" ${running?'disabled':''}> <button class="sm" onclick="resetSlot(${s.id})" ${running?'disabled':''}>${MODE==='sh'?'この枠をリセット':'この社をリセット'}</button>`;
+  h+=`<div class="slot"><input class="nm" value="${esc(s.name)}" onchange="rename(${s.id},this.value)" ${running?'disabled':''}> <button class="sm" onclick="resetSlot(${s.id})" ${running?'disabled':''}>${MODE==='sh'||MODE==='nr'?'この枠をリセット':'この社をリセット'}</button>`;
   for(const r of ROLES){
-   h+=`<div class="dz" data-slot="${s.id}" data-role="${r}"><b>${/書$|リスト$/.test(r)?r:r+'書'} (${s[r].length}枚)</b><span class="hint">ここにドラッグ、またはクリックして選ぶ</span>${MODE==='sh'&&r==='請求書'?` <button class="sm" onclick="event.stopPropagation();pickFolder(${s.id},'${r}')" ${running?'disabled':''}>📁 フォルダごと入れる</button>`:''}
+   h+=`<div class="dz" data-slot="${s.id}" data-role="${r}"><b>${/書$|リスト$|一覧$|回答$/.test(r)?r:r+'書'} (${s[r].length}枚)</b><span class="hint">ここにドラッグ、またはクリックして選ぶ</span>${MODE==='sh'&&r==='請求書'?` <button class="sm" onclick="event.stopPropagation();pickFolder(${s.id},'${r}')" ${running?'disabled':''}>📁 フォルダごと入れる</button>`:''}
    <div class="files">${s[r].map(f=>`<div><span>${esc(f)}</span><button title="外す" onclick="event.stopPropagation();rm(${s.id},'${r}',decodeURIComponent('${encodeURIComponent(f)}'))">✕</button></div>`).join('')}</div></div>`;
   }
   h+=`</div>`;
@@ -226,17 +231,57 @@ async function saveDone(keys,on){try{await api('/api/done?on='+(on?1:0),{method:
 // 結果を Excel で保存(デスクトップへ)
 const ST_LAB={OK:'一致',OK_IMG:'画像で一致(目で確認)',DIFF:'違い',REVIEW:'要確認',NOORDER:'発注されなかった品目'};
 function xlsxSheets(){
+ if(MODE==='nr')return [{title:'納期回答',rows:window.SHCSV||[]}];
  if(MODE==='sh'){const sh=[{title:'仕入先ごとの結果',rows:window.SHCSV||[]}];if(window.SHDIFF&&window.SHDIFF.length>1)sh.push({title:'ずれている行',rows:window.SHDIFF});if(window.SHOTHER&&window.SHOTHER.length>1)sh.push({title:'使わなかった請求書',rows:window.SHOTHER});return sh}
  const R=window.LASTR||[],rows=[['社','書類の組','判定','確認した','型式','品名','個数','内容']];
  for(const v of R)for(const p of v.pairs){const pr=`${p.q||'(なし)'} ⇔ ${p.o||'(なし)'}`;for(const r of p.rows){const it=r._item!=null?ITEMS[r._item]:null,c=r.cp||{};rows.push([v.vendor,pr,ST_LAB[r.status]||r.status,r.status==='OK'?'':(it&&it.done?'確認した':'まだ'),r.model||c.model||'',c.name||'',c.qty==null?'':c.qty,r.msg||''])}}
  return [{title:'照合結果',rows}]}
 $('savex').onclick=async()=>{try{const r=await api('/api/savexlsx',{method:'POST',body:JSON.stringify({name:MODES[MODE].title.replace(/[((].*$/,'').trim(),sheets:xlsxSheets()})});alert('デスクトップに保存しました:\n'+r.path)}catch(e){alert('保存できませんでした: '+e.message)}};
+/* ---------- 納期回答の突き合わせ ---------- */
+let NRR=null,NRQ='';
+const NRF={LATE:['⏰ 希望日に間に合わない','#b00020'],OVERDUE:['⚠ 回答が無いまま、希望日を過ぎた','#b00020'],CHECK:['型式の書き方が違う(目で確認)','#a15c00'],QTY:['個数が違う','#a15c00'],UPDATED:['🔴 前回から変わった','#b00020'],NEWORDER:['新しい注文','#555']};
+const nrKey=r=>dkey('nr',r.no,r.status,(r.a&&(r.a.ans||r.a.st))||'');
+function nrChk(r){const k=nrKey(r),on=SHDONE.has(k);return `<label class="chk"><input type="checkbox" ${on?'checked':''} data-k="${encodeURIComponent(k)}" onchange="shDone(this)"> 確認した</label>`}
+function nrRow(r,mode){const a=r.a||{},up=r.flags.includes('UPDATED'),ans=a.ans_s||a.st||'';
+ const fl=r.flags.map(f=>NRF[f]?`<span style="color:${NRF[f][1]};white-space:nowrap">${NRF[f][0]}</span>`:'').join('<br>');
+ return `<tr class="${SHDONE.has(nrKey(r))?'done':''}" style="${up?'outline:2px solid #d00;outline-offset:-2px':''}"><td>${esc(r.no)}<br><small>${esc(r.cno||'')}</small></td><td>${esc(r.cust)}</td><td><b class="cp" onclick="cpText(this)" title="押すとコピー">${esc(r.model)}</b> × ${r.qty==null?'':r.qty}${a.model&&a.model!==r.model?`<br><small>仕入先の書き方: ${esc(a.model)}${a.qty!=null?' × '+a.qty:''}</small>`:''}</td><td>${esc(r.sup)}</td><td>${esc(r.want_s)}</td><td>${esc(r.ans_s)||'<span class="sub">(空白)</span>'}</td><td>${ans?`<b class="cp" onclick="cpText(this)" title="押すとコピー" style="font-size:15px">${esc(ans)}</b>`:'<span class="sub">回答なし</span>'}${a.file?`<br><small>${esc(a.file)}</small>`:''}</td><td>${fl}</td><td>${mode==='all'?'':nrChk(r)}</td></tr>`}
+const NRH='<tr><th>受注No<br><small>客先注番</small></th><th>得意先</th><th>型式 × 個数</th><th>仕入先</th><th>お客様の希望日</th><th>販売管理の回答</th><th>仕入先の回答</th><th>気をつける点</th><th></th></tr>';
+function cpText(e){const t=e.textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{const o=e.style.background;e.style.background='#cfe9d6';setTimeout(()=>e.style.background=o,500)}).catch(()=>{})}
+function nrDraw(){
+ const R=NRR;if(!R)return;let h='';window.SHCSV=[['区分','受注No','客先注番','得意先','型式','個数','仕入先','お客様の希望日','販売管理の回答','仕入先の回答','仕入先の型式','気をつける点','回答のファイル']];
+ const LAB={NEW:'新しく回答が来た',CHANGED:'回答が変わった',NOANS:'回答なし',SAME:'回答ずみ(同じ)',HAVE:'回答ずみ'};
+ for(const v of R){const s=v.nr,c=s.count,q=NRQ.trim().toLowerCase();
+  for(const r of s.rows){const a=r.a||{};window.SHCSV.push([LAB[r.status],r.no,r.cno,r.cust,r.model,r.qty,r.sup,r.want_s,r.ans_s,a.ans_s||a.st||'',a.model||'',r.flags.map(f=>NRF[f]?NRF[f][0].replace(/^[^\p{L}]+/u,''):'').join(' / '),a.file||''])}
+  const hitq=r=>!q||[r.no,r.cno,r.cust,r.model,r.name,r.sup,r.dest,(r.a||{}).model].some(x=>String(x||'').toLowerCase().includes(q));
+  h+=`<div class="vendor"><h2>${esc(v.vendor)}</h2><div class="chips"><span class="chip c-ok">🆕 新しく回答が来た <b>${c.NEW}</b></span><span class="chip c-rv">🔁 回答が変わった <b>${c.CHANGED}</b></span><span class="chip c-ng">❓ まだ回答が無い <b>${c.NOANS}</b>(うち、希望日を過ぎた <b>${c.OVERDUE}</b>)</span><span class="chip c-img">⏰ 希望日に間に合わない <b>${c.LATE}</b></span>${s.last_at?`<span class="chip c-np">🔴 前回から変わった <b>${c.UPDATED}</b></span>`:''}</div>
+  <div class="meta">受注の一覧: ${s.n_orders}行 / 仕入先の回答: ${s.files.map(f=>`${esc(f.file)}(${f.n}行)`).join(' ・ ')||'なし'}${s.other?` / ほかの担当・拠点の ${s.other}行は、外しました`:''}${s.last_at?` / 前回: ${esc(s.last_at)}`:''}</div>
+  <div class="meta">📌 このタブの書類は、アプリを閉じても残ります。仕入先から新しい回答が届いたら、足して「照合する」。受注の一覧は、新しいCSVに入れ替えてください。</div>`;
+  v.warnings.forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
+  h+=`<div style="margin:10px 0"><input id="nrq" value="${esc(NRQ)}" placeholder="🔍 型式・得意先・注番・仕入先で探す(お客様に納期を聞かれたとき)" style="width:100%;max-width:560px;padding:9px 12px;font-size:16px;border:2px solid #1f3a6b;border-radius:8px" oninput="NRQ=this.value;clearTimeout(window._nrt);window._nrt=setTimeout(()=>{nrDraw();const e=document.getElementById('nrq');e.focus();e.setSelectionRange(e.value.length,e.value.length)},250)"></div>`;
+  if(q){const m=s.rows.filter(hitq);h+=`<h3>🔍 「${esc(NRQ)}」の結果(${m.length}件)</h3>`+(m.length?`<table class="rd">${NRH}${m.map(r=>nrRow(r,'all')).join('')}</table>`:'<div class="meta">見つかりませんでした(売上済みで、一覧から消えているかもしれません)</div>')}
+  else{
+   const nw=s.rows.filter(r=>r.status==='NEW'||r.status==='CHANGED');
+   h+=`<h3>🆕 販売管理に入れる回答(${nw.length}件)</h3><div class="meta">仕入先から回答が届いていて、販売管理の「発注回答」が空白、または、日付が違うものです。<b>「仕入先の回答」の日付を押すと、コピーできます。</b>🔴の赤い枠は、前回の照合から変わったところです。</div>`+(nw.length?`<table class="rd">${NRH}${nw.map(r=>nrRow(r)).join('')}</table>`:'<div class="meta">ありません</div>');
+   const na=s.rows.filter(r=>r.status==='NOANS'),by={};na.forEach(r=>(by[r.sup||'(仕入先なし)']=by[r.sup||'(仕入先なし)']||[]).push(r));
+   const sups=Object.keys(by).sort((x,y)=>by[y].filter(r=>r.flags.includes('OVERDUE')).length-by[x].filter(r=>r.flags.includes('OVERDUE')).length||by[y].length-by[x].length);
+   h+=`<h3>❓ まだ回答が無い(${na.length}件・仕入先ごと)</h3><div class="meta">仕入先に、納期を聞く注文です。希望日を過ぎたものが多い順に、並べています。</div>`+sups.map(k=>{const L=by[k],od=L.filter(r=>r.flags.includes('OVERDUE')).length;return `<details><summary><b>${esc(k)}</b> ${L.length}件${od?` <span style="color:#b00020">(希望日を過ぎた ${od}件)</span>`:''}</summary><table class="rd">${NRH}${L.map(r=>nrRow(r)).join('')}</table></details>`}).join('');
+   const lt=s.rows.filter(r=>r.flags.includes('LATE'));
+   h+=`<details><summary><b>⏰ 希望日に間に合わない(${lt.length}件)</b></summary><div class="meta">回答の日付が、お客様の希望日より、あとの注文です(「上旬=10日・中旬=20日・末=月末」として、比べています)。</div><table class="rd">${NRH}${lt.map(r=>nrRow(r,'all')).join('')}</table></details>`;
+   if(s.done_since&&s.done_since.length)h+=`<details><summary>前回から、一覧に無くなった注文(${s.done_since.length}件・売上済み)</summary><div class="meta">${s.done_since.map(x=>esc(`${x.no} ${x.model||''} ${x.cust||''}`)).join('<br>')}</div></details>`;
+   if(s.gone.length)h+=`<details><summary>仕入先の回答にはあるが、受注の一覧に無い行(${s.gone.length}行・売上済みのはず)</summary><div class="meta">${s.gone.map(x=>esc(`${x.ono} ${x.model} → ${x.ans_s||x.st||''}`)).join('<br>')}</div></details>`;
+   if(s.miss.length)h+=`<details open><summary><b>⚠ 仕入先の回答のうち、どの注文か決められなかった行(${s.miss.length}行)</b></summary><div class="meta">番号が無く、型式と個数だけでは、ひとつに決まりませんでした。目で見て、当てはめてください。</div><table class="rd"><tr><th>注番</th><th>型式</th><th>個数</th><th>回答</th><th>ファイル</th></tr>${s.miss.map(x=>`<tr><td>${esc(x.ono)}</td><td>${esc(x.model)}</td><td>${x.qty==null?'':x.qty}</td><td>${esc(x.ans_s||x.st||'')}</td><td>${esc(x.file)}</td></tr>`).join('')}</table></details>`;
+  }
+  h+=`<div class="meta">結び方: 仕入先のファイルの注番(営業担当の番号−受注No。範囲や、末尾だけの書き方も読みます)で候補をしぼり、型式と個数で決めています。番号が無いときは、型式と個数だけで、ひとつに決まるものだけ結びます。</div></div>`;
+ }
+ $('out').innerHTML=h;$('save').style.display=$('savex').style.display='';
+}
 async function showResult(){
  const r=await api('/api/result');
  if(r.mode&&r.mode!==MODE)return;   // 別の使い方の結果は、ここには出さない
  if(r.status==='error'){$('out').innerHTML=`<div class="err">照合に失敗しました: ${esc(r.msg)}</div>`;return}
  if(r.status!=='done')return;
  const R=r.result.vendors;window.LASTR=R;PAGES=r.result.pages||{};WORDS=r.result.words||{};ITEMS=[];
+ if(MODE==='nr'){NRR=R;SHDONE=await loadDone();nrDraw();return}
  if(MODE==='sh'){SHR=R;try{SHSKIP=(await api('/api/shskip')).skip||[]}catch(e){}SHDONE=await loadDone();shDraw();return}
  const tot={OK:0,OK_IMG:0,DIFF:0,REVIEW:0,NOORDER:0,NOPAIR:0};R.forEach(v=>{for(const k in tot)tot[k]+=(v.count[k]||0)});
  window.CPROWS=[];
@@ -430,12 +475,12 @@ $('save').onclick=async()=>{const css=document.querySelector('style').textConten
 async function health(n){try{const h=await api('/api/health');if(h.state==='checking'&&n<20){setTimeout(()=>health(n+1),1500);return}if(h.state==='done'&&!h.ok){const bad=[!h.rapid?'RapidOCR':'',!h.tess?'Tesseract':''].filter(x=>x).join('・');$('hl').hidden=false;$('hl').textContent='⚠ 画像(スキャン)を読み取る部品が、このパソコンで動いていません('+bad+')。文字入りのPDFとExcelは使えますが、画像・スキャンの書類は、全部「要確認」になります。'+(h.msg?' 詳細: '+h.msg:'')}}catch(e){}}
 function setMode(m){
  MODE=m;ROLES=MODES[m].roles;
- $('tab-qo').classList.toggle('on',m==='qo');$('tab-qq').classList.toggle('on',m==='qq');$('tab-ks').classList.toggle('on',m==='ks');$('tab-sh').classList.toggle('on',m==='sh');
- $('ttl').textContent=MODES[m].title;$('note-qo').hidden=m!=='qo';$('note-qq').hidden=m!=='qq';$('note-ks').hidden=m!=='ks';$('note-sh').hidden=m!=='sh';$('qtyrow').hidden=true;
+ $('tab-qo').classList.toggle('on',m==='qo');$('tab-qq').classList.toggle('on',m==='qq');$('tab-ks').classList.toggle('on',m==='ks');$('tab-sh').classList.toggle('on',m==='sh');$('tab-nr').classList.toggle('on',m==='nr');
+ $('ttl').textContent=MODES[m].title;$('note-qo').hidden=m!=='qo';$('note-qq').hidden=m!=='qq';$('note-ks').hidden=m!=='ks';$('note-sh').hidden=m!=='sh';$('note-nr').hidden=m!=='nr';$('qtyrow').hidden=true;
  $('out').innerHTML='';$('save').style.display=$('savex').style.display='none';$('vw').hidden=true;ITEMS=[];
  try{history.replaceState(null,'','#'+m)}catch(e){}
  refresh().then(()=>{if(!ST)return;if(ST.job.status==='running')poll();else if(ST.job.status==='done'&&ST.job.mode===MODE)showResult()});
 }
-$('tab-qo').onclick=()=>setMode('qo');$('tab-qq').onclick=()=>setMode('qq');$('tab-ks').onclick=()=>setMode('ks');$('tab-sh').onclick=()=>setMode('sh');
-setMode(['qq','ks','sh'].includes(location.hash.slice(1))?location.hash.slice(1):'qo');health(0);
+$('tab-qo').onclick=()=>setMode('qo');$('tab-qq').onclick=()=>setMode('qq');$('tab-ks').onclick=()=>setMode('ks');$('tab-sh').onclick=()=>setMode('sh');$('tab-nr').onclick=()=>setMode('nr');
+setMode(['qq','ks','sh','nr'].includes(location.hash.slice(1))?location.hash.slice(1):'qo');health(0);
 </script></body></html>

@@ -1,0 +1,305 @@
+# -*- coding: utf-8 -*-
+"""納期回答の突き合わせ(毎日)。
+目的: 販売管理の『受注の一覧』(CSV)で、『発注回答』が空白の注文に、仕入先から届いた納期回答(Excel・CSV。何回も届く)を当てはめる。
+ ・新しく回答が来た注文 / 回答が変わった注文 / まだ回答が無い注文 / お客さんの希望日に間に合わない注文 を、分けて出す
+ ・前回からの違いを出す(前回の結果を覚えておく)。一覧から消えた注文は、売上済み(正常)
+結び方: ①仕入先のファイルの『客先注番』=『営業担当の番号-受注No』(範囲『551-1560159~172』・列挙『…,172』もある)で候補をしぼり、②型式と個数で決める。
+        番号が無い・合わないときは、型式と個数だけで結ぶ(ひとつに決まるときだけ。『要確認』をつける)。
+型式は、仕入先ごとに書き方が違う(順番の入れ替え・抜け・ハイフン)。記号で区切った『かたまり』が、どれだけ重なるかで比べる。"""
+import os, re, csv, io, json, time, datetime, unicodedata
+
+
+def nf(s):
+    return unicodedata.normalize("NFKC", str(s if s is not None else "")).strip()
+
+
+def _csv(path):
+    raw = open(path, "rb").read()
+    for enc in ("utf-8-sig", "cp932"):
+        try: return list(csv.reader(io.StringIO(raw.decode(enc))))
+        except UnicodeDecodeError: pass
+    return list(csv.reader(io.StringIO(raw.decode("cp932", "replace"))))
+
+
+def grid(path):
+    if path.lower().endswith(".csv"): return _csv(path)
+    import openpyxl
+    ws = openpyxl.load_workbook(path, data_only=True, read_only=True).worksheets[0]
+    out, empty = [], 0
+    for r in ws.iter_rows(values_only=True):
+        if r is None or all(c is None or c == "" for c in r):
+            empty += 1
+            if empty > 200: break
+            continue
+        empty = 0; out.append(list(r))
+        if len(out) > 100000: break
+    return out
+
+
+# ---------- 日付 ----------
+_TEN = {"ｶﾐ": ("上旬", 10), "カミ": ("上旬", 10), "上": ("上旬", 10), "ﾅｶ": ("中旬", 20), "ナカ": ("中旬", 20), "中": ("中旬", 20), "ﾏﾂ": ("末", 31), "マツ": ("末", 31), "末": ("末", 31), "下": ("下旬", 31)}
+
+
+def _last_day(y, m):
+    return (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).day
+
+
+def parse_date(v, base_year=None):
+    """→ (並べ替え用の日付 'YYYY-MM-DD' または '', 画面に出す文字)。
+    '2026/12/4' / 日付型 / '261210'(年月日6桁)/ '2612ﾏﾂ'(26年12月末)・'2702ﾅｶ'(27年2月中旬)・'2702ｶﾐ'(上旬)。
+    上旬=10日・中旬=20日・末=月末 として並べる(いちばん遅い日で見る。間に合うかの判定を、甘くしないため)"""
+    if v is None or v == "": return "", ""
+    if isinstance(v, (datetime.datetime, datetime.date)):
+        d = v.date() if isinstance(v, datetime.datetime) else v
+        return d.isoformat(), f"{d.year}/{d.month}/{d.day}"
+    raw = str(v).strip(); t = nf(raw)
+    if not t: return "", ""
+    m = re.match(r"^(\d{4})[/.\-年](\d{1,2})[/.\-月](\d{1,2})", t)
+    if m:
+        try: d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))); return d.isoformat(), f"{d.year}/{d.month}/{d.day}"
+        except ValueError: return "", raw
+    m = re.match(r"^(\d{2})(\d{2})(\d{2})$", t)
+    if m:
+        try: d = datetime.date(2000 + int(m.group(1)), int(m.group(2)), int(m.group(3))); return d.isoformat(), f"{d.year}/{d.month}/{d.day}"
+        except ValueError: return "", raw
+    m = re.match(r"^(\d{2})(\d{2})\s*(.+)$", t)
+    if m and 1 <= int(m.group(2)) <= 12:
+        y, mo = 2000 + int(m.group(1)), int(m.group(2))
+        for k, (lab, day) in _TEN.items():
+            if raw.endswith(k) or nf(k) in m.group(3):
+                day = min(day, _last_day(y, mo)); return datetime.date(y, mo, day).isoformat(), f"{y}年{mo}月{lab}"
+    m = re.match(r"^(\d{1,2})[/月](\d{1,2})", t)
+    if m and base_year:
+        try: d = datetime.date(base_year, int(m.group(1)), int(m.group(2))); return d.isoformat(), f"{d.year}/{d.month}/{d.day}"
+        except ValueError: pass
+    return "", raw   # 『未定』など: 日付ではない
+
+
+# ---------- 型式 ----------
+def mkey(s):
+    """型式を、比べるための形に(全角半角・大文字小文字・空白・ハイフンを無視)"""
+    return re.sub(r"[\s\-‐ー－_/.,()]", "", nf(s)).upper()
+
+
+def mtokens(s):
+    """型式を、かたまりに分ける。'MSO-T10 2P 2.2KW AC200V' → {MSO, T10, 2P, 2.2KW, AC200V}。単位(KW・V・A・MA)は外した形も持つ"""
+    t = nf(s).upper()
+    toks = set()
+    for w in re.split(r"[\s\-‐ー－_/,()]+", t):
+        if not w: continue
+        toks.add(w)
+        m = re.match(r"^(?:AC|DC)?(\d+(?:\.\d+)?)(KW|W|V|MA|A|P|M|MM)?$", w)
+        if m: toks.add(m.group(1))
+    return toks
+
+
+def msim(a, b):
+    """2つの型式が、どれだけ同じか(0〜1)。1=同じ。片方がもう片方を、ほぼ含んでいれば高い(仕入先のほうが、短く書くことがあるため)"""
+    ka, kb = mkey(a), mkey(b)
+    if not ka or not kb: return 0.0
+    if ka == kb: return 1.0
+    ta, tb = mtokens(a), mtokens(b)
+    if not ta or not tb: return 0.0
+    inter = len(ta & tb); small = min(len(ta), len(tb))
+    s = inter / small * 0.9 if small else 0.0          # 短いほうが、どれだけ相手に含まれるか
+    head_a, head_b = re.split(r"[\s]+", nf(a).upper())[0], re.split(r"[\s]+", nf(b).upper())[0]
+    if mkey(head_a) != mkey(head_b) and not (mkey(head_a).startswith(mkey(head_b)) or mkey(head_b).startswith(mkey(head_a))): s *= 0.5   # 先頭(品番の本体)が違えば、別物の疑い
+    if ka in kb or kb in ka: s = max(s, 0.85)
+    return round(min(s, 0.99), 3)
+
+
+def fnum(v):
+    try: return float(nf(v).replace(",", ""))
+    except ValueError: return None
+
+
+# ---------- 受注の一覧(販売管理のCSV) ----------
+ORD_COLS = {"no": ("受注No",), "tan": ("営業担当CD",), "tname": ("営業担当",), "cust": ("得意先",), "model": ("型番",), "name": ("品名",), "qty": ("受注数",), "sup": ("仕入先名",),
+            "ans": ("発注回答",), "want": ("受注納期",), "due": ("発注納期",), "cno": ("客先注番",), "dest": ("納品書宛先",), "maker": ("ﾒｰｶｰ", "メーカー"), "nmodel": ("納品書型番",)}
+
+
+def _header(g, cols, need):
+    for i, r in enumerate(g[:30]):
+        cells = [nf(c) for c in r]; got = {}
+        for role, ws in cols.items():
+            for w in ws:
+                js = [j for j, c in enumerate(cells) if c == nf(w)]
+                if js: got[role] = js[0]; break
+        if all(k in got for k in need): return i, got
+    return None, None
+
+
+def read_orders(path):
+    g = grid(path)
+    hi, ix = _header(g, ORD_COLS, ("no", "model", "ans"))
+    if hi is None: return [], ["受注の一覧として読めませんでした(『受注No』『型番』『発注回答』の見出しが、見つかりません)。販売管理から出した、受注残の一覧(CSV)を入れてください"]
+    out = []
+    for r in g[hi + 1:]:
+        def c(k): return r[ix[k]] if k in ix and ix[k] < len(r) else ""
+        no = nf(c("no"))
+        if not no: continue
+        a_d, a_s = parse_date(c("ans")); w_d, w_s = parse_date(c("want")); d_d, d_s = parse_date(c("due"))
+        out.append({"no": no, "tan": nf(c("tan")), "cust": nf(c("cust")), "model": nf(c("model")), "name": nf(c("name")), "nmodel": nf(c("nmodel")), "qty": fnum(c("qty")), "sup": nf(c("sup")),
+                    "ans": a_d, "ans_s": a_s, "want": w_d, "want_s": w_s, "due": d_d, "due_s": d_s, "cno": nf(c("cno")), "dest": nf(c("dest")), "maker": nf(c("maker"))})
+    return out, []
+
+
+# ---------- 仕入先の回答(Excel・CSV。会社ごとに形が違う) ----------
+def _find(cells, words, avoid=()):
+    for w in words:
+        for j, c in enumerate(cells):
+            if w in c and not any(a in c for a in avoid): return j
+    return None
+
+
+def read_answers(path):
+    """→ (行の一覧, 知らせ)。見出しを、言葉で探す: 注番 / 型式 / 数量 / 回答(納期)/ 状況 / 相手(取引先名)"""
+    g = grid(path); notes = []
+    hi = ix = None
+    for i, r in enumerate(g[:30]):
+        cells = [nf(c) for c in r]
+        m = _find(cells, ("型番", "型式", "商品名", "品名", "品番"))
+        o = _find(cells, ("客先注番", "貴社注番", "貴社注文", "注文番号", "注番", "発注番号", "発注No", "注文No"))
+        a = _find(cells, ("受注回答", "回答納期", "納期回答", "出荷予定", "回答", "出荷日"))
+        if a is None: a = _find(cells, ("納期",))
+        if m is not None and a is not None and (o is not None or _find(cells, ("数量", "受注数", "数")) is not None):
+            hi = i; ix = {"model": m, "ono": o, "ans": a, "qty": _find(cells, ("受注数", "数量", "数")), "st": _find(cells, ("状況", "状態", "ステータス")),
+                          "to": _find(cells, ("取引先名", "得意先", "お客様")), "want": _find(cells, ("納期",), avoid=("回答",))}
+            if ix["want"] == a: ix["want"] = None
+            notes.append(f"読んだ列: 注番={cells[o] if o is not None else '(無し)'} / 型式={cells[m]} / 回答={cells[a]}" + (f" / 状況={cells[ix['st']]}" if ix["st"] is not None else ""))
+            break
+    if hi is None: return [], ["納期回答として読めませんでした(型式・回答(納期)の見出しが、見つかりません)"]
+    out = []
+    for r in g[hi + 1:]:
+        def c(k): return r[ix[k]] if ix.get(k) is not None and ix[k] < len(r) else ""
+        model = nf(c("model"))
+        if not model: continue
+        a_d, a_s = parse_date(c("ans")); st = nf(c("st"))
+        out.append({"ono": nf(c("ono")), "model": model, "qty": fnum(c("qty")), "ans": a_d, "ans_s": a_s, "st": st, "to": nf(c("to")), "file": os.path.basename(path)})
+    return out, notes
+
+
+def order_nos(s):
+    """『551-1560159~172』『551-1560159,172』『551-1566655』→ ('551', ['1560159', … '1560172'])。読めなければ (None, [])"""
+    t = nf(s).replace("〜", "~").replace("～", "~")
+    m = re.match(r"^(\d{2,4})-(\d{5,9})(.*)$", t)
+    if not m: return None, []
+    pre, a, rest = m.group(1), m.group(2), m.group(3)
+    nos = [a]
+    for sep, b in re.findall(r"([~,、])\s*(\d+)", rest):
+        full = a[:len(a) - len(b)] + b if len(b) < len(a) else b
+        if sep == "~":
+            lo, hi = int(nos[-1]), int(full)
+            if 0 < hi - lo <= 500: nos += [str(n) for n in range(lo + 1, hi + 1)]
+        else: nos.append(full)
+    return pre, nos
+
+
+def match(orders, answers):
+    """回答の1行ずつを、受注の1行に結ぶ。同じ受注に、何行も当たったら、いちばん新しい(あとのファイル・あとの行)を採る"""
+    byno = {}
+    for o in orders: byno.setdefault(o["no"], []).append(o)
+    tans = {o["tan"] for o in orders if o["tan"]}
+    hit = {}          # id(order) → 回答
+    gone, other, loose, miss = [], 0, [], []
+    for a in answers:
+        pre, nos = order_nos(a["ono"])
+        if pre and tans and pre not in tans: other += 1; continue          # ほかの営業担当・ほかの拠点の分
+        cand = [o for n in nos for o in byno.get(n, [])]
+        how = "注番"
+        if not cand and pre and nos:
+            gone.append(a); continue                                       # 番号は自分の分だが、一覧に無い = 売上済み(正常)
+        if not cand:                                                        # 番号が無い → 型式と個数だけで探す
+            cand = orders; how = "型式と個数"
+        scored = sorted(((msim(a["model"], o["model"]) if msim(a["model"], o["model"]) >= msim(a["model"], o.get("nmodel", "")) else msim(a["model"], o["nmodel"]), o) for o in cand), key=lambda x: -x[0])
+        best = [x for x in scored if x[0] >= (0.6 if how == "注番" else 0.85)]
+        if len(nos) == 1 and how == "注番" and len(cand) == 1 and not best: best = [(scored[0][0], cand[0])]   # 番号がぴったり1件なら、型式の書き方が違っても結ぶ(印をつける)
+        if not best: miss.append(a); continue
+        top = [x for x in best if x[0] >= best[0][0] - 0.001]
+        if len(top) > 1:
+            q = [x for x in top if a["qty"] is not None and x[1]["qty"] == a["qty"]]
+            if len(q) >= 1: top = q
+        if len(top) > 1 and how != "注番": miss.append(a); continue       # 番号なしで、ひとつに決まらないものは、結ばない
+        sc, o = top[0]
+        rec = dict(a, how=how, score=sc, qty_ok=(a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]),
+                   sure=(how == "注番" and sc >= 0.85) or (how == "注番" and len(nos) == 1 and len(byno.get(nos[0], [])) == 1))
+        hit[id(o)] = rec
+        if how != "注番": loose.append(rec)
+    return hit, {"gone": gone, "other": other, "miss": miss}
+
+
+def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納期回答"), keep=True):
+    out = {"vendor": name or os.path.basename(vdir), "pairs": [], "warnings": [], "seconds": 0}
+    od, ad = os.path.join(vdir, roles[0]), os.path.join(vdir, roles[1])
+    ofs = [os.path.join(od, f) for f in sorted(os.listdir(od))] if os.path.isdir(od) else []
+    afs = sorted([os.path.join(ad, f) for f in os.listdir(ad)], key=lambda p: os.path.getmtime(p)) if os.path.isdir(ad) else []   # 古い順(あとのファイルが、新しい回答)
+    orders, answers, files = [], [], []
+    for k, p in enumerate(ofs):
+        try: r, notes = read_orders(p)
+        except Exception as e: r, notes = [], [f"読めませんでした({type(e).__name__})"]
+        orders += r
+        for n in notes: out["warnings"].append(f"「{os.path.basename(p)}」: {n}")
+    if not ofs: out["warnings"].append("受注の一覧(販売管理のCSV)が、入っていません")
+    for k, p in enumerate(afs):
+        if cancel and cancel(): break
+        if progress: progress(len(ofs) + k + 1, len(ofs) + len(afs))
+        try: r, notes = read_answers(p)
+        except Exception as e: r, notes = [], [f"読めませんでした({type(e).__name__})"]
+        answers += r; files.append({"file": os.path.basename(p), "n": len(r), "notes": notes})
+        if not r:
+            for n in notes: out["warnings"].append(f"「{os.path.basename(p)}」: {n}")
+    hit, ex = match(orders, answers)
+    today = datetime.date.today().isoformat()
+    # 前回の結果(受注Noごとの、仕入先の回答)
+    lp = os.path.join(vdir, "_last_nr.json"); last = None
+    if keep:
+        try:
+            with open(lp, encoding="utf-8") as f: last = json.load(f)
+        except Exception: last = None
+    prev = (last or {}).get("ans", {})
+    rows = []
+    for o in orders:
+        a = hit.get(id(o))
+        r = {k: o[k] for k in ("no", "tan", "cust", "model", "name", "qty", "sup", "ans", "ans_s", "want", "want_s", "due", "due_s", "cno", "dest")}
+        r["a"] = None; r["flags"] = []
+        sup_ans = ""; sup_s = ""
+        if a:
+            r["a"] = {k: a[k] for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono")}
+            sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
+        if a and sup_ans:
+            if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
+            elif o["ans"] != sup_ans: r["status"] = "CHANGED"  # 販売管理の回答と、仕入先の最新が違う
+            else: r["status"] = "SAME"
+        elif o["ans"]: r["status"] = "HAVE"                  # 販売管理に回答あり(仕入先のファイルには、今回 載っていない)
+        else: r["status"] = "NOANS"                          # 回答なし(仕入先のファイルにも無い、または『未定』)
+        eff = sup_ans or o["ans"]
+        if eff and o["want"] and eff > o["want"]: r["flags"].append("LATE")           # お客さんの希望日に、間に合わない
+        if not eff and o["want"] and o["want"] < today: r["flags"].append("OVERDUE")   # 回答が無いまま、希望日を過ぎている
+        if a and not a["sure"]: r["flags"].append("CHECK")                              # 結び方に自信が無い(型式の書き方が違う・番号なし)
+        if a and not a["qty_ok"]: r["flags"].append("QTY")
+        key = o["no"]
+        if last is not None:
+            p = prev.get(key)
+            if p is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
+            elif (sup_ans or sup_s) and p != (sup_ans or sup_s): r["flags"].append("UPDATED")       # 前回から、仕入先の回答が変わった・新しく来た
+        rows.append(r)
+    order_ = {"NEW": 0, "CHANGED": 1, "NOANS": 2, "SAME": 3, "HAVE": 4}
+    rows.sort(key=lambda r: (order_[r["status"]], r["want"] or "9999", r["sup"], r["no"]))
+    done_since = []
+    if last is not None:
+        nos_now = {o["no"] for o in orders}
+        done_since = [{"no": n, **(last.get("info", {}).get(n) or {})} for n in (last.get("nos") or []) if n not in nos_now]
+    if keep and orders:
+        try:
+            with open(lp, "w", encoding="utf-8") as f:
+                json.dump({"at": time.strftime("%Y-%m-%d %H:%M"), "nos": [o["no"] for o in orders],
+                           "ans": {r["no"]: ((r["a"] or {}).get("ans") or (r["a"] or {}).get("ans_s") or (r["a"] or {}).get("st") or "") for r in rows if r["a"]},
+                           "info": {o["no"]: {"model": o["model"], "cust": o["cust"], "sup": o["sup"]} for o in orders}}, f, ensure_ascii=False)
+        except Exception: pass
+    cnt = {k: sum(1 for r in rows if r["status"] == k) for k in order_}
+    cnt["LATE"] = sum(1 for r in rows if "LATE" in r["flags"]); cnt["OVERDUE"] = sum(1 for r in rows if "OVERDUE" in r["flags"]); cnt["UPDATED"] = sum(1 for r in rows if "UPDATED" in r["flags"])
+    out["nr"] = {"rows": rows, "count": cnt, "files": files, "n_orders": len(orders), "n_answers": len(answers), "other": ex["other"],
+                 "gone": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["gone"]],
+                 "miss": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["miss"]],
+                 "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today}
+    return out

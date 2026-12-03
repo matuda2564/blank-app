@@ -1322,7 +1322,7 @@ def read_many(jobs, workers=4, progress=None, cancel=None):
     return out
 
 
-ROLES_BY_MODE = {"qo": ("見積", "発注"), "qq": ("客先見積", "仕入先見積"), "ks": ("発注リスト", "自社請求書", "京セラ請求書"), "sh": ("仕入リスト", "請求書")}   # qo=見積⇔発注 / qq=見積⇔見積(客先と仕入先)
+ROLES_BY_MODE = {"qo": ("見積", "発注"), "qq": ("客先見積", "仕入先見積"), "ks": ("発注リスト", "自社請求書", "京セラ請求書"), "sh": ("仕入リスト", "請求書"), "nr": ("受注一覧", "納期回答")}   # qo=見積⇔発注 / qq=見積⇔見積(客先と仕入先)
 SKIPNOTE_QQ = "品名・数量・単価・金額・合計・納期・単位(書類ごとに違って当たり前なので、比べません)"
 
 
@@ -1358,6 +1358,11 @@ def pair_docs_qq(A, B):
 
 def run_vendor(vdir, workers=4, progress=None, name=None, mode="qo", with_qty=False, cancel=None):
     roles = ROLES_BY_MODE[mode]
+    if mode == "nr":   # 納期回答の突き合わせ(毎日): 受注の一覧(販売管理のCSV)に、仕入先から届いた納期回答を当てはめる
+        import nr_match
+        t0 = time.time(); o = nr_match.run(vdir, name, progress, cancel, roles); o["seconds"] = time.time() - t0
+        if cancel and cancel(): raise Cancelled()
+        return o
     if mode == "sh":   # 仕入リスト ⇔ 請求書(月に1回): 行の照合ではなく、仕入先ごとの合計で比べる
         import sh_match
         t0 = time.time(); o = sh_match.run(vdir, name, progress, cancel, roles, all_months=bool(with_qty), keep=os.path.basename(os.path.dirname(vdir)) == "keep_sh"); o["seconds"] = time.time() - t0   # このタブでは with_qty を『ほかの月の日付の請求書も使う』の指定に使う

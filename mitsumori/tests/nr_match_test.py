@@ -1,0 +1,95 @@
+# -*- coding: utf-8 -*-
+"""納期回答(毎日)の試験。作りものの受注一覧(CSV)と、作りものの仕入先の回答(Excel・CSV)で確かめる。
+ 1) 注番の書き方(範囲『551-1000001~03』・ほかの拠点の分)と、型式の書き方の違いを越えて、結ぶ
+ 2) 回答の日付の書き方(2026/12/4・261210・2612ﾏﾂ・未定)を読む
+ 3) 新しい回答 / 回答が変わった / まだ無い / 希望日に間に合わない が、分かれて出る
+ 4) 2回目に回答を足すと、前回から変わったところに印がつく / 一覧から消えた注文(売上済み)が出る
+使い方: python nr_match_test.py"""
+import os, sys, tempfile, shutil, csv, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+tmp = tempfile.mkdtemp(); os.environ["MC_WORK"] = os.path.join(tmp, "w")
+import openpyxl, nr_match as M
+
+ok = True
+def chk(name, cond, extra=""):
+    global ok
+    print(("OK  " if cond else "NG  ") + name + (f"  {extra}" if extra and not cond else ""))
+    if not cond: ok = False
+
+# ---- 部品 ----
+chk("注番: 範囲", M.order_nos("551-1000001~03") == ("551", ["1000001", "1000002", "1000003"]), M.order_nos("551-1000001~03"))
+chk("注番: 並べ書き", M.order_nos("551-1000001,05") == ("551", ["1000001", "1000005"]))
+chk("注番: 1件", M.order_nos("551-1000009") == ("551", ["1000009"]))
+chk("注番: 読めない", M.order_nos("ABC") == (None, []))
+chk("日付: 2026/12/4", M.parse_date("2026/12/4")[0] == "2026-12-04")
+chk("日付: 261210", M.parse_date("261210")[0] == "2026-12-10")
+chk("日付: 2612ﾏﾂ", M.parse_date("2612ﾏﾂ")[0] == "2026-12-31")
+chk("日付: 未定", M.parse_date("未定")[0] == "")
+chk("型式: 省略した書き方", M.msim("MSO-T10 2P 2.2KW AC200V", "MSO-T10 2.2 200V") >= 0.6, M.msim("MSO-T10 2P 2.2KW AC200V", "MSO-T10 2.2 200V"))
+chk("型式: 別もの", M.msim("CP30-BA 2P 1-S 5A", "NV30-FA 3P 30A") < 0.6)
+
+# ---- ひと通り ----
+HEAD = ["受注No", "営業担当CD", "得意先", "型番", "品名", "受注数", "仕入先名", "発注回答", "受注納期", "発注納期", "客先注番", "納品書宛先", "納品書型番"]
+def O(no, model, qty, sup, ans, want): return [no, "551", "テスト工業", model, "部品", qty, sup, ans, want, "", "C-" + no, "", ""]
+ORD = [O("1000001", "AB-100 3P 10A", 2, "甲商事", "", "2030/01/20"),                 # 回答が来る(範囲の先頭)
+       O("1000002", "AB-200 2P 5A", 1, "甲商事", "2030/02/12", "2030/03/01"),        # 回答が変わる
+       O("1000003", "AB-300", 5, "甲商事", "2030/01/15", "2030/01/31"),             # 同じ回答
+       O("1000004", "MSO-T10 2P 2.2KW AC200V", 1, "甲商事", "", "2030/01/10"),      # 型式の書き方が違う・希望日に間に合わない
+       O("1000005", "ZZ-9", 3, "乙電機", "", "2020/01/10"),                        # 回答なし・希望日を過ぎた
+       O("1000006", "QQ-1", 1, "乙電機", "", "2030/05/01"),                        # 『未定』= 回答なし
+       O("1000007", "KK-7 100V", 4, "丙産業", "", "2030/04/01")]                   # 2回目に回答が来る
+
+def build(root, orders):
+    od, ad = os.path.join(root, "受注一覧"), os.path.join(root, "納期回答"); os.makedirs(od, exist_ok=True); os.makedirs(ad, exist_ok=True)
+    with open(os.path.join(od, "受注一覧.csv"), "w", encoding="cp932", newline="") as f:
+        w = csv.writer(f); w.writerow(HEAD); [w.writerow(r) for r in orders]
+    return ad
+
+root = os.path.join(tmp, "v"); ad = build(root, ORD)
+wb = openpyxl.Workbook(); ws = wb.active
+ws.append(["伝票NO", "取引先名称", "客先注番", "商品名１", "数量", "納期", "状況", "出荷予定日"])
+ws.append(["1", "テスト", "551-1000001~03", "AB-100 3P 10A 100-200V", 2, "", "手配中", "2030/1/18"])
+ws.append(["2", "テスト", "551-1000001~03", "AB-200 2P 5A", 1, "", "手配中", "2030/2/9"])
+ws.append(["3", "テスト", "551-1000001~03", "AB-300", 5, "", "", "2030/1/15"])
+ws.append(["4", "テスト", "551-1000004", "MSO-T10 2.2 200V", 1, "", "", "300212"])
+ws.append(["5", "テスト", "551-1000006", "QQ-1", 1, "", "", "未定"])
+ws.append(["6", "よその拠点", "559-2000001", "AB-100 3P 10A", 2, "", "", "2030/1/1"])       # ほかの担当 → 外す
+ws.append(["7", "テスト", "551-0999999", "OLD-1", 1, "", "", "2029/12/1"])               # 一覧に無い = 売上済み
+wb.save(os.path.join(ad, "甲商事.xlsx"))
+
+r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("読んだ数", r["n_orders"] == 7 and r["n_answers"] == 7, f'{r["n_orders"]} {r["n_answers"]}')
+chk("新しい回答(範囲の注番)", by["1000001"]["status"] == "NEW" and by["1000001"]["a"]["ans"] == "2030-01-18", by["1000001"])
+chk("回答が変わった", by["1000002"]["status"] == "CHANGED" and by["1000002"]["a"]["ans"] == "2030-02-09", by["1000002"])
+chk("同じ回答", by["1000003"]["status"] == "SAME")
+chk("型式の書き方が違っても結ぶ", by["1000004"]["status"] == "NEW" and by["1000004"]["a"]["ans"] == "2030-02-12", by["1000004"])
+chk("希望日に間に合わない", "LATE" in by["1000004"]["flags"] and "LATE" not in by["1000001"]["flags"])
+chk("回答なし・希望日を過ぎた", by["1000005"]["status"] == "NOANS" and "OVERDUE" in by["1000005"]["flags"])
+chk("未定は、回答なし", by["1000006"]["status"] == "NOANS", by["1000006"])
+chk("ほかの拠点は外す", r["other"] == 1, r["other"])
+chk("一覧に無い注番(売上済み)", len(r["gone"]) == 1, r["gone"])
+chk("結べなかった回答は無い", len(r["miss"]) == 0, r["miss"])
+chk("1回目は、前回からの印なし", not any("UPDATED" in x["flags"] or "NEWORDER" in x["flags"] for x in r["rows"]))
+
+# ---- 2回目: 回答を足す・注文が1つ消えて、1つ増える ----
+time.sleep(1.1)
+with open(os.path.join(ad, "丙産業.csv"), "w", encoding="cp932", newline="") as f:
+    w = csv.writer(f); w.writerow(["客先注番", "型番", "受注数", "受注回答"]); w.writerow(["551-1000007", "KK-7 100V", 4, "2030/3/20"]); w.writerow(["551-1000001", "AB-100 3P 10A", 2, "2030/1/25"])
+build(root, [x for x in ORD if x[0] != "1000003"] + [O("1000008", "NEW-8", 1, "乙電機", "", "2030/06/01")])
+r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("2回目: 新しく来た回答に印", by["1000007"]["status"] == "NEW" and "UPDATED" in by["1000007"]["flags"], by["1000007"])
+chk("2回目: あとのファイルの回答を採る・変わった印", by["1000001"]["a"]["ans"] == "2030-01-25" and "UPDATED" in by["1000001"]["flags"], by["1000001"])
+chk("2回目: 変わっていないものは印なし", "UPDATED" not in by["1000002"]["flags"], by["1000002"]["flags"])
+chk("2回目: 新しい注文", "NEWORDER" in by["1000008"]["flags"])
+chk("2回目: 消えた注文(売上済み)", [x["no"] for x in r["done_since"]] == ["1000003"], r["done_since"])
+
+# ---- 番号なし(型式と個数だけ) ----
+root2 = os.path.join(tmp, "v2"); ad2 = build(root2, ORD)
+with open(os.path.join(ad2, "番号なし.csv"), "w", encoding="cp932", newline="") as f:
+    w = csv.writer(f); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["KK-7 100V", 4, "2030/3/5"]); w.writerow(["XX-NONE", 1, "2030/3/5"])
+r = M.run(root2, "t", keep=False)["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("番号なし: 型式と個数で結ぶ(確かめる印つき)", by["1000007"]["status"] == "NEW" and "CHECK" in by["1000007"]["flags"], by["1000007"])
+chk("番号なし: 当てはまらない回答は、黙って捨てない", len(r["miss"]) == 1, r["miss"])
+
+shutil.rmtree(tmp, ignore_errors=True)
+print("ALL OK" if ok else "FAILED"); sys.exit(0 if ok else 1)

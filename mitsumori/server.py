@@ -34,18 +34,20 @@ LOCK = threading.Lock()
 JOB = {"status": "idle", "done": 0, "total": 0, "msg": "", "result": None, "t0": 0, "sec": 0, "gen": 0, "ev": None}
 HEALTH = {"state": "checking"}
 def default_name(mode, i):
+    if mode == "nr": return "納期の確認" if i == 1 else f"別の担当{i}"
     return (f"{i}つめの月" if i > 1 else "今月分") if mode == "sh" else f"{'ABCD'[i-1]}社"
 
 
 NAMES = {m: {i: default_name(m, i) for i in range(1, NSLOT + 1)} for m in MODES}
 
 
-KEEP_ROLES = ("仕入リスト", "請求書")   # 『仕入リスト ⇔ 請求書』の書類だけは、アプリを閉じても残す(後から届いた請求書を、足していくため)
+KEEP_ROLES = ("仕入リスト", "請求書", "受注一覧", "納期回答")   # 『仕入リスト ⇔ 請求書』の書類だけは、アプリを閉じても残す(後から届いた請求書を、足していくため)
 
 
 def slot_dir(i, role=None, mode=None):
-    keep = mode == "sh" or role in KEEP_ROLES
-    p = os.path.join(WORK_BASE, "keep_sh", f"slot{i}") if keep else os.path.join(WORK, f"slot{i}")
+    keep = mode in ("sh", "nr") or role in KEEP_ROLES
+    kd = "keep_nr" if (mode == "nr" or role in KEEP_ROLES[2:]) else "keep_sh"
+    p = os.path.join(WORK_BASE, kd, f"slot{i}") if keep else os.path.join(WORK, f"slot{i}")
     return os.path.join(p, role) if role else p
 
 
@@ -200,6 +202,8 @@ def serialize(vendors):
         return pid[k] if pages.get(pid[k]) else None
 
     for v in vendors:
+        if v.get("nr") is not None:   # 納期回答: 注文ごとの表を、そのまま渡す
+            out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["nr"]["count"], "nr": v["nr"]}); continue
         if v.get("sh") is not None:   # 仕入リスト ⇔ 請求書: 仕入先ごとの表を、そのまま渡す
             out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["sh"]["count"], "sh": v["sh"]}); continue
         sv = {"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1),
@@ -420,6 +424,9 @@ class H(BaseHTTPRequestHandler):
                 for i in slots:
                     assert 1 <= i <= NSLOT
                     for r in MODES[mode]: shutil.rmtree(slot_dir(i, r), ignore_errors=True)
+                    if mode == "nr":
+                        try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_last_nr.json"))
+                        except OSError: pass
                     if mode == "sh":   # 覚えていた読み取り結果・前回の結果も、消す
                         shutil.rmtree(os.path.join(slot_dir(i, mode="sh"), "_cache"), ignore_errors=True)
                         try: os.remove(os.path.join(slot_dir(i, mode="sh"), "_last.json"))
