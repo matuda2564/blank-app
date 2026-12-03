@@ -412,7 +412,21 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "path": save_xlsx_to_desktop(body)})
             if u.path == "/api/done":   # 『確認した』の印を、覚える・外す
                 j = json.loads(body.decode("utf-8") or "{}")
-                done_set(j.get("keys") or [], q.get("on") == "1"); return self._send(200, {"ok": True})
+                done_set(j.get("keys") or [], q.get("on") == "1")
+                nos = [k.split("|")[1] for k in (j.get("keys") or []) if k.startswith("nr|") and k.count("|") >= 1]
+                if nos:   # 納期回答: 赤枠を消す・結ばれていた型式の書き方を覚える
+                    import nr_match
+                    for i in range(1, NSLOT + 1):
+                        try: nr_match.ack(slot_dir(i, mode="nr"), nos, q.get("on") == "1")
+                        except Exception: pass
+                return self._send(200, {"ok": True})
+            if u.path == "/api/nrlink":   # 納期回答: 仕入先の書き方を、うちの注文に手で結ぶ(覚える)
+                import nr_match
+                j = json.loads(body.decode("utf-8") or "{}"); ok = False
+                for i in range(1, NSLOT + 1):
+                    try: ok = nr_match.link(slot_dir(i, mode="nr"), str(j.get("model") or "")[:200], str(j.get("no") or "")[:40]) or ok
+                    except Exception: pass
+                return self._send(200, {"ok": ok})
             if u.path == "/api/savehtml":   # 結果をデスクトップに保存する(専用の窓では、ダウンロードが動かないことがあるため)
                 return self._send(200, {"ok": True, "path": save_html_to_desktop(body)})
             if u.path == "/api/savecsv":   # 読み取り結果を、CSVでデスクトップへ

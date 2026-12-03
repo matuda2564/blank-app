@@ -195,11 +195,15 @@ def order_nos(s):
     return pre, nos
 
 
-def match(orders, answers):
+def match(orders, answers, mp=None):
     """回答の1行ずつを、受注の1行に結ぶ。同じ受注に、何行も当たったら、いちばん新しい(あとのファイル・あとの行)を採る"""
     byno = {}
     for o in orders: byno.setdefault(o["no"], []).append(o)
     tans = {o["tan"] for o in orders if o["tan"]}
+    mp = mp or {}
+    def sim(a, o):
+        if mkey(o["model"]) in mp.get(mkey(a["model"]), ()): return 1.0      # 前に結んだ(覚えている)書き方
+        return max(msim(a["model"], o["model"]), msim(a["model"], o.get("nmodel", "")))
     hit = {}          # id(order) → 回答
     gone, other, loose, miss = [], 0, [], []
     for a in answers:
@@ -211,7 +215,7 @@ def match(orders, answers):
             gone.append(a); continue                                       # 番号は自分の分だが、一覧に無い = 売上済み(正常)
         if not cand:                                                        # 番号が無い → 型式と個数だけで探す
             cand = orders; how = "型式と個数"
-        scored = sorted(((msim(a["model"], o["model"]) if msim(a["model"], o["model"]) >= msim(a["model"], o.get("nmodel", "")) else msim(a["model"], o["nmodel"]), o) for o in cand), key=lambda x: -x[0])
+        scored = sorted(((sim(a, o), o) for o in cand), key=lambda x: -x[0])
         best = [x for x in scored if x[0] >= (0.6 if how == "注番" else 0.85)]
         if len(nos) == 1 and how == "注番" and len(cand) == 1 and not best: best = [(scored[0][0], cand[0])]   # 番号がぴったり1件なら、型式の書き方が違っても結ぶ(印をつける)
         if not best: miss.append(a); continue
@@ -222,10 +226,61 @@ def match(orders, answers):
         if len(top) > 1 and how != "注番": miss.append(a); continue       # 番号なしで、ひとつに決まらないものは、結ばない
         sc, o = top[0]
         rec = dict(a, how=how, score=sc, qty_ok=(a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]),
-                   sure=(how == "注番" and sc >= 0.85) or (how == "注番" and len(nos) == 1 and len(byno.get(nos[0], [])) == 1))
+                   sure=(sc >= 1.0 and mkey(o["model"]) in mp.get(mkey(a["model"]), ())) or (how == "注番" and sc >= 0.85) or (how == "注番" and len(nos) == 1 and len(byno.get(nos[0], [])) == 1))
         hit[id(o)] = rec
         if how != "注番": loose.append(rec)
     return hit, {"gone": gone, "other": other, "miss": miss}
+
+
+KEEP_DAYS = 14   # 仕入先の回答ファイルを、残す日数(中身は帳面に写してあるので、古いものは消す。いちばん新しい1つは、消さない)
+
+
+def _learn(mp, amodel, omodel):
+    ka, ko = mkey(amodel), mkey(omodel)
+    if ka and ko and ka != ko and ko not in mp.setdefault(ka, []): mp[ka].append(ko)
+
+
+def _prune(ad, today):
+    try:
+        fs = sorted((os.path.join(ad, f) for f in os.listdir(ad)), key=os.path.getmtime)
+    except Exception: return []
+    out = []
+    for p in fs[:-1]:
+        try:
+            if time.time() - os.path.getmtime(p) > KEEP_DAYS * 86400: os.remove(p); out.append(os.path.basename(p))
+        except Exception: pass
+    return out
+
+
+def ack(vdir, nos, on=True):
+    """『確認した』を押した注文: 赤枠を消す(外したら戻す)。そのとき結ばれていた型式の書き方も、覚える"""
+    lp = os.path.join(vdir, "_last_nr.json")
+    try:
+        with open(lp, encoding="utf-8") as f: last = json.load(f)
+    except Exception: return 0
+    book, mp, info, n = last.get("book") or {}, last.setdefault("map", {}), last.get("info") or {}, 0
+    for no in nos:
+        b = book.get(no)
+        if not b: continue
+        if not on and not b.get("chg"): continue
+        b["ack"] = bool(on); n += 1
+        if on and (b.get("a") or {}).get("model") and (info.get(no) or {}).get("model"): _learn(mp, b["a"]["model"], info[no]["model"])
+    if n:
+        with open(lp, "w", encoding="utf-8") as f: json.dump(last, f, ensure_ascii=False)
+    return n
+
+
+def link(vdir, amodel, no):
+    """『どの注文か決められなかった行』を、手で注文に結ぶ: 仕入先の書き方 ⇔ うちの型番 を、覚える(次の照合から効く)"""
+    lp = os.path.join(vdir, "_last_nr.json")
+    try:
+        with open(lp, encoding="utf-8") as f: last = json.load(f)
+    except Exception: return False
+    om = ((last.get("info") or {}).get(nf(no)) or {}).get("model")
+    if not om or not mkey(amodel): return False
+    _learn(last.setdefault("map", {}), amodel, om)
+    with open(lp, "w", encoding="utf-8") as f: json.dump(last, f, ensure_ascii=False)
+    return True
 
 
 def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納期回答"), keep=True):
@@ -248,7 +303,6 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         answers += r; files.append({"file": os.path.basename(p), "n": len(r), "notes": notes})
         if not r:
             for n in notes: out["warnings"].append(f"「{os.path.basename(p)}」: {n}")
-    hit, ex = match(orders, answers)
     today = datetime.date.today().isoformat()
     # 前回の結果(受注Noごとの、仕入先の回答)
     lp = os.path.join(vdir, "_last_nr.json"); last = None
@@ -256,15 +310,22 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         try:
             with open(lp, encoding="utf-8") as f: last = json.load(f)
         except Exception: last = None
-    prev = (last or {}).get("ans", {})
+    book = dict((last or {}).get("book") or {})
+    if last is not None and "book" not in last:          # 前の版の帳面(回答だけ)を、引き継ぐ
+        book = {n: {"cur": v, "ack": True} for n, v in (last.get("ans") or {}).items()}
+    mp = {k: list(v) for k, v in ((last or {}).get("map") or {}).items()}
+    hit, ex = match(orders, answers, mp)
     rows = []
     for o in orders:
         a = hit.get(id(o))
         r = {k: o[k] for k in ("no", "tan", "cust", "model", "name", "qty", "sup", "ans", "ans_s", "want", "want_s", "due", "due_s", "cno", "dest")}
         r["a"] = None; r["flags"] = []
         sup_ans = ""; sup_s = ""
+        b = book.get(o["no"])
+        if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
+            a = dict(b["a"], kept=True)
         if a:
-            r["a"] = {k: a[k] for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
@@ -277,11 +338,19 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not eff and o["want"] and o["want"] < today: r["flags"].append("OVERDUE")   # 回答が無いまま、希望日を過ぎている
         if a and not a["sure"]: r["flags"].append("CHECK")                              # 結び方に自信が無い(型式の書き方が違う・番号なし)
         if a and not a["qty_ok"]: r["flags"].append("QTY")
-        key = o["no"]
-        if last is not None:
-            p = prev.get(key)
-            if p is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
-            elif (sup_ans or sup_s) and p != (sup_ans or sup_s): r["flags"].append("UPDATED")       # 前回から、仕入先の回答が変わった・新しく来た
+        key = o["no"]; cur = sup_ans or sup_s or ""
+        if last is not None and b is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
+        if a:
+            nb = dict(b or {})
+            if (b or {}).get("cur", "") != cur:            # 仕入先の回答が、変わった・新しく来た → 『確認した』を押すまで、赤枠のまま
+                nb.update(prev=(b or {}).get("cur", ""), chg=today, ack=(last is None or (not cur and not (b or {}).get("cur"))))
+            nb["cur"] = cur
+            nb["a"] = {k: r["a"][k] for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono")}
+            book[key] = nb
+            if not nb.get("ack", True): r["flags"].append("UPDATED")
+            r["a"]["prev"] = nb.get("prev", ""); r["a"]["chg"] = nb.get("chg", "")
+            if a.get("how") == "注番" and a.get("sure") and a.get("score", 0) < 1 and len(order_nos(a.get("ono") or "")[1]) == 1:
+                _learn(mp, a["model"], o["model"])        # 注番がぴったり1件で結べた書き方は、覚える
         rows.append(r)
     order_ = {"NEW": 0, "CHANGED": 1, "NOANS": 2, "SAME": 3, "HAVE": 4}
     rows.sort(key=lambda r: (order_[r["status"]], r["want"] or "9999", r["sup"], r["no"]))
@@ -289,11 +358,13 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     if last is not None:
         nos_now = {o["no"] for o in orders}
         done_since = [{"no": n, **(last.get("info", {}).get(n) or {})} for n in (last.get("nos") or []) if n not in nos_now]
+    nos_keep = {o["no"] for o in orders}
+    removed = _prune(ad, today) if (keep and orders and answers) else []
     if keep and orders:
         try:
             with open(lp, "w", encoding="utf-8") as f:
                 json.dump({"at": time.strftime("%Y-%m-%d %H:%M"), "nos": [o["no"] for o in orders],
-                           "ans": {r["no"]: ((r["a"] or {}).get("ans") or (r["a"] or {}).get("ans_s") or (r["a"] or {}).get("st") or "") for r in rows if r["a"]},
+                           "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp,
                            "info": {o["no"]: {"model": o["model"], "cust": o["cust"], "sup": o["sup"]} for o in orders}}, f, ensure_ascii=False)
         except Exception: pass
     cnt = {k: sum(1 for r in rows if r["status"] == k) for k in order_}
@@ -301,5 +372,5 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     out["nr"] = {"rows": rows, "count": cnt, "files": files, "n_orders": len(orders), "n_answers": len(answers), "other": ex["other"],
                  "gone": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["gone"]],
                  "miss": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["miss"]],
-                 "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today}
+                 "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today, "removed": removed, "n_map": sum(len(v) for v in mp.values())}
     return out

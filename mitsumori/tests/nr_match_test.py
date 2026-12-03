@@ -83,6 +83,39 @@ chk("2回目: 変わっていないものは印なし", "UPDATED" not in by["100
 chk("2回目: 新しい注文", "NEWORDER" in by["1000008"]["flags"])
 chk("2回目: 消えた注文(売上済み)", [x["no"] for x in r["done_since"]] == ["1000003"], r["done_since"])
 
+# ---- 3回目: 何も変わらなくても、『確認した』を押すまで赤枠は残る。押したら消える ----
+r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("3回目: 確認するまで、印は残る", "UPDATED" in by["1000007"]["flags"] and "UPDATED" in by["1000001"]["flags"])
+chk("3回目: 前回の回答を覚えている", by["1000001"]["a"]["prev"] == "2030-01-18", by["1000001"]["a"])
+chk("確認した → 帳面に入る", M.ack(root, ["1000007", "1000001"]) == 2)
+r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("4回目: 確認したものは、印が消える", not any("UPDATED" in x["flags"] for x in r["rows"]), [x["no"] for x in r["rows"] if "UPDATED" in x["flags"]])
+
+# ---- 古い回答ファイルは消す。消しても、中身は帳面が覚えている ----
+old = time.time() - 30 * 86400; os.utime(os.path.join(ad, "甲商事.xlsx"), (old, old))
+r = M.run(root, "t")["nr"]
+chk("古い回答ファイルを消す(いちばん新しいものは残す)", r["removed"] == ["甲商事.xlsx"] and os.listdir(ad) == ["丙産業.csv"], (r["removed"], os.listdir(ad)))
+r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("消したあとも、前に届いた回答が出る", by["1000002"]["status"] == "CHANGED" and by["1000002"]["a"]["ans"] == "2030-02-09" and by["1000002"]["a"]["kept"], by["1000002"])
+chk("消したあとも、印は増えない", not any("UPDATED" in x["flags"] for x in r["rows"]))
+import json
+sz = os.path.getsize(os.path.join(root, "_last_nr.json")); bk = json.load(open(os.path.join(root, "_last_nr.json"), encoding="utf-8"))
+chk("帳面は、いま残っている注文の分だけ", set(bk["book"]) <= set(bk["nos"]) and "1000003" not in bk["book"] and sz < 20000, sz)
+
+# ---- 対応表: 一度結んだ書き方は、注番が無くても結ぶ ----
+chk("対応表: 注番で結べた書き方を覚えた", M.mkey("MSO-T10 2P 2.2KW AC200V") in bk["map"].get(M.mkey("MSO-T10 2.2 200V"), []), bk["map"])
+root3 = os.path.join(tmp, "v3"); ad3 = build(root3, ORD + [O("1000009", "PUMP-55 TYPE-B", 1, "丁機工", "", "2030/07/01")])
+def noban(d, name, when):
+    with open(os.path.join(d, name), "w", encoding="cp932", newline="") as f:
+        w = csv.writer(f); w.writerow(["型式", "数量", "回答納期"]); w.writerow(["ポンプ55B型", 1, when])
+noban(ad3, "丁.csv", "2030/6/1")
+r = M.run(root3, "t")["nr"]
+chk("対応表: 知らない書き方は、結ばない(捨てずに出す)", len(r["miss"]) == 1)
+bk = json.load(open(os.path.join(root3, "_last_nr.json"), encoding="utf-8")); bk["map"][M.mkey("ポンプ55B型")] = [M.mkey("PUMP-55 TYPE-B")]
+json.dump(bk, open(os.path.join(root3, "_last_nr.json"), "w", encoding="utf-8"), ensure_ascii=False)
+r = M.run(root3, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
+chk("対応表: 覚えた書き方は、注番が無くても結ぶ", by["1000009"]["status"] == "NEW" and by["1000009"]["a"]["ans"] == "2030-06-01" and "CHECK" not in by["1000009"]["flags"], by["1000009"])
+
 # ---- 番号なし(型式と個数だけ) ----
 root2 = os.path.join(tmp, "v2"); ad2 = build(root2, ORD)
 with open(os.path.join(ad2, "番号なし.csv"), "w", encoding="cp932", newline="") as f:
