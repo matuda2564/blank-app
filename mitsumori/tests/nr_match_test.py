@@ -314,6 +314,22 @@ chk("会社が分からないファイル: 人が会社を決める(知らない
 r = M.run(root16, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("会社が分からないファイル: 決めた会社の注文に結ぶ", r["files"][0]["sup"]["name"] == "丙産業" and by["1000020"]["a"]["ans"] == "2030-01-16" and by["1000003"]["a"] is None, (r["files"][0]["sup"], by["1000020"]["a"]))
 
+# ---- 会社が決まらないファイルも、ファイル名ごとに棚を分けて、前回と今回を比べる ----
+root17 = os.path.join(tmp, "v17"); ad17 = build(root17, ORD + [O("1000020", "AB-300", 5, "丙産業", "", "2030/05/05"), O("1000021", "ZZ-9", 3, "甲商事", "", "2030/05/05")])
+def nn(name, rows, back):
+    q = os.path.join(ad17, name)
+    with open(q, "w", encoding="cp932", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["型式", "数量", "回答納期"]); [w.writerow(x) for x in rows]
+    t = time.time() - back; os.utime(q, (t, t))
+nn("山田納期.csv", [["AB-300", 5, "2030/1/16"], ["ZZ-9", 3, "2030/1/17"]], 500)        # どちらの行も、2社に頼んでいる型式 = 会社は決めようがない
+r = M.run(root17, "t")["nr"]; sh = {x["name"]: x for x in r["sups"]}
+chk("会社未定のファイル: ファイル名の芯で、棚ができる", r["files"][0]["sup"] is None and any(x["noname"] and "山田" in x["name"] and len(x["gens"]) == 1 for x in r["sups"]), r["sups"])
+nn("山田納期(1).csv", [["AB-300", 5, "2030/1/20"]], 10)
+r = M.run(root17, "t")["nr"]; g = [x for x in r["sups"] if x["noname"]][0]
+chk("会社未定のファイル: 同じ名前の次のファイルが、同じ棚に入る(新しい順に並ぶ)", [x["file"] for x in g["gens"]] == ["山田納期(1).csv", "山田納期.csv"], g["gens"])
+sh = {x["name"]: x for x in M.run(root13, "t")["nr"]["sups"]}
+chk("会社が決まった棚には、届くファイルの名前も出す", "三菱" in sh["乙電機"]["stems"] or "三菱" in sh.get("甲商事", {}).get("stems", []), {k: v["stems"] for k, v in sh.items()})
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:

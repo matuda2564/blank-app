@@ -504,7 +504,7 @@ def _prune(ad, today, fs_of=None):
     except Exception: return []
     out, fs_of, shelf, rest = [], fs_of or {}, {}, []
     for p in fs:
-        k = (fs_of.get(os.path.basename(p)) or {}).get("key")
+        k = (fs_of.get(os.path.basename(p)) or {}).get("key") or (("名前:" + fstem(p)) if len(fstem(p)) >= 2 else "")   # 会社が決まらないファイルは、ファイル名の芯で棚を分ける
         if k: shelf.setdefault(k, []).append(p)
         else: rest.append(p)
     kill = [p for L in shelf.values() for p in L[:-KEEP_GEN]] + [p for p in rest if p != fs[-1] and time.time() - os.path.getmtime(p) > KEEP_DAYS * 86400]
@@ -520,7 +520,10 @@ def _shelves(ad, answers, fs_of, old, nos_now):
     for a in answers:
         if a.get("cat") != "other": byfile.setdefault(a["file"], []).append(a)
     groups = {}
-    for f, s_ in fs_of.items(): groups.setdefault(s_["key"], {"name": s_["name"], "files": []})["files"].append(f)
+    for f, s_ in fs_of.items(): groups.setdefault(s_["key"], {"name": s_["name"], "files": [], "stems": set()})["files"].append(f)
+    for f in {a["file"] for a in answers} - set(fs_of):       # 会社が決まらないファイル: ファイル名の芯(『三菱納期(2)』→『三菱』)ごとに棚を作る。同じ名前で届くファイルどうしを、前回・今回として比べられる
+        if len(fstem(f)) >= 2: groups.setdefault("名前:" + fstem(f), {"name": f"(会社は未定)ファイル名「{fstem(f)}」", "files": [], "stems": set(), "noname": True})["files"].append(f)
+    for g in groups.values(): g["stems"] = sorted({fstem(f) for f in g["files"] if len(fstem(f)) >= 2})
     for k, g in groups.items():
         def mt(f): return ORD.get(f, fdate(os.path.join(ad, f)))[0]
         fl = sorted(g["files"], key=mt, reverse=True); new = fl[0]
@@ -531,7 +534,7 @@ def _shelves(ad, answers, fs_of, old, nos_now):
         else: prev_rows = o.get("rows") or {}
         dropped = [dict(v, key=kk) for kk, v in prev_rows.items() if kk not in rows and v.get("no") in nos_now]   # 前のファイルには在ったのに、今回のファイルから消えた(注文は、まだ残っている)
         gens = [{"file": f, "at": time.strftime("%Y-%m-%d", time.localtime(mt(f))), "by": ORD.get(f, fdate(os.path.join(ad, f)))[1], "tie": ORD.get(f, (0, "", False))[2] or "", "n": len(byfile.get(f, []))} for f in fl[:KEEP_GEN]]
-        out[k] = {"name": g["name"], "sig": sig, "rows": rows, "prev_rows": prev_rows, "gens": gens, "dropped": dropped}
+        out[k] = {"name": g["name"], "sig": sig, "rows": rows, "prev_rows": prev_rows, "gens": gens, "dropped": dropped, "stems": g["stems"], "noname": bool(g.get("noname"))}
     for k, o in old.items():                      # 今回ファイルが入っていない仕入先の棚も、消さない
         if k not in out: out[k] = dict(o, absent=True)
     return out
@@ -726,6 +729,6 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
                  "miss": [{k: a.get(k) for k in ("ono", "model", "qty", "ans_s", "st", "file", "pk")} for a in ex["miss"]],
                  "sup_names": sorted({o["sup"] for o in orders if o["sup"]}),
                  "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today, "removed": removed, "dup": dup,
-                 "sups": [{"name": v["name"], "gens": v.get("gens") or [], "dropped": v.get("dropped") or [], "absent": bool(v.get("absent")),
+                 "sups": [{"name": v["name"], "stems": v.get("stems") or [], "noname": bool(v.get("noname")), "gens": v.get("gens") or [], "dropped": v.get("dropped") or [], "absent": bool(v.get("absent")),
                            "noans": sum(1 for r in rows if r["status"] == "NOANS" and supkey(r["sup"]) == k), "orders": sum(1 for r in rows if supkey(r["sup"]) == k)} for k, v in shelves.items()], "n_map": sum(len(v) for v in mp.values())}
     return out
