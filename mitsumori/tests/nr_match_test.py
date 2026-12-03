@@ -93,17 +93,25 @@ chk("4回目: 確認したものは、印が消える", not any("UPDATED" in x["
 
 # ---- 仕入先ごとの棚: 同じ仕入先のファイルは、新しい順に3つだけ残す(4つ目からは古いものが消える)。消しても、中身は帳面が覚えている ----
 kou = os.path.join(ad, "甲商事.xlsx")
-for n, back in ((2, 20), (3, 10), (4, 5)):                                   # 甲商事から、あと3回 届いた(中身は同じ)
-    q = os.path.join(ad, f"甲商事({n}).xlsx"); shutil.copy(kou, q); t = time.time() - back * 86400; os.utime(q, (t, t))
-old = time.time() - 30 * 86400; os.utime(kou, (old, old))
+def kou_file(name, ship):                                                     # 甲商事から、あと3回 届いた(1000001 の回答だけ、毎回 違う)
+    w2 = openpyxl.load_workbook(kou); w2.active.cell(2, 8).value = ship; w2.save(os.path.join(ad, name)); w2.close()
+kou_file("甲商事20241203.xlsx", "2030/1/23"); kou_file("甲商事20241210.xlsx", "2030/1/24"); kou_file("甲商事20241205.xlsx", "2030/1/22")   # 入れた順は、日付の順ではない
+os.rename(kou, os.path.join(ad, "甲商事20241101.xlsx"))
 r = M.run(root, "t")["nr"]
-chk("同じ仕入先の4つ目のファイルが届いたら、いちばん古いものを消す", r["removed"] == ["甲商事.xlsx"] and sorted(os.listdir(ad)) == sorted(["丙産業.csv", "甲商事(2).xlsx", "甲商事(3).xlsx", "甲商事(4).xlsx"]), (r["removed"], os.listdir(ad)))
+chk("同じ仕入先の4つ目のファイルが届いたら、いちばん古いものを消す", r["removed"] == ["甲商事20241101.xlsx"] and len(os.listdir(ad)) == 4, (r["removed"], os.listdir(ad)))
 sh = {x["name"]: x for x in r["sups"]}
-chk("仕入先ごとの棚(甲商事は3つ・丙産業は1つ)", [g["file"] for g in sh["甲商事"]["gens"]] == ["甲商事(4).xlsx", "甲商事(3).xlsx", "甲商事(2).xlsx"] and len(sh["丙産業"]["gens"]) == 1, sh)
-for n in (2, 3, 4): os.remove(os.path.join(ad, f"甲商事({n}).xlsx"))
+chk("棚の順番は、入れた順ではなく、ファイル名の日付の順", [g["file"] for g in sh["甲商事"]["gens"]] == ["甲商事20241210.xlsx", "甲商事20241205.xlsx", "甲商事20241203.xlsx"] and sh["甲商事"]["gens"][0]["by"] == "ファイル名の日付" and len(sh["丙産業"]["gens"]) == 1, sh)
+chk("いちばん新しい日付のファイルの回答を採る(あとから入れた古いファイルに、負けない)", {x["no"]: x for x in r["rows"]}["1000002"]["a"]["file"] == "甲商事20241210.xlsx", {x["no"]: x for x in r["rows"]}["1000002"]["a"])
+shutil.copy(os.path.join(ad, "甲商事20241210.xlsx"), os.path.join(ad, "甲商事20241210(1).xlsx"))          # 同じものを、もう一度 入れてしまった
+r = M.run(root, "t")["nr"]
+chk("同じ中身のファイルは、1つにまとめる", len(r["dup"]) == 1 and len([f for f in os.listdir(ad) if f.startswith("甲")]) == 3, (r["dup"], os.listdir(ad)))
+for f in [f for f in os.listdir(ad) if f.startswith("甲")]: os.remove(os.path.join(ad, f))
+t = M.fdate(os.path.join(tmp, "kou.xlsx")); chk("日付: ファイル名に無ければ、Excelの保存日時", t[1] == "Excelの保存日時" and abs(t[0] - time.time()) < 86400, t)
+chk("日付: 6けた(261203)", time.strftime("%Y-%m-%d", time.localtime(M.fdate("/x/回答261203.csv")[0])) == "2026-12-03")
+chk("日付: 日付でない数字は、採らない", M.fdate("/x/回答551234.csv")[1] == "ファイルの更新日時")
 r = M.run(root, "t")["nr"]; by = {x["no"]: x for x in r["rows"]}
 chk("消したあとも、前に届いた回答が出る", by["1000002"]["status"] == "CHANGED" and by["1000002"]["a"]["ans"] == "2030-02-09" and by["1000002"]["a"]["kept"], by["1000002"])
-chk("消したあとも、印は増えない", not any("UPDATED" in x["flags"] for x in r["rows"]))
+chk("消したあとも、印は増えない", not any("UPDATED" in x["flags"] for x in r["rows"]), [(x["no"], x["a"]) for x in r["rows"] if "UPDATED" in x["flags"]])
 chk("ファイルが入っていない仕入先の棚も、残る", any(x["name"] == "甲商事" and x["absent"] for x in r["sups"]), r["sups"])
 import json
 sz = os.path.getsize(os.path.join(root, "_last_nr.json")); bk = json.load(open(os.path.join(root, "_last_nr.json"), encoding="utf-8"))

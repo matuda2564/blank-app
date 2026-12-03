@@ -353,7 +353,7 @@ class H(BaseHTTPRequestHandler):
                 if ext not in C.EXTS: return self._send(400, {"error": unsupported_msg(ext)})
                 if not body: return self._send(400, {"error": "中身が空のファイルです(フォルダを入れていませんか。ファイルを入れてください)"})
                 d = slot_dir(i, role); os.makedirs(d, exist_ok=True)
-                p = os.path.join(d, name); k = 1
+                p = os.path.join(d, name); k = 1; mt0 = q.get("mt")
                 while os.path.exists(p):
                     b, e = os.path.splitext(name); p = os.path.join(d, f"{b}({k}){e}"); k += 1
                 try:
@@ -362,6 +362,10 @@ class H(BaseHTTPRequestHandler):
                     try: os.remove(p)
                     except OSError: pass
                     return self._send(507, {"error": f"保存できませんでした(パソコンの空き容量が、足りないかもしれません): {e.strerror or e}"})
+                try:   # もとのファイルの更新日時を、引き継ぐ(まとめて入れても、古い・新しいの順を保つため)
+                    t = int(mt0 or 0) / 1000.0
+                    if 946684800 < t < time.time() + 86400: os.utime(p, (t, t))
+                except Exception: pass
                 if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)   # 書類が変わったら、前の結果は消す
                 return self._send(200, {"ok": True})
             if u.path == "/api/remove":
