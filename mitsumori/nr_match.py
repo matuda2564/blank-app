@@ -167,7 +167,8 @@ def read_answers(path):
         if a is None: a = _find(cells, ("納期",))
         if m is not None and a is not None and (o is not None or _find(cells, ("数量", "受注数", "数")) is not None):
             hi = i; ix = {"model": m, "ono": o, "ans": a, "qty": _find(cells, ("受注数", "数量", "数")), "st": _find(cells, ("状況", "状態", "ステータス")),
-                          "to": _find(cells, ("取引先名", "得意先", "お客様")), "want": _find(cells, ("納期",), avoid=("回答",))}
+                          "to": _find(cells, ("取引先名", "得意先", "お客様")), "want": _find(cells, ("納期",), avoid=("回答",)),
+                          "od": _find(cells, ("手配日", "受注日", "発注日", "注文日", "受付日", "回答日", "作成日"))}
             if ix["want"] == a: ix["want"] = None
             notes.append("sig=" + "|".join(c for c in cells if c)[:300])
             notes.append(f"読んだ列: 注番={cells[o] if o is not None else '(無し)'} / 型式={cells[m]} / 回答={cells[a]}" + (f" / 状況={cells[ix['st']]}" if ix["st"] is not None else ""))
@@ -179,7 +180,7 @@ def read_answers(path):
         model = nf(c("model"))
         if not model: continue
         a_d, a_s = parse_date(c("ans")); st = nf(c("st"))
-        out.append({"ono": nf(c("ono")), "model": model, "qty": fnum(c("qty")), "ans": a_d, "ans_s": a_s, "st": st, "to": nf(c("to")), "file": os.path.basename(path)})
+        out.append({"od": parse_date(c("od"))[0] if ix.get("od") is not None else "", "ono": nf(c("ono")), "model": model, "qty": fnum(c("qty")), "ans": a_d, "ans_s": a_s, "st": st, "to": nf(c("to")), "file": os.path.basename(path)})
     return out, notes
 
 
@@ -276,6 +277,47 @@ def _learn(mp, amodel, omodel):
     if ka and ko and ka != ko and ko not in mp.setdefault(ka, []): mp[ka].append(ko)
 
 
+ORD = {}   # ファイル名 → (並べる時刻, 決め方, 決めきれなかったか)。照合のたびに作り直す
+
+
+def _order_files(ad, orders, answers):
+    """回答ファイルの、古い・新しいの順を決める。同じ仕入先のファイル同士で:
+    ①全部のファイル名に日付があれば、それ ②そうでなければ、日時(Excelの保存日時 → 更新日時)③日時が同じ(1分以内)なら、中身(いちばん新しい手配日 → いちばん大きい注番)。
+    中身を先にしないのは、新しいファイルから行が消えると(出荷済みなど)、中身の手がかりが逆を向くことがあるため(試験で確かめた)。
+    日時と中身が食い違うときは、日時を採って『確かめてください』と知らせる。中身も日時も同じなら『決めきれない』と知らせる"""
+    fs = file_sups(orders, answers); out = {}; clue = {}
+    for a in answers:
+        c = clue.setdefault(a["file"], ["", 0])
+        if a.get("od") and a["od"] > c[0]: c[0] = a["od"]
+        nos = order_nos(a["ono"])[1]
+        if nos:
+            try: c[1] = max(c[1], int(nos[-1]))
+            except Exception: pass
+    for f in {a["file"] for a in answers}:
+        t, how = fdate(os.path.join(ad, f)); out[f] = (t, how, False)
+    groups = {}
+    for f, s_ in fs.items(): groups.setdefault(s_["key"], []).append(f)
+    for fl in groups.values():
+        if len(fl) < 2 or all(out[f][1] == "ファイル名の日付" for f in fl): continue
+        cl = lambda f: tuple(clue.get(f, ["", 0]))
+        srt = sorted(fl, key=lambda f: out[f][0]); cls = [[srt[0]]]      # まず、日時の順。日時が同じ(1分以内)ものを、ひとかたまりにする
+        for f in srt[1:]:
+            if out[f][0] - out[cls[-1][-1]][0] < 60: cls[-1].append(f)
+            else: cls.append([f])
+        final = []
+        for c in cls:
+            if len(c) > 1:                                               # かたまりの中は、中身(手配日 → 注番)で決める。中身も同じなら、決めきれない
+                t0 = min(out[f][0] for f in c)
+                for k, f in enumerate(sorted(c, key=cl)):
+                    tie = any(g != f and cl(g) == cl(f) for g in c)
+                    out[f] = (t0 + k * 0.001, out[f][1] if tie else "中身(手配日・注番の新しさ)", "tie" if tie else False)
+                c = sorted(c, key=lambda f: out[f][0])
+            final += c
+        for a, b in zip(final, final[1:]):                               # 日時は b が新しいのに、中身は a のほうが新しそう → 日時を採るが、知らせる
+            if not out[b][2] and cl(a) > cl(b) and cl(b) != ("", 0) and out[b][0] - out[a][0] >= 60: out[b] = (out[b][0], out[b][1], "odd")
+    return out
+
+
 def fdate(path):
     """回答ファイルの『いつのものか』→ (時刻, 決め方)。①ファイル名の日付(20261203・2026-12-03・261203)②Excel の中の保存日時 ③ファイルの更新日時 の順。
     アプリに入れた順番では決めない(3回分をまとめて入れても、古い・新しいを取り違えないため)"""
@@ -306,7 +348,7 @@ KEEP_GEN = 3     # 仕入先ごとに、残す回答ファイルの数(新しい
 def _prune(ad, today, fs_of=None):
     """仕入先ごとの棚: その仕入先のファイルは、新しい順に KEEP_GEN 個だけ残す。どの仕入先か分からないファイルは、KEEP_DAYS 日で片づける(いちばん新しい1つは残す)"""
     try:
-        fs = sorted((os.path.join(ad, f) for f in os.listdir(ad)), key=lambda p: fdate(p)[0])
+        fs = sorted((os.path.join(ad, f) for f in os.listdir(ad)), key=lambda p: ORD.get(os.path.basename(p), fdate(p))[0])
     except Exception: return []
     out, fs_of, shelf, rest = [], fs_of or {}, {}, []
     for p in fs:
@@ -328,7 +370,7 @@ def _shelves(ad, answers, fs_of, old, nos_now):
     groups = {}
     for f, s_ in fs_of.items(): groups.setdefault(s_["key"], {"name": s_["name"], "files": []})["files"].append(f)
     for k, g in groups.items():
-        def mt(f): return fdate(os.path.join(ad, f))[0]
+        def mt(f): return ORD.get(f, fdate(os.path.join(ad, f)))[0]
         fl = sorted(g["files"], key=mt, reverse=True); new = fl[0]
         sig = f"{new}|{int(mt(new))}"
         rows = {f'{a["ono"]}|{mkey(a["model"])}': {"cur": a["ans"] or a["ans_s"] or a["st"] or "", "no": a.get("no", ""), "model": a["model"], "ono": a["ono"]} for a in byfile.get(new, [])}
@@ -336,7 +378,7 @@ def _shelves(ad, answers, fs_of, old, nos_now):
         if o.get("sig") == sig: prev_rows, dropped = o.get("prev_rows") or {}, None      # 同じファイルのまま(新しいのは届いていない)
         else: prev_rows = o.get("rows") or {}
         dropped = [dict(v, key=kk) for kk, v in prev_rows.items() if kk not in rows and v.get("no") in nos_now]   # 前のファイルには在ったのに、今回のファイルから消えた(注文は、まだ残っている)
-        gens = [{"file": f, "at": time.strftime("%Y-%m-%d", time.localtime(mt(f))), "by": fdate(os.path.join(ad, f))[1], "n": len(byfile.get(f, []))} for f in fl[:KEEP_GEN]]
+        gens = [{"file": f, "at": time.strftime("%Y-%m-%d", time.localtime(mt(f))), "by": ORD.get(f, fdate(os.path.join(ad, f)))[1], "tie": ORD.get(f, (0, "", False))[2] or "", "n": len(byfile.get(f, []))} for f in fl[:KEEP_GEN]]
         out[k] = {"name": g["name"], "sig": sig, "rows": rows, "prev_rows": prev_rows, "gens": gens, "dropped": dropped}
     for k, o in old.items():                      # 今回ファイルが入っていない仕入先の棚も、消さない
         if k not in out: out[k] = dict(o, absent=True)
@@ -417,6 +459,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     if last is not None and "book" not in last:          # 前の版の帳面(回答だけ)を、引き継ぐ
         book = {n: {"cur": v, "ack": True} for n, v in (last.get("ans") or {}).items()}
     mp = {k: list(v) for k, v in ((last or {}).get("map") or {}).items()}
+    ORD.clear(); ORD.update(_order_files(ad, orders, answers)); answers.sort(key=lambda a: ORD.get(a["file"], (0,))[0])   # 古い順(あとの行が、新しい回答)
     hit, ex = match(orders, answers, mp)
     rows = []
     for o in orders:
