@@ -103,6 +103,39 @@ try:
     PR2 = [list(r) for r in PR]; PR2[0][9] += 300
     G.make(os.path.join(c, "仕入リスト", "仕入リスト.pdf"), PR2, per_page=6)
     assert any("検算(税抜+消費税=税込)が合いません" in w for w in M.run(c, reader=None)["warnings"])
+    # 9) 途中経過を覚える(keep): 後から届いた請求書だけ読む・前回との違いを出す / ほかの月の日付の請求書は使わない(外したものは見せる)
+    assert M.list_month([{"date": "2026-10-05"}, {"date": "2026-10-31"}, {"date": "2026-1"}]) == "2026-10"   # 途中で切れた日付からは、月を決めない
+    assert M.inv_month_ok("20261031A￥1.pdf", "2026-10") and M.inv_month_ok("20260930MK電装￥26,125(10月).pdf", "2026-10") and not M.inv_month_ok("20260915A￥1.pdf", "2026-10") and M.inv_month_ok("名前だけ￥5.pdf", "2026-10")
+    k = os.path.join(tmp, "keep_sh", "slot1"); os.makedirs(os.path.dirname(k)); build(k)
+    late = ["20261031イプシロン￥44,000.pdf", "20261031ゼータ￥106,700.pdf"]; hold = os.path.join(tmp, "hold"); os.makedirs(hold)
+    for f in late: shutil.move(os.path.join(k, "請求書", f), hold)
+    shutil.copy(os.path.join(k, "請求書", "20261031(株)アルファ￥33,000.pdf"), os.path.join(k, "請求書", "20260915(株)アルファ￥777.pdf"))   # 先月の日付のもの
+    calls = []
+    import mc_core as C0
+    real = C0.read_many
+    def spy(jobs, *a, **kw): calls.append(len(jobs)); return real(jobs, *a, **kw)
+    C0.read_many = spy
+    try:
+        s1 = M.run(k, keep=True)["sh"]
+        assert s1["month"] == "2026-10" and s1["other_month"] == ["20260915(株)アルファ￥777.pdf"] and s1["count"]["NOINV"] == 4 and s1["n_cached"] == 0 and not s1["last_at"], s1["count"]
+        for f in late: shutil.move(os.path.join(hold, f), os.path.join(k, "請求書"))
+        s2 = M.run(k, keep=True)["sh"]
+        assert s2["count"] == {"OK": 4, "DIFF": 3, "NOINV": 2} and sorted(s2["new_inv"]) == sorted(late) and s2["last_at"], (s2["count"], s2["new_inv"])
+        assert {(c["pay"], c["from"], c["to"]) for c in s2["changes"]} == {("イプシロン", "NOINV", "DIFF"), ("ゼータ", "NOINV", "DIFF")}, s2["changes"]
+        assert calls[-1] == 2 and s2["n_cached"] == s2["n_inv"] - 2, (calls, s2["n_cached"])   # 読んだのは、後から足した2枚だけ
+        s3 = M.run(k, keep=True, all_months=True)["sh"]; assert not s3["other_month"] and {r["pay"]: r["status"] for r in s3["rows"]}["(株)アルファ"] == "DIFF"   # 全部の月を使うと、先月の分が足されて、合わなくなる
+    finally:
+        C0.read_many = real
+    # 10) Excel で保存・「確認した」を覚える
+    import server as S0
+    S0.desktop_dir = lambda: tmp
+    xp = S0.save_xlsx_to_desktop(json.dumps({"name": "試験", "sheets": [{"title": "結果/一覧", "rows": [["仕入先", "金額", "メモ"], ["アルファ", 33000, "=1+1"], ["ベータ", -5, "-5"]]}]}).encode("utf-8"))
+    wsx = openpyxl.load_workbook(xp).worksheets[0]
+    assert wsx.title == "結果_一覧" and wsx["B2"].value == 33000 and wsx["C2"].value == "'=1+1" and wsx["C3"].value == "-5" and wsx["A1"].font.bold, [c.value for c in wsx[2]]
+    S0.DONEF = os.path.join(tmp, "done.json")
+    S0.done_set(["sh|2026-10|アルファ|OK|0", "qo|a|b|DIFF|X|y"], True); S0.done_set(["qo|a|b|DIFF|X|y"], False)
+    assert list(S0.done_load()) == ["sh|2026-10|アルファ|OK|0"]
+    assert S0.slot_dir(1, "請求書").endswith(os.path.join("keep_sh", "slot1", "請求書")) and "keep_sh" not in S0.slot_dir(1, "見積")   # 残すのは、このタブの書類だけ
     # サーバーを通した形(画面に渡す形)
     import mc_core as C, server as S
     v = C.run_vendor(a, name="今月分", mode="sh"); res = S.serialize([v]); json.dumps(res)

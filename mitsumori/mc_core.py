@@ -1360,7 +1360,7 @@ def run_vendor(vdir, workers=4, progress=None, name=None, mode="qo", with_qty=Fa
     roles = ROLES_BY_MODE[mode]
     if mode == "sh":   # 仕入リスト ⇔ 請求書(月に1回): 行の照合ではなく、仕入先ごとの合計で比べる
         import sh_match
-        t0 = time.time(); o = sh_match.run(vdir, name, progress, cancel, roles); o["seconds"] = time.time() - t0
+        t0 = time.time(); o = sh_match.run(vdir, name, progress, cancel, roles, all_months=bool(with_qty), keep=os.path.basename(os.path.dirname(vdir)) == "keep_sh"); o["seconds"] = time.time() - t0   # このタブでは with_qty を『ほかの月の日付の請求書も使う』の指定に使う
         if cancel and cancel(): raise Cancelled()
         return o
     out = {"vendor": name or os.path.basename(vdir), "pairs": [], "warnings": []}

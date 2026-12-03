@@ -40,8 +40,12 @@ def default_name(mode, i):
 NAMES = {m: {i: default_name(m, i) for i in range(1, NSLOT + 1)} for m in MODES}
 
 
-def slot_dir(i, role=None):
-    p = os.path.join(WORK, f"slot{i}")
+KEEP_ROLES = ("仕入リスト", "請求書")   # 『仕入リスト ⇔ 請求書』の書類だけは、アプリを閉じても残す(後から届いた請求書を、足していくため)
+
+
+def slot_dir(i, role=None, mode=None):
+    keep = mode == "sh" or role in KEEP_ROLES
+    p = os.path.join(WORK_BASE, "keep_sh", f"slot{i}") if keep else os.path.join(WORK, f"slot{i}")
     return os.path.join(p, role) if role else p
 
 
@@ -92,6 +96,56 @@ def save_html_to_desktop(body):
     p = os.path.join(d, "照合結果_" + time.strftime("%Y%m%d_%H%M%S") + ".html")
     with open(p, "wb") as f: f.write(body)
     return p
+
+
+def save_xlsx_to_desktop(body):
+    """結果を、Excel(.xlsx)にして、デスクトップへ。body = {"name":..., "sheets":[{"title":..., "rows":[[...],...]}]}。1行目は見出し(太字・固定・絞り込みつき)"""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+    j = json.loads(body.decode("utf-8"))
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    for k, sh in enumerate((j.get("sheets") or [])[:12]):
+        ws = wb.create_sheet(re.sub(r"[\\/*?:\[\]]", "_", str(sh.get("title") or f"シート{k+1}"))[:31])
+        rows = (sh.get("rows") or [])[:60000]; width = {}
+        for r in rows:
+            out = []
+            for c, v in enumerate(list(r)[:60]):
+                if isinstance(v, str) and len(v) > 2000: v = v[:2000]
+                if isinstance(v, str) and v[:1] in "=+-@" and not re.fullmatch(r"[-+]?[\d,.]+%?", v): v = "'" + v   # 式として動かさない
+                out.append(v); width[c] = max(width.get(c, 6), min(60, sum(2 if ord(ch) > 255 else 1 for ch in str(v if v is not None else ""))))
+            ws.append(out)
+        if rows:
+            for c in ws[1]: c.font = Font(bold=True); c.fill = PatternFill("solid", fgColor="E6ECF5"); c.alignment = Alignment(vertical="center", wrap_text=True)
+            ws.freeze_panes = "A2"; ws.auto_filter.ref = ws.dimensions
+            for c, w in width.items(): ws.column_dimensions[get_column_letter(c + 1)].width = w + 2
+    if not wb.worksheets: wb.create_sheet("結果")
+    nm = re.sub(r"[\\/:*?\"<>|\s]+", "_", str(j.get("name") or "照合結果"))[:40] or "照合結果"
+    p = os.path.join(desktop_dir(), f"{nm}_" + time.strftime("%Y%m%d_%H%M%S") + ".xlsx")
+    wb.save(p)
+    return p
+
+
+DONEF = os.path.join(os.path.dirname(WORK_BASE), "mitsumori_done.json")   # 『確認した』の印。書類の中身は入れない(どの行を確認したかの、目印だけ)
+
+
+def done_load():
+    try:
+        with open(DONEF, encoding="utf-8") as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception: return {}
+
+
+def done_set(keys, on):
+    d = done_load(); now = time.strftime("%Y-%m-%d")
+    for k in keys[:5000]:
+        k = str(k)[:300]
+        if on: d[k] = now
+        else: d.pop(k, None)
+    if len(d) > 20000:   # 古いものから捨てる
+        for k, _ in sorted(d.items(), key=lambda x: x[1])[:len(d) - 20000]: d.pop(k, None)
+    with open(DONEF, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False)
+    return d
 
 
 def save_csv_to_desktop(body, name):
@@ -207,7 +261,7 @@ def run_job(mode="qo", with_qty=False, gen=0, ev=None):
             def prog(done, tot, base=base):
                 if cur(): JOB["done"] = base["n"] + done
             n_in = sum(len(os.listdir(slot_dir(i, r))) for r in RL if os.path.isdir(slot_dir(i, r)))
-            vendors.append(C.run_vendor(slot_dir(i), workers=C.auto_workers(), progress=prog, name=NAMES[mode][i], mode=mode, with_qty=with_qty, cancel=cancel))
+            vendors.append(C.run_vendor(slot_dir(i, mode=mode), workers=C.auto_workers(), progress=prog, name=NAMES[mode][i], mode=mode, with_qty=with_qty, cancel=cancel))
             vendors[-1]["slot"] = i
             base["n"] += n_in
             if cur(): JOB["done"] = base["n"]
@@ -260,6 +314,7 @@ class H(BaseHTTPRequestHandler):
             except ValueError as e: return self._send(400, {"error": str(e)})
         if u.path == "/api/health": return self._send(200, HEALTH)
         if u.path == "/api/shskip": return self._send(200, {"skip": sh_skip()})
+        if u.path == "/api/done": return self._send(200, {"keys": list(done_load().keys())})
         if u.path == "/api/result": return self._send(200, {"status": JOB["status"], "result": JOB["result"], "msg": JOB["msg"], "sec": JOB["sec"], "mode": JOB.get("mode")})
         self._send(404, {"error": "not found"})
 
@@ -349,6 +404,11 @@ class H(BaseHTTPRequestHandler):
                 if p: (s.add if q.get("on") == "1" else s.discard)(p)
                 with open(SKIPF, "w", encoding="utf-8") as f: json.dump(sorted(s), f, ensure_ascii=False)
                 return self._send(200, {"skip": sorted(s)})
+            if u.path == "/api/savexlsx":   # 結果を、Excelでデスクトップへ
+                return self._send(200, {"ok": True, "path": save_xlsx_to_desktop(body)})
+            if u.path == "/api/done":   # 『確認した』の印を、覚える・外す
+                j = json.loads(body.decode("utf-8") or "{}")
+                done_set(j.get("keys") or [], q.get("on") == "1"); return self._send(200, {"ok": True})
             if u.path == "/api/savehtml":   # 結果をデスクトップに保存する(専用の窓では、ダウンロードが動かないことがあるため)
                 return self._send(200, {"ok": True, "path": save_html_to_desktop(body)})
             if u.path == "/api/savecsv":   # 読み取り結果を、CSVでデスクトップへ
@@ -360,6 +420,10 @@ class H(BaseHTTPRequestHandler):
                 for i in slots:
                     assert 1 <= i <= NSLOT
                     for r in MODES[mode]: shutil.rmtree(slot_dir(i, r), ignore_errors=True)
+                    if mode == "sh":   # 覚えていた読み取り結果・前回の結果も、消す
+                        shutil.rmtree(os.path.join(slot_dir(i, mode="sh"), "_cache"), ignore_errors=True)
+                        try: os.remove(os.path.join(slot_dir(i, mode="sh"), "_last.json"))
+                        except OSError: pass
                 JOB.update(status="idle", done=0, total=0, msg="", result=None, sec=0)
                 if "slot" not in q:
                     for i in NAMES[mode]: NAMES[mode][i] = default_name(mode, i)

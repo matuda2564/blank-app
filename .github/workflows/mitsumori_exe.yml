@@ -32,13 +32,13 @@ jobs:
           python mitsumori/launcher.py --selftest selftest_src.txt
           Get-Content selftest_src.txt
           if (-not (Select-String -Path selftest_src.txt -Pattern "SELFTEST OK" -Quiet)) { exit 1 }
-      - name: 京セラの読み取りと照合の試験(落ちたら、新しい版を出さない)
+      - name: 4つのタブの、読み取りと照合の試験(落ちたら、新しい版を出さない)
         shell: pwsh
         env:
           PYTHONUTF8: "1"
           PYTHONIOENCODING: "utf-8"
         run: |
-          foreach ($t in "ks_rows_test", "ks_template_test", "ks_real_1130_test", "sh_match_test") {
+          foreach ($t in "qo_engine_test", "qo_pair_test", "qo_rows_test", "qq_region_test", "ks_rows_test", "ks_template_test", "ks_real_1130_test", "sh_match_test") {
             python "mitsumori/tests/$t.py"
             if ($LASTEXITCODE -ne 0) { Write-Host "試験が失敗: $t"; exit 1 }
           }
