@@ -419,6 +419,23 @@ chk("手で入れる回答: 状態と印(希望日より前なら、間に合う
 M.manual(root22, "2000001", "2030/2/1"); r22 = {x["no"]: x for x in M.run(root22, "t")["nr"]["rows"]}
 chk("手で入れる回答: 希望日より後なら『間に合わない』。消すと『回答なし』に戻る", "LATE" in r22["2000001"]["flags"] and M.manual(root22, "2000001", "") == ("", "") and {x["no"]: x for x in M.run(root22, "t")["nr"]["rows"]}["2000001"]["status"] == "NOANS")
 
+# ---- 京セラの見積依頼(Web-EDI の TSV・画面)を読む ----
+tp = os.path.join(tmp, "irai.tsv")
+with open(tp, "w", encoding="cp932", newline="") as fh:
+    fh.write("No.\t見積依頼年月日\t見積依頼番号\t発注者名\t納入先名\t品名(品名仕様)\t見積依頼数量\t希望納期(自)\t希望納期(至)\r\n")
+    fh.write("1\t2029/12/04\t10078500021\t乙工場\tA棟(無形品)\t3号機 表示器取付\t1.000\t2029/12/10\t2029/12/14\r\n2\t2029/12/04\t10078500022\t乙工場\tB棟\t5号炉 点検\t1.000\t\t2029/12/20\r\n")
+it, nt = M.read_tokusoku(tp); kk = {x["kno"]: x for x in it}
+chk("見積依頼(TSV): 番号・希望納期(至)・品名を、見出しから読む", sorted(kk) == ["10078500021", "10078500022"] and kk["10078500021"]["want"] == "2029-12-14" and kk["10078500021"]["name"] == "3号機 表示器取付" and kk["10078500022"]["want"] == "2029-12-20" and kk["10078500021"]["kind"] == "irai", it)
+tp2 = os.path.join(tmp, "irai2.txt")
+with open(tp2, "w", encoding="utf-8") as fh: fh.write("2029/12/04\t10078500023\t乙工場\t7号機 配線工事\t1\t2029/12/25\n")
+it, nt = M.read_tokusoku(tp2)
+chk("見積依頼(見出しの無い表): 行ごとに、番号・あとの日付・いちばん長い言葉を拾う", len(it) == 1 and it[0]["kno"] == "10078500023" and it[0]["want"] == "2029-12-25" and "配線工事" in it[0]["name"], it)
+ip = os.path.join(tmp, "irai.pdf")
+doc_pdf(ip, [(300, 40, "見積依頼情報一覧(新着)"), (40, 110, "見積依頼番号"), (300, 110, "品名"), (600, 110, "希望納期"), (40, 140, "2029/12/04"), (140, 140, "10078500024"), (300, 140, "8号機 電圧表示形取付"), (600, 140, "2029/12/14")])
+it, nt = M.read_tokusoku(ip)
+chk("見積依頼(画面): 依頼日と希望納期が並ぶ行は、あとの日付が希望納期。種類は『見積依頼』", len(it) == 1 and it[0]["want"] == "2029-12-14" and it[0]["kind"] == "irai", it)
+chk("督促のFAXは、種類が『督促』", all(x["kind"] == "tokusoku" for x in M.read_tokusoku(os.path.join(kd21, "督促.pdf"))[0]))
+
 # ---- 前の回答を、3回分まで覚える ----
 for d in ("2030/2/3", "2030/2/4", "2030/2/5", "2030/2/6"):
     with open(os.path.join(ad4, "乙電機 回答.csv"), "w", encoding="cp932", newline="") as fh:
