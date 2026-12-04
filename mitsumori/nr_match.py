@@ -118,7 +118,8 @@ def fnum(v):
 
 # ---------- 受注の一覧(販売管理のCSV) ----------
 ORD_COLS = {"no": ("受注No",), "tan": ("営業担当CD",), "tname": ("営業担当",), "cust": ("得意先",), "model": ("型番",), "name": ("品名",), "qty": ("受注数",), "sup": ("仕入先名",),
-            "ans": ("発注回答",), "want": ("受注納期",), "due": ("発注納期",), "cno": ("客先注番",), "dest": ("納品書宛先",), "maker": ("ﾒｰｶｰ", "メーカー"), "nmodel": ("納品書型番",)}
+            "ans": ("発注回答",), "want": ("受注納期",), "due": ("発注納期",), "cno": ("客先注番",), "dest": ("納品書宛先",), "maker": ("ﾒｰｶｰ", "メーカー"), "nmodel": ("納品書型番",),
+            "asst": ("ｱｼｽﾀﾝﾄ", "アシスタント"), "memo": ("注文書備考",), "bukken": ("物件名",)}
 
 
 def _header(g, cols, need):
@@ -143,7 +144,8 @@ def read_orders(path):
         if not no: continue
         a_d, a_s = parse_date(c("ans")); w_d, w_s = parse_date(c("want")); d_d, d_s = parse_date(c("due"))
         out.append({"no": no, "tan": nf(c("tan")), "cust": nf(c("cust")), "model": nf(c("model")), "name": nf(c("name")), "nmodel": nf(c("nmodel")), "qty": fnum(c("qty")), "sup": nf(c("sup")),
-                    "ans": a_d, "ans_s": a_s, "want": w_d, "want_s": w_s, "due": d_d, "due_s": d_s, "cno": nf(c("cno")), "dest": nf(c("dest")), "maker": nf(c("maker"))})
+                    "ans": a_d, "ans_s": a_s, "want": w_d, "want_s": w_s, "due": d_d, "due_s": d_s, "cno": nf(c("cno")), "dest": nf(c("dest")), "maker": nf(c("maker")),
+                    "asst": nf(c("asst")), "memo": nf(c("bukken")) or nf(c("memo"))})   # memo = 物件名(無ければ、注文書の備考)。作業の注文は、型番が『作業費』で、中身はここに書いてある
     return out, []
 
 
@@ -289,6 +291,7 @@ def _page_segs(path):
 def _doc_dates(text, year):
     """文の中の日付を全部 → [(ISO, 表記, 文字の位置)]。年が無い『12月03日』『12/8』は、書類の年で補う"""
     out = []
+    text = re.sub(r"(?:令和|平成|R)\s*\d{1,2}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日", lambda m: "＊" * len(m.group(0)), text)   # 和暦の日付は、こちらの注文書の備考(見積の日付)に出る。回答の日付としては拾わない
     for m in re.finditer(r"(20\d\d)\s*[/年.]\s*(\d{1,2})\s*[/月.]\s*(\d{1,2})|(?<![\d/])(\d{2})/(\d{1,2})/(\d{1,2})(?![\d/])|(?<![\d/.])(\d{1,2})\s*月\s*(\d{1,2})\s*日|(?<![\d/.:])(\d{1,2})/(\d{1,2})(?![\d/.:])", text):
         g = m.groups()
         try:
@@ -896,7 +899,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     rows = []
     for o in orders:
         a = hit.get(id(o))
-        r = {k: o[k] for k in ("no", "tan", "cust", "model", "name", "qty", "sup", "ans", "ans_s", "want", "want_s", "due", "due_s", "cno", "dest")}
+        r = {k: o[k] for k in ("no", "tan", "cust", "model", "name", "qty", "sup", "ans", "ans_s", "want", "want_s", "due", "due_s", "cno", "dest", "asst", "memo")}
         r["a"] = None; r["flags"] = []
         sup_ans = ""; sup_s = ""
         b = book.get(o["no"])
@@ -985,7 +988,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
                 if it["kno"] in seenk: continue
                 seenk.add(it["kno"]); mine = bycno.get(it["kno"], [])
                 first = km["seen"].setdefault(it["kno"], td)
-                kyo.append(dict(it, mine=bool(mine), skip=(not mine and it["kno"] in km["skip"]), first=first, orders=[{"no": r["no"], "tan": r["tan"], "sup": r["sup"], "model": r["model"], "qty": r["qty"], "status": r["status"], "want_s": r["want_s"],
+                kyo.append(dict(it, mine=bool(mine), skip=(not mine and it["kno"] in km["skip"]), first=first, orders=[{"no": r["no"], "tan": r["tan"], "asst": r["asst"], "memo": r["memo"], "sup": r["sup"], "model": r["model"], "qty": r["qty"], "status": r["status"], "want_s": r["want_s"],
                                                                 "ans_s": ((r["a"] or {}).get("ans_s") or (r["a"] or {}).get("st") or r["ans_s"] or "")} for r in mine]))
         if keep and len(km["seen"]) != n0:
             try:
