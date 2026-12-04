@@ -461,6 +461,13 @@ class H(BaseHTTPRequestHandler):
                     except Exception: pass
                 if n >= 0 and JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
                 return self._send(200, {"ok": n >= 0, "n": n})
+            if u.path == "/api/nrmanual":   # 納期回答: 電話・手書きで聞いた回答の日付を、人が入れる(空なら消す)
+                import nr_match
+                j = json.loads(body.decode("utf-8") or "{}"); res = None
+                for i in range(1, NSLOT + 1):
+                    try: res = nr_match.manual(slot_dir(i, mode="nr"), str(j.get("no") or "")[:40], str(j.get("date") or "")[:40]) or res
+                    except Exception: pass
+                return self._send(200, {"ok": res is not None, "ans": (res or ("", ""))[0], "ans_s": (res or ("", ""))[1]})
             if u.path == "/api/nrkskip":   # 納期回答: 京セラの番号を『私の担当ではない』と覚える(取り消しもできる)
                 import nr_match
                 j = json.loads(body.decode("utf-8") or "{}"); ok = False
@@ -489,6 +496,8 @@ class H(BaseHTTPRequestHandler):
                     assert 1 <= i <= NSLOT
                     for r in MODES[mode]: shutil.rmtree(slot_dir(i, r), ignore_errors=True)
                     if mode == "nr":
+                        try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_manual.json"))
+                        except Exception: pass
                         try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_kyo.json"))
                         except Exception: pass
                         try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_last_nr.json"))
