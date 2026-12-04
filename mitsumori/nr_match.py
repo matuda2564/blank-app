@@ -213,12 +213,171 @@ def read_answers(path, reader=None):
             rows, notes = _read_answers(path, g, doc=True)
             sc = (sum(1 for r in rows if order_nos(r["ono"])[1] and (r["ans"] or r["st"] or r["ans_s"])), sum(1 for r in rows if r["ans"]), sum(1 for r in rows if r["qty"] is not None), len(rows))
             if best is None or sc > best[0]: best = (sc, rows, notes)
+    notes = []
+    if best is None or not best[1] or best[0][0] == 0 or best[0][1] < len(best[1]):   # 表として読めない・表では日付が読めない行がある(FAXの注文書の返信・1件だけの回答書など)→ 書類として読んでみる: 注番を目印に、そばの日付を拾う
+        try: rows, notes = read_doc_answers(path)
+        except Exception as e: rows, notes = [], [f"書類として読むのに失敗({type(e).__name__})"]
+        if rows and (best is None or not best[1] or best[0][0] == 0 or sum(1 for r in rows if r["ans"]) > best[0][1]): return rows, notes   # 日付まで読めた行が多いほうを採る
     if best is None or not best[1]:
-        return [], ["PDF・画像から、表として読めませんでした(見出し『注番・型式・納期(回答)』の行が、見つかりません)。" + ("".join(dn[:1]) if dn else "")]
+        return [], (notes if notes else []) + ["PDF・画像から、表として読めませんでした(見出し『注番・型式・納期(回答)』の行が、見つかりません)。" + ("".join(dn[:1]) if dn else "")]
     n_all, n_ok = len(best[1]), best[0][0]
     best[2].append(f"PDF・画像から読みました({n_all}行。うち、注番と回答の両方が読めたのは {n_ok}行)。読み間違いがあり得るので、結んだ行を目で確かめてください")
     for r in best[1]: r["ocr"] = True
     return best[1], best[2]
+
+
+_ONO = re.compile(r"(?<![\dA-Za-z])(\d{2,3})\s*[-‐ー−–—]\s*(\d{7})(?!\d)")
+_ANSW = ("回答", "着予定", "出荷予定", "納入予定", "入荷予定", "発送予定", "出荷日", "予定", "納入", "出荷")
+_NOTANS = ("希望", "注文日", "ご注文日", "発行", "作成", "FROM", "From", "TEL", "FAX", "宛先", "送信")
+
+
+def _page_segs(path):
+    """PDF・画像の各ページを、文字のかたまり(文字, x0, y0, x1, y1)の一覧にする。文字入りPDFは そのまま / それ以外は OCR。
+    FAXは横倒しで届くことが多いので、縦長のかたまりが多いときは 90度・270度 も読んで、注番と言葉がいちばん多く読めた向きを採る"""
+    import io
+    pages, notes = [], []
+    def ocr(im):
+        from rapidocr_onnxruntime import RapidOCR
+        import numpy as np, mc_core as C
+        if getattr(C._TL, "rapid", None) is None: C._TL.rapid = RapidOCR()
+        res, _ = C._TL.rapid(np.array(im.convert("RGB")))
+        out = []
+        for box, text, conf in (res or []):
+            xs = [q[0] for q in box]; ys = [q[1] for q in box]
+            out.append((nf(text).translate(_ZH), min(xs), min(ys), max(xs), max(ys)))
+        return out
+    def score(sg):
+        t = " ".join(x[0] for x in sg)
+        return (len(_ONO.findall(t)), sum(t.count(w) for w in ("納期", "注文", "回答", "予定", "数量", "御中")), sum(1 for x in sg if (x[3] - x[1]) >= (x[4] - x[2])))
+    def upright(im):
+        sg = ocr(im); tall = sum(1 for x in sg if len(x[0]) >= 3 and (x[4] - x[2]) > (x[3] - x[1]) * 1.3)
+        if sg and tall <= len(sg) * 0.3: return sg, 0
+        best = (score(sg), sg, 0)
+        for ang in (90, 270):
+            s2 = ocr(im.rotate(ang, expand=True)); sc = score(s2)
+            if sc > best[0]: best = (sc, s2, ang)
+        return best[1], best[2]
+    from PIL import Image
+    if path.lower().endswith(".pdf"):
+        import fitz
+        d = fitz.open(path)
+        try:
+            for pg in d:
+                ws = pg.get_text("words")
+                if len(ws) >= 8:
+                    lines = {}
+                    for w in ws: lines.setdefault((w[5], w[6]), []).append(w)
+                    sg = []
+                    for L in lines.values():
+                        L.sort(key=lambda w: w[0]); cur = [L[0]]
+                        for w in L[1:]:
+                            if w[0] - cur[-1][2] > 12: sg.append(cur); cur = [w]
+                            else: cur.append(w)
+                        sg.append(cur)
+                    pages.append([(nf(" ".join(w[4] for w in c)), c[0][0], min(w[1] for w in c), c[-1][2], max(w[3] for w in c)) for c in sg])
+                else:
+                    pm = pg.get_pixmap(dpi=200); im = Image.open(io.BytesIO(pm.tobytes("png"))).convert("RGB")
+                    sg, ang = upright(im); pages.append(sg)
+                    if ang: notes.append(f"{pg.number + 1}ページ: 横倒しだったので、{ang}度 回して読みました")
+        finally: d.close()
+    else:
+        im = Image.open(path).convert("RGB"); sg, ang = upright(im); pages.append(sg)
+        if ang: notes.append(f"横倒しだったので、{ang}度 回して読みました")
+    return pages, notes
+
+
+def _doc_dates(text, year):
+    """文の中の日付を全部 → [(ISO, 表記, 文字の位置)]。年が無い『12月03日』『12/8』は、書類の年で補う"""
+    out = []
+    for m in re.finditer(r"(20\d\d)\s*[/年.]\s*(\d{1,2})\s*[/月.]\s*(\d{1,2})|(?<![\d/])(\d{2})/(\d{1,2})/(\d{1,2})(?![\d/])|(?<![\d/.])(\d{1,2})\s*月\s*(\d{1,2})\s*日|(?<![\d/.:])(\d{1,2})/(\d{1,2})(?![\d/.:])", text):
+        g = m.groups()
+        try:
+            if g[0]: y, mo, dd = int(g[0]), int(g[1]), int(g[2])
+            elif g[3]: y, mo, dd = 2000 + int(g[3]), int(g[4]), int(g[5])
+            elif g[6]: y, mo, dd = year, int(g[6]), int(g[7])
+            else: y, mo, dd = year, int(g[8]), int(g[9])
+            x = datetime.date(y, mo, dd)
+        except Exception: continue
+        out.append((x.isoformat(), f"{x.year}/{x.month}/{x.day}", m.start(), bool(g[0] or g[3]), m.end()))
+    return out
+
+
+def read_doc_answers(path):
+    """表の形でない回答(FAXで返ってきた注文書・1件だけの納期回答書・受注確認書)を読む。
+    ①注番(551-1234567 の形)を探す ②『回答・予定・出荷』などの言葉と一緒に書かれた日付を探す(希望納期・注文日・FAXの送信日時は除く)
+    ③注番ごとに、いちばん近い行の日付を結ぶ。近くに無く、書類に回答の日付が1つだけなら、それを全部の注番に使う。
+    手書きの日付は、読めないことが多い → 注番だけ拾って『回答の日付は読めませんでした』と出す(黙って捨てない)"""
+    pages, notes = _page_segs(path); rows = []
+    for sg in pages:
+        if not sg: continue
+        hs = sorted(x[4] - x[2] for x in sg); mh = hs[len(hs) // 2] or 10
+        sg = sorted(sg, key=lambda x: ((x[2] + x[4]) / 2, x[1])); lines = []
+        for x in sg:
+            yc = (x[2] + x[4]) / 2
+            if lines and abs(yc - lines[-1]["y"]) <= mh * 0.6: lines[-1]["segs"].append(x)
+            else: lines.append({"y": yc, "segs": [x]})
+        for L in lines: L["segs"].sort(key=lambda x: x[1]); L["text"] = " ".join(x[0] for x in L["segs"])
+        alltext = " ".join(L["text"] for L in lines)
+        ym = re.search(r"(20\d\d)\s*[年/]\s*(\d{1,2})\s*[月/]\s*(\d{1,2})", alltext); year = int(ym.group(1)) if ym else datetime.date.today().year
+        try: docdate = datetime.date(int(ym.group(1)), int(ym.group(2)), int(ym.group(3))) if ym else None
+        except Exception: docdate = None
+        hope = [(x[1], x[3]) for x in sg if "希望" in x[0] and "回答" not in x[0]]      # 『希望納期』の見出しの位置(その真下の日付は、こちらが書いた希望であって、回答ではない)
+        both = any("希望" in x[0] and "回答" in x[0] for x in sg)                        # 『希望納期・回答納期』が、ひとかたまりで読めている
+        top, bot = min(x[2] for x in sg), max(x[4] for x in sg); H = max(1.0, bot - top)
+        cands = []                                     # 回答の日付の候補: (行番号, x, ISO, 表記, 強さ)
+        for i, L in enumerate(lines):
+            if (L["y"] - top) / H < 0.03 or (L["y"] - top) / H > 0.97: continue       # 上下の端 = FAXの送信日時
+            for x in L["segs"]:
+                t = x[0]
+                if re.search(r"\d{1,2}:\d{2}", t) and not any(w in t for w in _ANSW): continue
+                ds = _doc_dates(t, year); loc = []
+                for k, (iso, disp, pos, full, end) in enumerate(ds):
+                    nxt = ds[k + 1][2] if k + 1 < len(ds) else len(t)
+                    after, before = t[end: min(end + 8, nxt)], t[max(0, pos - 10): pos]
+                    loc.append(any(w in after for w in ("予定", "着", "納入", "出荷", "入荷")) or any(w in before for w in ("回答", "予定日", "出荷日", "納入日")))
+                for k, (iso, disp, pos, full, end) in enumerate(ds):
+                    near = t[max(0, pos - 12): pos + 22]
+                    if any(w in near for w in _NOTANS) and not loc[k]: continue
+                    if len(ds) >= 2:                                   # ひとかたまりに日付が2つ以上(希望と回答が並んでいる)→ 『予定』などが付いたものだけ。付いたものが無ければ、見出しが『希望・回答』の順なら、最後の1つ
+                        if not (loc[k] or (not any(loc) and both and k == len(ds) - 1)): continue
+                        strong = True
+                    else:
+                        if not loc[k] and any(h0 - 25 <= (x[1] + x[3]) / 2 <= h1 + 25 for h0, h1 in hope): continue      # 『希望納期』の真下
+                        strong = loc[k] or any(w in t for w in _ANSW) or any(w in L["text"] for w in ("回答", "着予定", "出荷予定", "納入予定"))
+                    if not full and docdate:                           # 年の無い日付: 書類の日付より2か月以上 前になるなら、翌年
+                        d0 = datetime.date.fromisoformat(iso)
+                        if (docdate - d0).days > 60:
+                            try: d0 = d0.replace(year=d0.year + 1); iso, disp = d0.isoformat(), f"{d0.year}/{d0.month}/{d0.day}"
+                            except Exception: pass
+                    cands.append((i, (x[1] + x[3]) / 2, iso, disp, strong))
+        strong = [c for c in cands if c[4]]
+        nums = []
+        for i, L in enumerate(lines):
+            for m in _ONO.finditer(L["text"]): nums.append((i, m.group(1), m.group(2)))
+        uniq_strong = sorted({c[2] for c in strong})
+        for (i, pre, num) in nums:
+            near = sorted((c for c in strong if abs(c[0] - i) <= 3), key=lambda c: (abs(c[0] - i), c[0] < i))
+            ans = disp = how = ""
+            if near: ans, disp, how = near[0][2], near[0][3], "注番のそば"
+            elif len(uniq_strong) == 1: ans, disp, how = strong[0][2], strong[0][3], "書類に、回答の日付が1つだけ"
+            model = ""
+            for L in lines[max(0, i - 2): i + 3]:
+                for x in L["segs"]:
+                    for tok in re.split(r"\s+", x[0]):
+                        if _ONO.search(tok) or len(tok) < 5 or not re.search(r"\d", tok) or not re.search(r"[A-Za-z]", tok): continue
+                        if re.search(r"[/:@¥￥,]|\d{2,4}-\d{2,4}-\d{3,4}", tok) or not re.fullmatch(r"[A-Za-z0-9\-_.()/]+", tok): continue
+                        if len(tok) > len(model): model = tok
+            rows.append({"od": "", "ono": f"{pre}-{num}", "model": model, "qty": None, "ans": ans, "ans_s": disp or ("" if ans else "日付は読めず(目で確認)"), "st": "" if ans else "回答の日付は読めませんでした(手書きかもしれません)",
+                         "to": "", "file": os.path.basename(path), "ocr": True, "nomodel": not model, "docmode": True, "dochow": how})
+    seen, out = set(), []
+    for r in rows:                                     # 同じ注番・同じ型式の重なりは、1つに
+        k = (r["ono"], mkey(r["model"]), r["ans"])
+        if k not in seen: seen.add(k); out.append(r)
+    if out:
+        n_ok = sum(1 for r in out if r["ans"])
+        notes.append("sig=書類:" + os.path.splitext(os.path.basename(path))[1])
+        notes.append(f"表の形ではないので、書類として読みました: 注番 {len(out)}件(うち、回答の日付が読めたのは {n_ok}件)。必ず、目で確かめてください")
+    return out, notes
 
 
 def _doc_date(v):
@@ -240,7 +399,7 @@ def _read_answers(path, g_doc, doc=False):
     for i, r in enumerate(g[:30]):
         cells = [nf(c) for c in r]
         m = _find(cells, ("型番", "型式", "商品名", "品名", "品番"))
-        o = _find(cells, ("客先注番", "貴社注番", "貴社注文", "注文番号", "注番", "発注番号", "発注No", "注文No"))
+        o = _find(cells, ("客先注番", "貴社注番", "貴社注文", "注文番号", "注番", "発注番号", "発注No", "発注NO", "注文No", "注文NO"))
         a = _find(cells, ("受注回答", "回答納期", "納期回答", "出荷予定", "回答", "出荷日"))
         if a is None: a = _find(cells, ("納期",))
         if m is not None and a is not None and (o is not None or _find(cells, ("数量", "受注数", "数")) is not None):
@@ -257,8 +416,12 @@ def _read_answers(path, g_doc, doc=False):
         def c(k): return r[ix[k]] if ix.get(k) is not None and ix[k] < len(r) else ""
         model = nf(c("model"))
         if not model: continue
+        ono_ = re.sub(r"\.0$", "", nf(c("ono")))
+        if re.fullmatch(r"\d{2,4}", ono_):                 # 注番の列には頭の番号(559)だけ。本体(1566661)は、別の列にある
+            body = next((re.sub(r"\.0$", "", nf(v)) for v in r if re.fullmatch(r"\d{7}(\.0)?", nf(v))), "")
+            if body: ono_ = f"{ono_}-{body}"
         a_d, a_s = (_doc_date if doc else parse_date)(c("ans")); st = nf(c("st"))
-        out.append({"od": parse_date(c("od"))[0] if ix.get("od") is not None else "", "ono": re.sub(r"\s+", "", nf(c("ono"))) if doc else nf(c("ono")), "model": model, "qty": fnum(c("qty")), "ans": a_d, "ans_s": a_s, "st": st, "to": nf(c("to")), "file": os.path.basename(path)})
+        out.append({"od": parse_date(c("od"))[0] if ix.get("od") is not None else "", "ono": re.sub(r"\s+", "", ono_) if doc else ono_, "model": model, "qty": fnum(c("qty")), "ans": a_d, "ans_s": a_s, "st": st, "to": nf(c("to")), "file": os.path.basename(path)})
     return out, notes
 
 
@@ -355,7 +518,7 @@ def match(orders, answers, mp=None):
     for a in answers:
         pre, nos = order_nos(a["ono"]); st_ = stat.setdefault(a["file"], {"hit": 0, "other": 0, "gone": 0, "miss": 0}); fsup = (fs.get(a["file"]) or {}).get("key")
         a["pk"] = pinkey(a, fsup)
-        if pre and tans and pre not in tans: a["cat"] = "other"; other += 1; st_["other"] += 1; continue          # ほかの営業担当・ほかの拠点の分
+        if pre and tans and pre not in tans and not any(n in byno for n in nos): a["cat"] = "other"; other += 1; st_["other"] += 1; continue          # ほかの営業担当・ほかの拠点の分
         a["cands"] = sorted(o["no"] for o in orders if msim(a["model"], o["model"]) >= 0.85 and (a["qty"] is None or o["qty"] is None or a["qty"] == o["qty"]))   # この行が当てはまりうる注文(型式と個数が同じ)。人が決めたときの『状況』として覚える
         ROWC[a["pk"]] = a["cands"]; pn = PINS.get(a["pk"])
         if isinstance(pn, dict) and byno.get(pn.get("no")):
@@ -374,6 +537,10 @@ def match(orders, answers, mp=None):
             cand = [o for o in orders if supkey(o["sup"]) == fsup] if fsup else orders; how = "型式と個数"   # どの仕入先のファイルか分かっていれば、その仕入先の注文だけから探す
         scored = sorted(((sim(a, o), o) for o in cand), key=lambda x: -x[0])
         best = [x for x in scored if x[0] >= (0.6 if how == "注番" else 0.85)]
+        if how == "注番" and a.get("nomodel") and len(cand) == 1:                 # 書類から注番だけ読めた(型式は読めず)→ 注番で結ぶ(目で確認の印つき)
+            o = cand[0]
+            hit[id(o)] = dict(a, model=a["model"] or "(型式は読めず)", how="注番(型式は読めず)", score=0.0, qty_ok=True, sure=False, supdiff=False, numodd=False)
+            st_["hit"] += 1; a["cat"] = "hit"; a["no"] = o["no"]; continue
         if how == "注番" and not best and len(cand) >= 1: odd.append((a, cand)); continue     # 注番は一覧にあるのに、型式が合わない → あとで見る(仕入先が、何品目かを1つの注番にまとめて書くことがある)
         if not best: miss.append(a); st_["miss"] += 1; continue
         top = [x for x in best if x[0] >= best[0][0] - 0.001]
@@ -690,7 +857,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
         if a:
-            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep", "dupsup", "pinned", "pk", "reask")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep", "dupsup", "pinned", "pk", "reask", "dochow")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
