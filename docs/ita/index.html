@@ -21,7 +21,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;ba
 <script>
 // 2つの画面(板ラダー / 指値の集まりレーダー)を、タブで切り替える。
 const PAGES={ladder:'ladder.html',radar:'radar.html'};   // v51: 画面は、別ファイルに分けた(以前は、この中に丸ごと埋め込んでいて、1.2MBあった)
-const VER='v53 (2026-12-04)';   // 直したら、ここを上げる(画面の右上に出る。いま開いているのが、どの版かを確かめるため)
+const VER='v54 (2026-12-04)';   // 直したら、ここを上げる(画面の右上に出る。いま開いているのが、どの版かを確かめるため)
 const $=id=>document.getElementById(id);const made={};$('ver').textContent=VER;
 // v51: 見えていない画面には「休んでよい」と伝える(裏で動かし続けると、電池と通信を使うため)。この画面ごと隠れたとき(別のアプリを見ているとき)も、同じ
 let CUR=null;function tellVis(){for(const n in PAGES){if(!made[n])continue;try{$('f-'+n).contentWindow.postMessage({ita:'vis',on:n===CUR&&!document.hidden},'*')}catch(e){}}}
@@ -38,4 +38,12 @@ document.addEventListener('keydown',e=>{if(e.altKey&&e.key==='1')showTab('ladder
 addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 let first=location.hash.slice(1);if(!PAGES[first]){try{first=localStorage.getItem('ita_all_tab')}catch(e){first=null}}
 showTab(PAGES[first]?first:'ladder');
-</script><script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script></body></html>
+</script><script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script><script>
+// 新しい版が公開されたら、上に知らせる(開きっぱなしでも気づけるように)。入口のファイルの版の文字を、10分ごとと、画面に戻ったときに見に行く
+(function(){var base=VER,shown=false;
+ function bar(v){if(shown)return;shown=true;var d=document.createElement('div');d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#1f6f3f;color:#fff;padding:10px 14px;font-size:15px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap';
+  d.innerHTML='<b>新しい版があります('+v.replace(/[<>&]/g,'')+')</b><button style="background:#fff;color:#1f6f3f;border:0;border-radius:8px;padding:8px 16px;font-size:15px;font-weight:700;cursor:pointer">更新する</button><button style="background:transparent;color:#fff;border:1px solid #fff;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer">あとで</button>';
+  var b=d.querySelectorAll('button');b[0].onclick=function(){var go=function(){location.reload()};try{if(window.caches){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}).then(go,go)}else go()}catch(e){go()}};b[1].onclick=function(){d.remove();shown=false;base=v};document.body.appendChild(d)}
+ function check(){if(document.hidden)return;fetch('index.html?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/const VER='([^']+)'/);if(!m)return;if(base==null){base=m[1];return}if(m[1]!==base)bar(m[1])}).catch(function(){})}
+ setInterval(check,600000);document.addEventListener('visibilitychange',check);setTimeout(check,8000)})();
+</script></body></html>
