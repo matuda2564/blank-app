@@ -262,5 +262,14 @@ fetch('data/long.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.s
   const S=cur();$('asof').textContent='データ: '+dstr(S.d[S.d.length-1])+' まで(取り込んだ日 '+j.made+')';$('src').textContent=j.src+'・'+Object.values(j.syms).map(s=>s.label+' = '+s.ticker).join(' / ');drawAll();
 }).catch(e=>{$('err').innerHTML='<div class="err">データを読み込めませんでした('+String(e.message||e)+')。通信を確かめて、もう一度 開いてください。</div>'});
 </script>
+<script>
+// 新しい版が公開されたら、上に知らせる(開きっぱなしでも気づけるように)。入口のファイルの版の文字を、10分ごとと、画面に戻ったときに見に行く
+(function(){var base=null,shown=false;
+ function bar(v){if(shown)return;shown=true;var d=document.createElement('div');d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:99999;background:#1f6f3f;color:#fff;padding:10px 14px;font-size:15px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap';
+  d.innerHTML='<b>新しい版があります('+v.replace(/[<>&]/g,'')+')</b><button style="background:#fff;color:#1f6f3f;border:0;border-radius:8px;padding:8px 16px;font-size:15px;font-weight:700;cursor:pointer">更新する</button><button style="background:transparent;color:#fff;border:1px solid #fff;border-radius:8px;padding:8px 12px;font-size:14px;cursor:pointer">あとで</button>';
+  var b=d.querySelectorAll('button');b[0].onclick=function(){var go=function(){location.reload()};try{if(window.caches){caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}).then(go,go)}else go()}catch(e){go()}};b[1].onclick=function(){d.remove();shown=false;base=v};document.body.appendChild(d)}
+ function check(){if(document.hidden)return;fetch('index.html?_='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():''}).then(function(t){var m=t.match(/const VER='([^']+)'/);if(!m)return;if(base==null){base=m[1];return}if(m[1]!==base)bar(m[1])}).catch(function(){})}
+ setInterval(check,600000);document.addEventListener('visibilitychange',check);setTimeout(check,3000)})();
+</script>
 </body>
 </html>
