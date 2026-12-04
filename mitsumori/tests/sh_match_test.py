@@ -59,7 +59,7 @@ def check(sh):
     assert sh["n_list"] == len(ROWS) and sh["n_inv"] == len(FILES)
 
 try:
-    assert M.parse_invoice_name("20261031(株)マシンメンテサービス￥4,955520.pdf")[2] == 4955520   # カンマの打ちもれ
+    assert M.parse_invoice_name("20261031(株)乙設備サービス￥1,234567.pdf")[2] == 1234567   # カンマの打ちもれ
     assert M.parse_invoice_name("南九州福山通運株式会社¥6,710.pdf")[:2] == ("", "南九州福山通運株式会社")
     assert M.key("(株)八幡ねじ") in M.key("八幡ねじﾊﾟｰﾂEX") and M.key("さこ電空工業株") == M.key("さこ電空工業(株)")
     a = os.path.join(tmp, "a"); os.makedirs(a); build(a); check(M.run(a)["sh"])
@@ -105,7 +105,7 @@ try:
     assert any("検算(税抜+消費税=税込)が合いません" in w for w in M.run(c, reader=None)["warnings"])
     # 9) 途中経過を覚える(keep): 後から届いた請求書だけ読む・前回との違いを出す / ほかの月の日付の請求書は使わない(外したものは見せる)
     assert M.list_month([{"date": "2026-10-05"}, {"date": "2026-10-31"}, {"date": "2026-1"}]) == "2026-10"   # 途中で切れた日付からは、月を決めない
-    assert M.inv_month_ok("20261031A￥1.pdf", "2026-10") and M.inv_month_ok("20260930MK電装￥26,125(10月).pdf", "2026-10") and not M.inv_month_ok("20260915A￥1.pdf", "2026-10") and M.inv_month_ok("名前だけ￥5.pdf", "2026-10")
+    assert M.inv_month_ok("20261031A￥1.pdf", "2026-10") and M.inv_month_ok("20260930丙電装￥12,345(10月).pdf", "2026-10") and not M.inv_month_ok("20260915A￥1.pdf", "2026-10") and M.inv_month_ok("名前だけ￥5.pdf", "2026-10")
     k = os.path.join(tmp, "keep_sh", "slot1"); os.makedirs(os.path.dirname(k)); build(k)
     late = ["20261031イプシロン￥44,000.pdf", "20261031ゼータ￥106,700.pdf"]; hold = os.path.join(tmp, "hold"); os.makedirs(hold)
     for f in late: shutil.move(os.path.join(k, "請求書", f), hold)
