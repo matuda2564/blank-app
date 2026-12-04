@@ -57,6 +57,13 @@ x = N.suggest([m8], ORD, N.mem_load(tmp))["items"][0]
 chk("結びつけを覚える: 同じやり取りの続きは、同じ注文。『終わりました』は完了の連絡として出す", x["linked"] and x["cands"][0]["no"] == "2000002" and x["cands"][0]["how"] == "前に結びつけた" and "終わりました" in x["fin"], x)
 chk("完了の言い方: 『完了予定』『完了しますか』は、完了ではない", N.is_fin("12/18 完了予定です") == "" and N.is_fin("作業は完了しましたか") == "" and N.is_fin("本日、取付完了しました") != "" and N.is_fin("修理済みです") != "")
 chk("会話の番号が無いときは、差出人 + 件名(Re: を外す)で見分ける", N.thread_key(MAIL(9, "a", "A@x.example", "RE: Re：煙突 の件", "")) == N.thread_key(MAIL(10, "a", "a@x.example", "煙突の件", "")))
+N.set_link(tmp, N.subj_key(m7, "丁設備"), "2000002")
+m12 = dict(MAIL(12, "山田 花子", "hanako@tei-setsubi.example", "ハイテク煙突の件", "部品が届きました。12/21 作業予定です。\n丁設備 山田", at="2029-12-20 09:00"), conv="CONV-NEW")
+x = N.suggest([m12], ORD, N.mem_load(tmp))["items"][0]
+chk("新しいメール(返信でない・同じ会社の別の人)でも、件名が同じなら、同じ注文", x["linked"] and x["cands"][0]["no"] == "2000002" and "件名が同じ" in x["cands"][0]["how"], x)
+m13 = dict(MAIL(13, "山田 太郎", "yamada@tei-setsubi.example", "別の煙突の件", "12/25 作業予定です。\n丁設備 山田"), conv="CONV-X")
+chk("件名が違えば、勝手に同じ注文にしない", not N.suggest([m13], ORD, N.mem_load(tmp))["items"][0]["linked"])
+chk("件名が空のメールは、件名では結ばない", N.subj_key(MAIL(14, "a", "a@x.example", "RE: ", ""), "丁設備") == "")
 one = [O("2000009", "己工業", "作業費", "なにかの工事")]
 x = N.suggest([MAIL(11, "己", "k@ki.example", "ご連絡", "12/22 に伺う予定です。\n己工業")], one, {"senders": {}, "done": {}})["items"][0]
 chk("その仕入先の注文が1件だけなら、それを案にする", x["cands"][0]["no"] == "2000009" and "1件だけ" in x["cands"][0]["how"], x)
