@@ -38,7 +38,7 @@ jobs:
           PYTHONUTF8: "1"
           PYTHONIOENCODING: "utf-8"
         run: |
-          foreach ($t in "qo_engine_test", "qo_pair_test", "qo_rows_test", "qq_region_test", "ks_rows_test", "ks_template_test", "ks_real_1130_test", "sh_match_test", "nr_match_test") {
+          foreach ($t in "qo_engine_test", "qo_pair_test", "qo_rows_test", "qq_region_test", "ks_rows_test", "ks_template_test", "ks_real_1130_test", "sh_match_test", "nr_match_test", "nr_mail_test") {
             python "mitsumori/tests/$t.py"
             if ($LASTEXITCODE -ne 0) { Write-Host "試験が失敗: $t"; exit 1 }
           }
@@ -60,7 +60,7 @@ jobs:
         shell: pwsh
         run: |
           "${{ github.run_number }}" | Out-File -Encoding ascii -NoNewline mitsumori/BUILD.txt
-          pyinstaller --noconfirm --onedir --windowed --name MitsumoriCheck --collect-all rapidocr_onnxruntime --collect-all webview --collect-all pythonnet --collect-all clr_loader --hidden-import clr --hidden-import qo_engine --hidden-import sh_match --hidden-import nr_match `
+          pyinstaller --noconfirm --onedir --windowed --name MitsumoriCheck --collect-all rapidocr_onnxruntime --collect-all webview --collect-all pythonnet --collect-all clr_loader --hidden-import clr --hidden-import qo_engine --hidden-import sh_match --hidden-import nr_match --hidden-import nr_mail `
             --add-data "mitsumori/index.html;." --add-data "mitsumori/BUILD.txt;." --add-data "C:\Program Files\Tesseract-OCR;tesseract" --paths mitsumori mitsumori/launcher.py
       - name: 作った exe の自己点検
         shell: pwsh

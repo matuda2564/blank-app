@@ -23,6 +23,7 @@ WORK = WORK_BASE   # start() で、このアプリ専用の場所(run_<番号>)�
 MAX_UPLOAD = 300 * 1024 * 1024   # 1ファイルの上限(300MB)
 NSLOT = 4
 ROLES = ("見積", "発注")
+MAILC = {}                # Outlook から読んだメール(メモリの中だけ)
 MODES = C.ROLES_BY_MODE   # qo=見積⇔発注 / qq=見積⇔見積(客先と仕入先)
 
 
@@ -461,6 +462,27 @@ class H(BaseHTTPRequestHandler):
                     except Exception: pass
                 if n >= 0 and JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
                 return self._send(200, {"ok": n >= 0, "n": n})
+            if u.path in ("/api/nrmail", "/api/nrmailset"):   # 納期回答: このパソコンの Outlook から、仕入先の回答らしいメールを探す(外へは送らない。本文は保存しない)
+                import nr_match, nr_mail, time
+                j = json.loads(body.decode("utf-8") or "{}"); vdir = None; orders = []
+                for i in range(1, NSLOT + 1):
+                    od = os.path.join(slot_dir(i, mode="nr"), MODES["nr"][0])
+                    if not os.path.isdir(od): continue
+                    for f in sorted(os.listdir(od)):
+                        try: orders += nr_match.read_orders(os.path.join(od, f))[0]
+                        except Exception: pass
+                    if orders and vdir is None: vdir = slot_dir(i, mode="nr")
+                if vdir is None: return self._send(200, {"ok": False, "error": "先に、受注の一覧を入れて「照合する」を押してください"})
+                if u.path == "/api/nrmailset":
+                    if j.get("id"): nr_mail.set_done(vdir, str(j["id"])[:400], bool(j.get("on", True)))
+                    if j.get("addr"): nr_mail.set_sender(vdir, str(j["addr"])[:200], str(j.get("sup") or "")[:100], bool(j.get("whole")))
+                days = max(1, min(60, int(j.get("days") or 14)))
+                if j.get("refresh") or MAILC.get("days") != days or time.time() - MAILC.get("at", 0) > 900:
+                    mails, err = nr_mail.fetch(days)
+                    if err: return self._send(200, {"ok": False, "error": err})
+                    MAILC.update(at=time.time(), days=days, mails=mails)      # メモリの中だけ(15分)。ディスクには置かない
+                res = nr_mail.suggest(MAILC["mails"], orders, nr_mail.mem_load(vdir))
+                return self._send(200, dict(res, ok=True, n=len(MAILC["mails"]), days=days))
             if u.path == "/api/nrmanual":   # 納期回答: 電話・手書きで聞いた回答の日付を、人が入れる(空なら消す)
                 import nr_match
                 j = json.loads(body.decode("utf-8") or "{}"); res = None
@@ -496,6 +518,8 @@ class H(BaseHTTPRequestHandler):
                     assert 1 <= i <= NSLOT
                     for r in MODES[mode]: shutil.rmtree(slot_dir(i, r), ignore_errors=True)
                     if mode == "nr":
+                        try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_mail.json"))
+                        except Exception: pass
                         try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_manual.json"))
                         except Exception: pass
                         try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_kyo.json"))
