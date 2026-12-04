@@ -475,7 +475,8 @@ class H(BaseHTTPRequestHandler):
                 if vdir is None: return self._send(200, {"ok": False, "error": "先に、受注の一覧を入れて「照合する」を押してください"})
                 if u.path == "/api/nrmailset":
                     if j.get("id"): nr_mail.set_done(vdir, str(j["id"])[:400], bool(j.get("on", True)))
-                    if j.get("key"): nr_mail.set_link(vdir, str(j["key"])[:300], str(j.get("no") or "")[:40])
+                    for k in (j.get("key"), j.get("skey")):
+                        if k: nr_mail.set_link(vdir, str(k)[:300], str(j.get("no") or "")[:40])
                     if j.get("addr"): nr_mail.set_sender(vdir, str(j["addr"])[:200], str(j.get("sup") or "")[:100], bool(j.get("whole")))
                 days = max(1, min(60, int(j.get("days") or 14)))
                 if j.get("refresh") or MAILC.get("days") != days or time.time() - MAILC.get("at", 0) > 900:

@@ -277,7 +277,7 @@ async function nrMailUse(b,i,act){const m=NRM.items[i],c=b.closest('.mailc'),no=
  if(act==='date'&&!dt){alert('日付を入れてください');return}
  const src='メール '+(m.at||'').slice(5,10).replace('-','/')+' '+(m.from||'').slice(0,20);
  if(act==='date')await nrManual(no,dt,src);if(act==='fin')await nrFin(no,true,src);
- await nrMail(Object.assign({set:1,key:m.key,no},act==='link'?{}:{id:m.id}))}
+ await nrMail(Object.assign({set:1,key:m.key,skey:m.skey,no},act==='link'?{}:{id:m.id}))}
 async function nrFin(no,on,src){try{await api('/api/nrmanual',{method:'POST',body:JSON.stringify({no,fin:!!on,src:src||''})});for(const v of NRR||[])for(const r of v.nr.rows)if(r.no===no){r.fin=on?(v.nr.today||'今日'):'';r.flags=r.flags.filter(f=>f!=='FIN');if(on)r.flags.push('FIN')}nrDraw()}catch(e){alert('保存できませんでした')}}
 async function nrManual(no,date,src){if(date===undefined)return;try{const j=await api('/api/nrmanual',{method:'POST',body:JSON.stringify({no,date,src:src||''})});if(!j.ok){alert('日付を入れてください');return}
  for(const v of NRR||[])for(const r of v.nr.rows)if(r.no===no){if(j.ans){r.a={...(r.a||{}),ans:j.ans,ans_s:j.ans_s,st:'',file:src||'手で入れた回答',manual:true,sure:true,qty_ok:true};r.status=!r.ans?'NEW':r.ans!==j.ans?'CHANGED':'SAME'}else{r.a=null;r.status=r.ans?'HAVE':'NOANS'}
