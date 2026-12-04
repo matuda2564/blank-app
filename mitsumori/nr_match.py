@@ -727,6 +727,25 @@ def ack(vdir, nos, on=True):
     return n
 
 
+def _kyo_mem(vdir):
+    try:
+        with open(os.path.join(vdir, "_kyo.json"), encoding="utf-8") as f: m = json.load(f)
+    except Exception: m = {}
+    m.setdefault("skip", {}); m.setdefault("seen", {})
+    return m
+
+
+def kskip(vdir, kno, on=True):
+    """京セラの番号 kno を『私の担当ではない』と覚える(on=False で取り消す)。次に同じ番号が督促に出ても、担当外として下げる"""
+    kno = re.sub(r"\D", "", str(kno or ""))
+    if not _KNO.fullmatch(kno) or not os.path.isdir(vdir): return False
+    m = _kyo_mem(vdir)
+    if on: m["skip"][kno] = datetime.date.today().isoformat()
+    else: m["skip"].pop(kno, None)
+    with open(os.path.join(vdir, "_kyo.json"), "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False)
+    return True
+
+
 def pin(vdir, pk, no):
     """『要確認』への答え: この回答の行(目印 pk)は、受注No no の注文。no が空なら、覚えたものを消す"""
     lp = os.path.join(vdir, "_last_nr.json")
@@ -954,7 +973,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     kyo, kfiles = [], []
     kd = os.path.join(vdir, roles[2]) if len(roles) > 2 else ""
     if kd and os.path.isdir(kd):
-        bycno = {}
+        bycno = {}; km = _kyo_mem(vdir); td = datetime.date.today().isoformat(); n0 = len(km["seen"])
         for r in rows:
             for k in _KNO.findall(re.sub(r"[^\d]", " ", r["cno"] or "")): bycno.setdefault(k, []).append(r)
         seenk = set()
@@ -965,8 +984,13 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
             for it in items:
                 if it["kno"] in seenk: continue
                 seenk.add(it["kno"]); mine = bycno.get(it["kno"], [])
-                kyo.append(dict(it, mine=bool(mine), orders=[{"no": r["no"], "tan": r["tan"], "sup": r["sup"], "model": r["model"], "qty": r["qty"], "status": r["status"], "want_s": r["want_s"],
+                first = km["seen"].setdefault(it["kno"], td)
+                kyo.append(dict(it, mine=bool(mine), skip=(not mine and it["kno"] in km["skip"]), first=first, orders=[{"no": r["no"], "tan": r["tan"], "sup": r["sup"], "model": r["model"], "qty": r["qty"], "status": r["status"], "want_s": r["want_s"],
                                                                 "ans_s": ((r["a"] or {}).get("ans_s") or (r["a"] or {}).get("st") or r["ans_s"] or "")} for r in mine]))
+        if keep and len(km["seen"]) != n0:
+            try:
+                with open(os.path.join(vdir, "_kyo.json"), "w", encoding="utf-8") as f: json.dump(km, f, ensure_ascii=False)
+            except Exception: pass
     cnt = {k: sum(1 for r in rows if r["status"] == k) for k in order_}
     cnt["LATE"] = sum(1 for r in rows if "LATE" in r["flags"]); cnt["OVERDUE"] = sum(1 for r in rows if "OVERDUE" in r["flags"]); cnt["UPDATED"] = sum(1 for r in rows if "UPDATED" in r["flags"])
     out["nr"] = {"rows": rows, "count": cnt, "files": files, "n_orders": len(orders), "n_answers": len(answers), "other": ex["other"],

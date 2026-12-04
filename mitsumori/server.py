@@ -461,6 +461,13 @@ class H(BaseHTTPRequestHandler):
                     except Exception: pass
                 if n >= 0 and JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
                 return self._send(200, {"ok": n >= 0, "n": n})
+            if u.path == "/api/nrkskip":   # 納期回答: 京セラの番号を『私の担当ではない』と覚える(取り消しもできる)
+                import nr_match
+                j = json.loads(body.decode("utf-8") or "{}"); ok = False
+                for i in range(1, NSLOT + 1):
+                    try: ok = nr_match.kskip(slot_dir(i, mode="nr"), str(j.get("kno") or "")[:20], bool(j.get("on", True))) or ok
+                    except Exception: pass
+                return self._send(200, {"ok": ok})
             if u.path in ("/api/nrpin", "/api/nrsup"):   # 納期回答: 『要確認』に、人が答える(この行はこの注文 / このファイルはこの会社)。覚えて、次から使う
                 import nr_match
                 j = json.loads(body.decode("utf-8") or "{}"); ok = False
@@ -482,6 +489,8 @@ class H(BaseHTTPRequestHandler):
                     assert 1 <= i <= NSLOT
                     for r in MODES[mode]: shutil.rmtree(slot_dir(i, r), ignore_errors=True)
                     if mode == "nr":
+                        try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_kyo.json"))
+                        except Exception: pass
                         try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_last_nr.json"))
                         except OSError: pass
                     if mode == "sh":   # 覚えていた読み取り結果・前回の結果も、消す
