@@ -32,7 +32,7 @@ def draw(path, kind, cust, no, ref, items, style, y0=170):
     t = lambda xy, s, fs=10, f="japan": p.insert_text(xy, s, fontname=f, fontsize=fs)
     if kind == "見積":
         t((230, 60), "御 見 積 書", 20); t((50, 100), f"{cust} 御中", 12); t((340, 100), SELF, 12)
-        t((340, 116), "東京都千代田区丸の内 TEL 03-0000-0000 FAX 03-0000-0001", 8); t((50, 125), f"見積書No: {no}", 9)
+        t((340, 116), "テスト県テスト市 TEL 000-00-0000 FAX 000-00-0001", 8); t((50, 125), f"見積書No: {no}", 9)
     else:
         t((230, 60), "注 文 書", 20); t((50, 100), f"{SELF} 御中", 12); t((340, 100), cust, 12)
         t((340, 116), "TEL 099-000-0000 (FAX) 099-000-0001", 8)

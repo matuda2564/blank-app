@@ -446,7 +446,7 @@ def supkey(s):
     return re.sub(r"株式会社|有限会社|\(株\)|\(有\)|㈱|㈲|[\s\-‐ー－_/.,()・]", "", nf(s)).upper()
 
 
-ALIAS = {}   # 覚えたファイル名の言葉 → 仕入先(『三菱納期』→ 立花エレテック、のように、利用者が付けた名前を覚える)。照合のたびに、帳面から読み込む
+ALIAS = {}   # 覚えたファイル名の言葉 → 仕入先(『三菱納期』→ 甲商事、のように、利用者が付けた名前を覚える)。照合のたびに、帳面から読み込む
 
 
 def fstem(f):
@@ -800,7 +800,34 @@ def link(vdir, amodel, no):
     return True
 
 
-def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納期回答"), keep=True):
+_KNO = re.compile(r"(?<!\d)(\d{11})(?!\d)")
+
+
+def read_tokusoku(path):
+    """京セラからの督促(『見積回答遅延一覧』などのFAX・PDF・画像)を読む: 京セラの番号(11けた)と、その行の希望納期・品名を拾う。→ ([{kno, want, want_s, name, file}], 知らせ)"""
+    pages, notes = _page_segs(path); out = []; seen = set()
+    for sg in pages:
+        if not sg: continue
+        hs = sorted(x[4] - x[2] for x in sg); mh = hs[len(hs) // 2] or 10
+        sg = sorted(sg, key=lambda x: ((x[2] + x[4]) / 2, x[1])); lines = []
+        for x in sg:
+            yc = (x[2] + x[4]) / 2
+            if lines and abs(yc - lines[-1]["y"]) <= mh * 0.6: lines[-1]["segs"].append(x)
+            else: lines.append({"y": yc, "segs": [x]})
+        for L in lines:
+            L["segs"].sort(key=lambda x: x[1]); text = " ".join(x[0] for x in L["segs"])
+            for m in _KNO.finditer(text):
+                kno = m.group(1)
+                if kno in seen or kno.startswith("0"): continue
+                seen.add(kno)
+                ds = [d for x in L["segs"] for d in _doc_dates(x[0], datetime.date.today().year) if d[3]]
+                nm = max((x[0] for x in L["segs"] if not _KNO.search(x[0]) and not re.fullmatch(r"[\d\s./:,\-A-Za-z]+", x[0])), key=len, default="")
+                out.append({"kno": kno, "want": ds[0][0] if ds else "", "want_s": ds[0][1] if ds else "", "name": nm, "file": os.path.basename(path)})
+    if not out: notes.append("京セラの番号(11けた)が、見つかりませんでした")
+    return out, notes
+
+
+def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納期回答", "京セラ督促"), keep=True):
     out = {"vendor": name or os.path.basename(vdir), "pairs": [], "warnings": [], "seconds": 0}
     od, ad = os.path.join(vdir, roles[0]), os.path.join(vdir, roles[1])
     ofs = [os.path.join(od, f) for f in sorted(os.listdir(od))] if os.path.isdir(od) else []
@@ -923,12 +950,29 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
                            "book": {n: v for n, v in book.items() if n in nos_keep}, "map": mp, "prof": prof, "sups": shelves, "alias": dict(ALIAS), "pins": {k: v for k, v in PINS.items() if isinstance(v, dict) and v.get("no") in nos_keep}, "rowc": dict(ROWC),
                            "info": {o["no"]: {"model": o["model"], "cust": o["cust"], "sup": o["sup"]} for o in orders}}, f, ensure_ascii=False)
         except Exception: pass
+    # 京セラの督促: 京セラの番号で、受注(客先注番)を引く → 担当分かどうかと、いまの段階
+    kyo, kfiles = [], []
+    kd = os.path.join(vdir, roles[2]) if len(roles) > 2 else ""
+    if kd and os.path.isdir(kd):
+        bycno = {}
+        for r in rows:
+            for k in _KNO.findall(re.sub(r"[^\d]", " ", r["cno"] or "")): bycno.setdefault(k, []).append(r)
+        seenk = set()
+        for f in sorted(os.listdir(kd), key=lambda f: fdate(os.path.join(kd, f))[0], reverse=True):
+            try: items, kn = read_tokusoku(os.path.join(kd, f))
+            except Exception as e: items, kn = [], [f"読めませんでした({type(e).__name__})"]
+            kfiles.append({"file": f, "n": len(items), "notes": kn})
+            for it in items:
+                if it["kno"] in seenk: continue
+                seenk.add(it["kno"]); mine = bycno.get(it["kno"], [])
+                kyo.append(dict(it, mine=bool(mine), orders=[{"no": r["no"], "tan": r["tan"], "sup": r["sup"], "model": r["model"], "qty": r["qty"], "status": r["status"], "want_s": r["want_s"],
+                                                                "ans_s": ((r["a"] or {}).get("ans_s") or (r["a"] or {}).get("st") or r["ans_s"] or "")} for r in mine]))
     cnt = {k: sum(1 for r in rows if r["status"] == k) for k in order_}
     cnt["LATE"] = sum(1 for r in rows if "LATE" in r["flags"]); cnt["OVERDUE"] = sum(1 for r in rows if "OVERDUE" in r["flags"]); cnt["UPDATED"] = sum(1 for r in rows if "UPDATED" in r["flags"])
     out["nr"] = {"rows": rows, "count": cnt, "files": files, "n_orders": len(orders), "n_answers": len(answers), "other": ex["other"],
                  "gone": [{k: a[k] for k in ("ono", "model", "qty", "ans_s", "st", "file")} for a in ex["gone"]],
                  "miss": [{k: a.get(k) for k in ("ono", "model", "qty", "ans_s", "st", "file", "pk")} for a in ex["miss"]],
-                 "sup_names": sorted({o["sup"] for o in orders if o["sup"]}),
+                 "sup_names": sorted({o["sup"] for o in orders if o["sup"]}), "kyo": kyo, "kfiles": kfiles,
                  "last_at": (last or {}).get("at", ""), "done_since": done_since, "today": today, "removed": removed, "dup": dup,
                  "sups": [{"name": v["name"], "stems": v.get("stems") or [], "noname": bool(v.get("noname")), "gens": v.get("gens") or [], "dropped": v.get("dropped") or [], "absent": bool(v.get("absent")),
                            "noans": sum(1 for r in rows if r["status"] == "NOANS" and supkey(r["sup"]) == k), "orders": sum(1 for r in rows if supkey(r["sup"]) == k)} for k, v in shelves.items()], "n_map": sum(len(v) for v in mp.values())}

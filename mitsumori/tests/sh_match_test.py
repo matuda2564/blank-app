@@ -59,7 +59,7 @@ def check(sh):
     assert sh["n_list"] == len(ROWS) and sh["n_inv"] == len(FILES)
 
 try:
-    assert M.parse_invoice_name("20261031(株)乙メンテサービス￥4,321098.pdf")[2] == 4321098   # カンマの打ちもれ
+    assert M.parse_invoice_name("20261031(株)乙設備サービス￥1,234567.pdf")[2] == 1234567   # カンマの打ちもれ
     assert M.parse_invoice_name("丙運輸株式会社¥6,710.pdf")[:2] == ("", "丙運輸株式会社")
     assert M.key("(株)丁ねじ") in M.key("丁ねじﾊﾟｰﾂEX") and M.key("戊電空工業株") == M.key("戊電空工業(株)")
     a = os.path.join(tmp, "a"); os.makedirs(a); build(a); check(M.run(a)["sh"])
