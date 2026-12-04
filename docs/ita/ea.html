@@ -6,99 +6,158 @@
 <title>EAの合図</title>
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{color-scheme:dark;--bg:#111315;--surface:#191919;--line:#2c2f33;--text:#efefef;--sub:#9c9c9c;--up:#eb6263;--down:#338ced;--warn:#3a2f12;--warnln:#8a6d1a;--ok:#12301f}
-@media (prefers-color-scheme: light){:root{color-scheme:light;--bg:#f4f5f7;--surface:#fff;--line:#d9dde3;--text:#191919;--sub:#666;--up:#d93a3b;--down:#1f6fd0;--warn:#fff6d8;--warnln:#d8b53a;--ok:#e6f6ec}}
+:root{color-scheme:dark;--bg:#111315;--surface:#191919;--line:#2c2f33;--grid:#24272b;--text:#efefef;--sub:#9c9c9c;--up:#eb6263;--down:#338ced;--warn:#3a2f12;--warnln:#8a6d1a;--c1:#e0a030;--c2:#8a8f98;--c3:#00a888;--on:#2b4a9a;--onln:#4d78e0;--hit:#12301f;--hitln:#2e7d4f}
+@media (prefers-color-scheme: light){:root{color-scheme:light;--bg:#f4f5f7;--surface:#fff;--line:#d9dde3;--grid:#eceef1;--text:#191919;--sub:#666;--up:#d93a3b;--down:#1f6fd0;--warn:#fff6d8;--warnln:#d8b53a;--c1:#c77f00;--c2:#8a8f98;--c3:#008f74;--on:#2b4a9a;--onln:#4d78e0;--hit:#e6f6ec;--hitln:#58b07e}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:'Noto Sans JP','Hiragino Sans','Yu Gothic UI',sans-serif;font-size:15px;line-height:1.55}
-header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
-header a,header button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:14px;text-decoration:none;cursor:pointer;min-height:40px}
-header button.on{background:#2b4a9a;color:#fff;border-color:#4d78e0;font-weight:700}
-h1{font-size:17px;margin:0 8px 0 0}
-main{padding:14px 16px;max-width:1100px;margin:0 auto}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
+h1{font-size:17px;margin:0 6px 0 0}
+button,a.b{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit;font-size:14px;text-decoration:none;cursor:pointer;min-height:38px;white-space:nowrap}
+button.on{background:var(--on);color:#fff;border-color:var(--onln);font-weight:700}
+button.mini{min-height:30px;padding:3px 9px;font-size:13px}
+.grp{display:flex;gap:4px;align-items:center}.grp>span{font-size:12px;color:var(--sub);margin-right:2px}
+#eatabs{display:flex;gap:6px;overflow-x:auto;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--surface);-webkit-overflow-scrolling:touch}
+#eatabs button{flex:0 0 auto}#eatabs small{color:var(--sub);margin-right:4px}#eatabs button.on small{color:#cfe0ff}
+main{padding:12px 14px;max-width:1180px;margin:0 auto}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 12px}
 .warn{background:var(--warn);border:1px solid var(--warnln);border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:14px}
-.stale{background:#5a1a1a;color:#fff;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-weight:700;display:none}
-.sub{color:var(--sub);font-size:13px}
-.big{font-size:22px;font-weight:700}
+.stale{background:#7a1f1f;color:#fff;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-weight:700;display:none}
+.hit{background:var(--hit);border:2px solid var(--hitln);border-radius:8px;padding:8px 12px;margin:0 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sub{color:var(--sub);font-size:13px}.big{font-size:21px;font-weight:700}
 .up{color:var(--up)}.down{color:var(--down)}
-.tw{overflow-x:auto}
-table{border-collapse:collapse;width:100%;min-width:720px}
-th,td{border-bottom:1px solid var(--line);padding:8px 8px;text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}
-th{font-size:12.5px;color:var(--sub);font-weight:600;white-space:nowrap}
-td.n{text-align:right;white-space:nowrap}
-canvas{display:block;width:160px;height:40px}
+.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}.row>div{flex:1 1 220px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-variant-numeric:tabular-nums}.kv dt{color:var(--sub);font-size:13px}.kv dd{margin:0;text-align:right}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}
+th{font-size:12.5px;color:var(--sub);font-weight:600;white-space:nowrap}td.n{text-align:right;white-space:nowrap}
+tr.go{cursor:pointer}tr.go:hover{background:var(--grid)}
+#cvw{position:relative;width:100%;height:440px;touch-action:pan-y}#cv{position:absolute;inset:0;width:100%;height:100%}
+@media (max-width:640px){#cvw{height:340px}}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--sub);margin-top:4px}.lg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+ul{margin:4px 0 4px 1.2em;padding:0}li{margin:2px 0}
+h3{font-size:15px;margin:10px 0 2px}
 input[type=number]{width:84px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 6px;font:inherit}
-details{margin-top:6px}summary{cursor:pointer}
+.tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:12.5px;color:var(--sub);margin-right:4px}
 </style>
 </head>
 <body>
-<header><h1>EAの合図</h1><button id="s-JPY">ドル円</button><button id="s-GOLD">ゴールド</button><a href="./">← 板ラダーへ</a><span class="sub" id="upd"></span></header>
+<header><h1>EAの合図</h1>
+<div class="grp"><span>銘柄</span><button id="s-JPY">ドル円</button><button id="s-GOLD">ゴールド</button><button id="s-GBPJPY">ポンド円</button></div>
+<div class="grp"><span>足</span><button id="f-1m">1分</button><button id="f-5m">5分</button><button id="f-15m">15分</button><button id="f-1h">1時間</button></div>
+<a class="b" href="./">← 板ラダーへ</a><span class="sub" id="upd"></span></header>
+<nav id="eatabs"></nav>
 <main>
+<div id="hits"></div>
 <div class="stale" id="stale">⚠ データが止まっています。下の向きは、古いままです。つなぎ直しています…</div>
-<div class="warn">ここは<b>見るだけ</b>の画面です(注文はしません・売買の助言ではありません)。合図は、note の記事「無料EAランキング」の上位3本を、<b>確定した15分足</b>で計算したものです。<b>成績は、直近 約50日ぶんだけ</b>の計算で、この先も同じになる証拠ではありません。</div>
-<div class="card"><div class="sub">3本の、いまの向き(確定した最後の15分足)</div><div class="big" id="sum">読み込み中…</div><div class="sub" id="sumsub"></div></div>
-<div class="card"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><b>1本ずつ</b><span class="sub">1回の売買にかかる費用(スプレッド。値幅で): <input type="number" id="cost" step="0.001" min="0"> <span id="unit"></span></span></div>
-<div class="tw"><table><thead><tr><th>EA(記事の順位)</th><th>いまの合図</th><th>いま持っている向き<br>(ドテン = 逆の合図まで持つ)</th><th>直近 約50日<br>回数 / 勝ち</th><th>損益の合計<br>(値幅)</th><th>PF</th><th>最大の落ち込み</th><th>損益の積み上がり</th></tr></thead><tbody id="tb"></tbody></table></div>
-<div class="sub" id="span"></div></div>
-<div class="card"><b>見てから記録した合図(答え合わせ)</b><div class="sub">この画面を開いている間に、持つ向きが変わったら、ここに書き留めます(この端末の中だけ)。あとから計算し直した成績ではなく、<b>実際に見えた順</b>で残すためです。</div><div id="log" class="tw"></div><button id="clr" style="margin-top:8px;background:transparent;color:var(--sub);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer">この銘柄の記録を消す</button></div>
-<details class="card"><summary><b>この合図の中身と、気をつける点</b></summary>
-<ul>
-<li><b>GMMA</b>: 短い移動平均6本(10〜40)が、長い6本(45〜95)をそれぞれ上回ったら買い・全部 下回ったら売り。</li>
-<li><b>ATR</b>: 記事は「スーパートレンド」と呼んでいますが、実際の計算は「足の真ん中 ± ATR(14)を、その足の終値が超えたか」です。ふだんの2倍をこえる大きな足が、端で終わったときだけ出ます。</li>
-<li><b>SAR 3本</b>: 記事は「15分・1時間・4時間」と書いていますが、実際は3本とも同じ15分足で、効き方(0.001 / 0.01 / 0.035)が違うだけです。</li>
-<li>記事の成績(PF)は、<b>2024年のドル円</b>で、あとから勝ったものを並べた順位です。こちらでは再現していません。</li>
-<li>記事のコードは、まだ確定していない足で判定するものがあります(合図が出たり消えたりします)。ここでは<b>確定した足だけ</b>を使うので、記事とは少し違う場所で合図が出ます。</li>
-<li>記事の損切り(400pips)・利確(500pips)は入れていません。逆の合図が出たら持ち替える「ドテン」だけです。</li>
-<li>値は、板ラダーと同じデータ元(Hyperliquid)のものです。XM や松井の値とは、少しずれます。</li>
-</ul></details>
+<div id="body"><div class="card">読み込み中…</div></div>
+<div class="warn">ここは<b>見るだけ</b>の画面です(注文はしません・売買の助言ではありません)。合図は、note の記事「無料EAランキング」のコードを読んで、<b>確定した足だけ</b>で計算し直したものです。記事の成績(PF)は<b>2024年・あとから勝ったものを並べた順位</b>で、こちらでは再現していません。下の成績は<b>直近の短い期間だけ</b>の計算で、この先も同じになる証拠ではありません。</div>
 </main>
 <script src="ea_core.js"></script>
 <script>
-const SYMS={JPY:{coin:'xyz:JPY',name:'ドル円',dp:3,cost:0.004,unit:'円(0.004 = 0.4銭)'},GOLD:{coin:'xyz:GOLD',name:'ゴールド',dp:1,cost:0.4,unit:'ドル'}};
+const TFMS={'1m':60e3,'5m':300e3,'15m':900e3,'1h':3600e3},TFN={'1m':'1分足','5m':'5分足','15m':'15分足','1h':'1時間足'};
+const SYMS={JPY:{coin:'xyz:JPY',name:'ドル円',dp:3,cost:0.004,unit:'円'},GOLD:{coin:'xyz:GOLD',name:'ゴールド',dp:1,cost:0.4,unit:'ドル'},GBPJPY:{mix:['xyz:GBP','xyz:JPY'],name:'ポンド円',dp:3,cost:0.012,unit:'円',note:'ポンドドル × ドル円 から作った値(高値・安値は近似)'}};
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let SYM='JPY',B=null,LASTOK=0,COST={};
-try{SYM=localStorage.getItem('ea_sym')||'JPY';COST=JSON.parse(localStorage.getItem('ea_cost')||'{}')}catch(e){}
-if(!SYMS[SYM])SYM='JPY';
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let EA=LS.get('ea2_tab','all'),SYM=LS.get('ea2_sym','JPY'),TF=LS.get('ea2_tf','15m'),VIEW=LS.get('ea2_view',300),COST=LS.get('ea2_cost',{}),WATCH=new Set(LS.get('ea2_watch',[])),HOLD=LS.get('ea2_hold',{}),LOG=LS.get('ea2_log',[]),HITS=[];
+if(EA!=='all'&&!EACore.byId(EA))EA='all';if(!SYMS[SYM])SYM='JPY';if(!TFMS[TF])TF='15m';
+const RAW={},LASTOK={};let RES=null,HOV=null,BUSY=0;
 const jst=t=>{const d=new Date(t+9*3600e3);return (d.getUTCMonth()+1)+'/'+d.getUTCDate()+' '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')};
 const fmt=(v,dp)=>v==null||!isFinite(v)?'—':v.toFixed(dp),sgn=(v,dp)=>(v>0?'+':'')+v.toFixed(dp);
 const dirT=d=>d>0?'<b class="up">買い</b>':d<0?'<b class="down">売り</b>':'<span class="sub">なし</span>';
-async function load(){const s=SYMS[SYM],now=Date.now();
- try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),12000);
-  const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctl.signal,body:JSON.stringify({type:'candleSnapshot',req:{coin:s.coin,interval:'15m',startTime:now-60*86400e3,endTime:now}})});clearTimeout(tm);
-  const a=await r.json();if(!Array.isArray(a)||a.length<200)throw 0;
-  let bars=a.map(x=>({t:+x.t,o:+x.o,h:+x.h,l:+x.l,c:+x.c}));
-  if(bars[bars.length-1].t+15*60e3>now)bars=bars.slice(0,-1);          // まだ終わっていない足は、使わない
-  if(cur!==SYM)return;B=bars;LASTOK=Date.now();draw()}catch(e){}
- stale()}
-let cur=SYM;
-function stale(){const old=!LASTOK||Date.now()-LASTOK>150e3||(B&&Date.now()-B[B.length-1].t>50*60e3);$('stale').style.display=old&&LASTOK?'block':'none';document.querySelector('main').style.opacity=old&&LASTOK?.55:1}
-function spark(cv,curve){const w=cv.width=320,h=cv.height=80,x=cv.getContext('2d');x.clearRect(0,0,w,h);if(!curve.length)return;const lo=Math.min(0,...curve),hi=Math.max(0,...curve),sp=hi-lo||1,Y=v=>h-4-(v-lo)/sp*(h-8);
- x.strokeStyle=getComputedStyle(document.body).getPropertyValue('--line');x.beginPath();x.moveTo(0,Y(0));x.lineTo(w,Y(0));x.stroke();
- x.strokeStyle=curve[curve.length-1]>=0?getComputedStyle(document.body).getPropertyValue('--up'):getComputedStyle(document.body).getPropertyValue('--down');x.lineWidth=3;x.beginPath();curve.forEach((v,i)=>{const px=curve.length>1?i/(curve.length-1)*w:w/2;i?x.lineTo(px,Y(v)):x.moveTo(px,Y(v))});x.stroke()}
-function logKey(){return 'ea_log_'+SYM}
-function logLoad(){try{return JSON.parse(localStorage.getItem(logKey())||'[]')}catch(e){return []}}
-function logSave(L){try{localStorage.setItem(logKey(),JSON.stringify(L.slice(-300)))}catch(e){}}
-function draw(){const s=SYMS[SYM],cost=COST[SYM]!=null?COST[SYM]:s.cost;$('cost').value=cost;$('unit').textContent=s.unit;
- for(const k in SYMS)$('s-'+k).classList.toggle('on',k===SYM);
- const R=EACore.run(B,cost),last=B[B.length-1];
- const held=R.map(x=>x.trades.open?x.trades.open.dir:0),nu=held.filter(v=>v>0).length,nd=held.filter(v=>v<0).length;
- $('sum').innerHTML=nu===3?'<span class="up">3本とも 買い</span>':nd===3?'<span class="down">3本とも 売り</span>':`<span class="up">買い ${nu}本</span> / <span class="down">売り ${nd}本</span>${3-nu-nd?` / なし ${3-nu-nd}本`:''}(そろっていません)`;
- $('sumsub').textContent=`${s.name} ${fmt(last.c,s.dp)}(${jst(last.t+15*60e3)} に確定した足)。そろっていること自体が当たる証拠かは、測っていません。`;
- $('upd').textContent='更新 '+jst(Date.now());
- $('tb').innerHTML=R.map((x,i)=>{const o=x.trades.open,st=x.stats;return `<tr><td><b>${esc(x.ea.name)}</b> <span class="sub">${x.ea.rank}位</span><br><span class="sub">${esc(x.ea.what)}<br>記事のPF(2024年ドル円): ${x.ea.pf}</span></td><td>${dirT(x.last)}</td><td>${o?`${dirT(o.dir)}<br><span class="sub">${jst(o.t0)} に ${fmt(o.p0,s.dp)} から</span><br>いま <b class="${o.pl>=0?'up':'down'}">${sgn(o.pl,s.dp)}</b>`:'<span class="sub">まだ合図なし</span>'}</td><td class="n">${st.n}回<br>${st.win==null?'—':Math.round(st.win*100)+'%'}</td><td class="n"><b class="${st.sum>=0?'up':'down'}">${sgn(st.sum,s.dp)}</b></td><td class="n">${st.pf==null?'—':st.pf===Infinity?'∞':st.pf.toFixed(2)}</td><td class="n">${fmt(st.dd,s.dp)}</td><td><canvas id="cv${i}"></canvas></td></tr>`}).join('');
- R.forEach((x,i)=>spark($('cv'+i),x.stats.curve));
- $('span').textContent=`計算した期間: ${jst(B[0].t)} 〜 ${jst(last.t)}(15分足 ${B.length}本)。費用は、1回の売買ごとに ${cost} を引いています。回数が少ないので、PF は大きく振れます。`;
- // 見てから記録する: 開いている間に、持つ向きが変わったら書き留める(最初に開いたときの状態は「基準」として覚えるだけ)
- let L=logLoad(),st0={};try{st0=JSON.parse(sessionStorage.getItem('ea_st_'+SYM)||'null')}catch(e){st0=null}
- const now={};R.forEach(x=>{const o=x.trades.open;now[x.ea.id]=o?{d:o.dir,t:o.t0,p:o.p0}:null});
- if(st0){for(const x of R){const a=st0[x.ea.id],b=now[x.ea.id];if(b&&(!a||a.t!==b.t)&&!L.some(e=>e.ea===x.ea.id&&e.t===b.t)){const pv=[...L].reverse().find(e=>e.ea===x.ea.id&&e.out==null);if(pv){pv.out=b.p;pv.pl=pv.d*(b.p-pv.p)-cost}L.push({ea:x.ea.id,name:x.ea.name,d:b.d,t:b.t,p:b.p,seen:Date.now()})}}logSave(L)}
- try{sessionStorage.setItem('ea_st_'+SYM,JSON.stringify(now))}catch(e){}
- const done=L.filter(e=>e.pl!=null),w=done.filter(e=>e.pl>0).length,tot=done.reduce((a,e)=>a+e.pl,0);
- $('log').innerHTML=L.length?`<div class="sub" style="margin:6px 0">記録 ${L.length}件(終わったもの ${done.length}件: 勝ち ${w} / 合計 ${sgn(tot,s.dp)})</div><table><thead><tr><th>EA</th><th>向き</th><th>入った時刻・値</th><th>出た値</th><th>損益</th></tr></thead><tbody>${[...L].reverse().slice(0,40).map(e=>`<tr><td>${esc(e.name)}</td><td>${dirT(e.d)}</td><td>${jst(e.t)} / ${fmt(e.p,s.dp)}</td><td class="n">${e.out==null?'<span class="sub">持っている</span>':fmt(e.out,s.dp)}</td><td class="n">${e.pl==null?'—':`<b class="${e.pl>=0?'up':'down'}">${sgn(e.pl,s.dp)}</b>`}</td></tr>`).join('')}</tbody></table>`:'<div class="sub" style="margin:6px 0">まだ、記録はありません(開いたままにしておくと、向きが変わったときに残ります)</div>'}
-function pick(k){SYM=cur=k;B=null;LASTOK=0;try{localStorage.setItem('ea_sym',k)}catch(e){}for(const n in SYMS)$('s-'+n).classList.toggle('on',n===k);$('sum').textContent='読み込み中…';$('tb').innerHTML='';load()}
-for(const k in SYMS)$('s-'+k).onclick=()=>pick(k);
-$('cost').onchange=()=>{const v=Math.max(0,+$('cost').value||0);COST[SYM]=v;try{localStorage.setItem('ea_cost',JSON.stringify(COST))}catch(e){}if(B)draw()};
-$('clr').onclick=()=>{if(confirm('この銘柄の記録を消します。よろしいですか?')){try{localStorage.removeItem(logKey())}catch(e){}if(B)draw()}};
-pick(SYM);setInterval(()=>{if(!document.hidden)load();else stale()},60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+const costOf=s=>COST[s]!=null?COST[s]:SYMS[s].cost,rankT=e=>e.rank?e.rank+'位':'番外';
+const span=(B)=>{const d=(B[B.length-1].t-B[0].t)/86400e3;return d>=2?'約'+Math.round(d)+'日':'約'+Math.round(d*24)+'時間'};
+// ---- データ(板ラダーと同じ取引所の足。最初に5000本、そのあとは新しい分だけ足す) ----
+async function fetchRaw(coin,tf){const k=coin+'|'+tf,now=Date.now(),have=RAW[k],st=have&&have.length?have[have.length-1].t-3*TFMS[tf]:now-5000*TFMS[tf];
+ const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),15000);
+ try{const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctl.signal,body:JSON.stringify({type:'candleSnapshot',req:{coin,interval:tf,startTime:Math.floor(st),endTime:now}})});
+  const a=await r.json();if(!Array.isArray(a)||!a.length)throw 0;const add=a.map(x=>({t:+x.t,o:+x.o,h:+x.h,l:+x.l,c:+x.c}));
+  if(have&&have.length){const t0=add[0].t;RAW[k]=have.filter(b=>b.t<t0).concat(add).slice(-5200)}else RAW[k]=add;LASTOK[k]=Date.now();return true}catch(e){return false}finally{clearTimeout(tm)}}
+function rawBars(coin,tf){const a=RAW[coin+'|'+tf]||[],now=Date.now();return a.length&&a[a.length-1].t+TFMS[tf]>now?a.slice(0,-1):a}   // まだ終わっていない足は、使わない
+async function series(sym,tf){const s=SYMS[sym];
+ if(s.mix){const ok=await Promise.all(s.mix.map(c=>fetchRaw(c,tf)));const A=rawBars(s.mix[0],tf),Bq=rawBars(s.mix[1],tf),m=new Map(Bq.map(b=>[b.t,b]));
+  return {ok:ok.every(Boolean),bars:A.filter(a=>m.has(a.t)).map(a=>{const b=m.get(a.t);return {t:a.t,o:a.o*b.o,c:a.c*b.c,h:Math.max(a.h*b.c,a.c*b.h,a.o*b.o,a.c*b.c),l:Math.min(a.l*b.c,a.c*b.l,a.o*b.o,a.c*b.c)}})}}
+ const ok=await fetchRaw(s.coin,tf);return {ok,bars:rawBars(s.coin,tf)}}
+// ---- 知らせる(持つ向きが変わった) ----
+let AC=null;function beep(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=880;g.gain.value=.08;o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.25)}catch(e){}}
+function track(ea,sym,tf,res,bars){const k=ea.id+'|'+sym+'|'+tf,o=res.trades.open,cur=o?o.t0+':'+o.dir:'',old=HOLD[k];
+ if(old!==undefined&&old!==cur&&o&&o.t0>Date.now()-6*TFMS[tf]){   // 開いている間に、新しく向きが変わった(古い分は、知らせない)
+  const s=SYMS[sym],msg={ea:ea.id,name:ea.name,sym,tf,d:o.dir,t:o.t0,p:o.p0,seen:Date.now()};
+  if(!LOG.some(e=>e.ea===ea.id&&e.sym===sym&&e.tf===tf&&e.t===o.t0)){const pv=[...LOG].reverse().find(e=>e.ea===ea.id&&e.sym===sym&&e.tf===tf&&e.out==null);if(pv){pv.out=o.p0;pv.pl=pv.d*(o.p0-pv.p)-costOf(sym)}LOG.push(msg);LOG=LOG.slice(-300);LS.set('ea2_log',LOG)
+   HITS.unshift(msg);HITS=HITS.slice(0,5);drawHits();beep();try{if(window.Notification&&Notification.permission==='granted')new Notification('EAの合図: '+ea.name+' が '+(o.dir>0?'買い':'売り'),{body:s.name+' '+TFN[tf]+' / '+fmt(o.p0,s.dp)+'('+jst(o.t0)+')'})}catch(e){}}}
+ HOLD[k]=cur}
+function drawHits(){$('hits').innerHTML=HITS.map((h,i)=>`<div class="hit"><b>🔔 ${esc(h.name)} が ${h.d>0?'<span class="up">買い</span>':'<span class="down">売り</span>'} に変わりました</b><span class="sub">${SYMS[h.sym].name}・${TFN[h.tf]} / ${fmt(h.p,SYMS[h.sym].dp)} / ${jst(h.t)}</span><button class="mini" onclick="go('${h.ea}','${h.sym}','${h.tf}')">見る</button><button class="mini" onclick="HITS.splice(${i},1);drawHits()">閉じる</button></div>`).join('')}
+// ---- 画面 ----
+function tabs(){$('eatabs').innerHTML=`<button id="e-all" class="${EA==='all'?'on':''}">一覧(11本)</button>`+EACore.EAS.map(e=>`<button id="e-${e.id}" class="${EA===e.id?'on':''}"><small>${rankT(e)}</small>${esc(e.name)}${WATCH.has(e.id)?' 🔔':''}</button>`).join('');
+ $('e-all').onclick=()=>go('all');EACore.EAS.forEach(e=>$('e-'+e.id).onclick=()=>go(e.id,e.sym,e.tf));
+ for(const k in SYMS)$('s-'+k).classList.toggle('on',EA!=='all'&&k===SYM);for(const k in TFMS)$('f-'+k).classList.toggle('on',EA!=='all'&&k===TF);
+ const on=$('e-'+EA);if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'center'})}
+function go(ea,sym,tf){EA=ea;if(sym)SYM=sym;if(tf)TF=tf;LS.set('ea2_tab',EA);LS.set('ea2_sym',SYM);LS.set('ea2_tf',TF);RES=null;HOV=null;tabs();$('body').innerHTML='<div class="card">読み込み中…</div>';refresh()}
+for(const k in SYMS)$('s-'+k).onclick=()=>{if(EA==='all')return;go(EA,k,TF)};
+for(const k in TFMS)$('f-'+k).onclick=()=>{if(EA==='all')return;go(EA,SYM,k)};
+function toggleWatch(id){WATCH.has(id)?WATCH.delete(id):WATCH.add(id);LS.set('ea2_watch',[...WATCH]);if(WATCH.size&&window.Notification&&Notification.permission==='default'){try{Notification.requestPermission()}catch(e){}}beep();tabs();refresh()}
+async function refresh(){const my=++BUSY,want=new Map();   // 今回 計算する (EA, 銘柄, 足) の組: いま見ているもの + 見張っているもの + 一覧なら全部
+ const add=(e,s,t)=>want.set(e.id+'|'+s+'|'+t,{e,s,t});
+ if(EA==='all')EACore.EAS.forEach(e=>add(e,e.sym,e.tf));else add(EACore.byId(EA),SYM,TF);
+ EACore.EAS.filter(e=>WATCH.has(e.id)).forEach(e=>add(e,e.sym,e.tf));
+ const combos=[...new Set([...want.values()].map(w=>w.s+'|'+w.t))],data={};let allok=true;
+ await Promise.all(combos.map(async c=>{const [s,t]=c.split('|');const r=await series(s,t);data[c]=r.bars;if(!r.ok)allok=false}));
+ if(my!==BUSY)return;const out={};
+ for(const w of want.values()){const B=data[w.s+'|'+w.t];if(!B||B.length<50)continue;const r=EACore.calc(w.e,B,{sym:w.s},costOf(w.s));r.bars=B;r.sym=w.s;r.tf=w.t;out[w.e.id+'|'+w.s+'|'+w.t]=r;track(w.e,w.s,w.t,r,B)}
+ LS.set('ea2_hold',HOLD);$('stale').style.display=allok?'none':'block';$('body').style.opacity=allok?1:.55;$('upd').textContent='更新 '+jst(Date.now());
+ if(EA==='all')drawAll(out);else{const r=out[EA+'|'+SYM+'|'+TF];if(r){RES=r;drawOne()}else if(!$('cv'))$('body').innerHTML='<div class="card">データを取れませんでした。少し待つと、つなぎ直します。</div>'}}
+function drawAll(out){const rows=EACore.EAS.map(e=>{const r=out[e.id+'|'+e.sym+'|'+e.tf],s=SYMS[e.sym];if(!r)return `<tr><td><b>${esc(e.name)}</b></td><td colspan="7" class="sub">データなし</td></tr>`;const o=r.trades.open,st=r.stats;
+  return `<tr class="go" onclick="go('${e.id}','${e.sym}','${e.tf}')"><td><span class="sub">${rankT(e)}</span> <b>${esc(e.name)}</b><br><span class="tag">${esc(e.kind)}</span></td><td>${s.name}<br><span class="sub">${TFN[e.tf]}</span></td><td>${o?dirT(o.dir)+`<br><span class="sub">${jst(o.t0)}〜</span>`:'<span class="sub">まだ合図なし</span>'}</td><td class="n">${o?`<b class="${o.pl>=0?'up':'down'}">${sgn(o.pl,s.dp)}</b>`:'—'}</td><td class="n">${st.n}回<br><span class="sub">${span(r.bars)}</span></td><td class="n">${st.pf==null?'—':st.pf===Infinity?'∞':st.pf.toFixed(2)}</td><td class="n sub">${e.pf}</td><td><button class="mini ${WATCH.has(e.id)?'on':''}" onclick="event.stopPropagation();toggleWatch('${e.id}')">${WATCH.has(e.id)?'🔔 見張り中':'見張る'}</button></td></tr>`}).join('');
+ const done=LOG.filter(e=>e.pl!=null);
+ $('body').innerHTML=`<div class="card"><b>11本の、いまの向き</b><div class="sub">それぞれ、記事のおすすめの銘柄と足で計算しています。行を押すと、チャートと解説が開きます。「見張る」を入れると、この画面を開いている間、向きが変わったときに音と帯で知らせます。</div>
+ <div class="tw"><table style="min-width:760px"><thead><tr><th>EA</th><th>おすすめの<br>銘柄・足</th><th>いま持っている向き</th><th>いまの含み</th><th>直近の回数<br>(計算した期間)</th><th>直近のPF<br>(費用込み)</th><th>記事のPF<br>(2024年)</th><th>知らせ</th></tr></thead><tbody>${rows}</tbody></table></div>
+ <div class="sub" style="margin-top:6px">直近のPFは、回数が少ないもの(とくに1分足は 約3日ぶん)ほど、当てになりません。記事のPFは「始値だけの試験 / 全部の値動きの試験」。</div></div>
+ <div class="card"><b>見てから記録した合図(答え合わせ)</b><div class="sub">開いている間に向きが変わったものを、この端末に書き留めます。あとから計算し直した成績ではなく、実際に見えた順の記録です。</div>${LOG.length?`<div class="sub" style="margin:6px 0">記録 ${LOG.length}件(終わったもの ${done.length}件: 勝ち ${done.filter(e=>e.pl>0).length})</div><div class="tw"><table><thead><tr><th>EA</th><th>銘柄・足</th><th>向き</th><th>入った時刻・値</th><th>出た値</th><th>損益</th></tr></thead><tbody>${[...LOG].reverse().slice(0,30).map(e=>{const s=SYMS[e.sym]||SYMS.JPY;return `<tr><td>${esc(e.name)}</td><td>${s.name}・${TFN[e.tf]||''}</td><td>${dirT(e.d)}</td><td>${jst(e.t)} / ${fmt(e.p,s.dp)}</td><td class="n">${e.out==null?'<span class="sub">持っている</span>':fmt(e.out,s.dp)}</td><td class="n">${e.pl==null?'—':`<b class="${e.pl>=0?'up':'down'}">${sgn(e.pl,s.dp)}</b>`}</td></tr>`}).join('')}</tbody></table></div><button class="mini" style="margin-top:8px" onclick="if(confirm('記録を全部 消します。よろしいですか?')){LOG=[];LS.set('ea2_log',LOG);refresh()}">記録を消す</button>`:'<div class="sub" style="margin:6px 0">まだ、記録はありません(「見張る」を入れて開いたままにしておくと、残ります)</div>'}</div>`}
+function drawOne(){const r=RES,e=r.ea,s=SYMS[SYM],o=r.trades.open,st=r.stats,rec=e.sym===SYM&&e.tf===TF,B=r.bars,last=B[B.length-1];
+ if(!$('cv')||$('body').dataset.k!==EA){$('body').dataset.k=EA;
+  $('body').innerHTML=`<div class="card" id="head"></div><div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><b>チャートと、合図の場所</b><span class="grp"><span>見る本数</span><button class="mini" id="v-120">120</button><button class="mini" id="v-300">300</button><button class="mini" id="v-1000">1000</button></span><span class="sub" id="hov"></span></div><div id="cvw"><canvas id="cv"></canvas></div><div class="lg" id="lg"></div></div><div class="row"><div class="card" id="stat"></div><div class="card" id="exp" style="flex:2 1 420px"></div></div><div class="card" id="trd"></div>`;
+  [120,300,1000].forEach(v=>$('v-'+v).onclick=()=>{VIEW=v;LS.set('ea2_view',v);drawOne()});
+  const cw=$('cvw'),mv=ev=>{const rc=cw.getBoundingClientRect(),x=(ev.touches?ev.touches[0].clientX:ev.clientX)-rc.left;HOV=x;chart()};cw.addEventListener('mousemove',mv);cw.addEventListener('touchstart',mv,{passive:true});cw.addEventListener('touchmove',mv,{passive:true});cw.addEventListener('mouseleave',()=>{HOV=null;chart()})}
+ [120,300,1000].forEach(v=>$('v-'+v).classList.toggle('on',VIEW===v));
+ $('head').innerHTML=`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="big">${rankT(e)} ${esc(e.name)}</span><span class="tag">${esc(e.kind)}</span><button class="mini ${WATCH.has(e.id)?'on':''}" onclick="toggleWatch('${e.id}')">${WATCH.has(e.id)?'🔔 見張り中(おすすめの銘柄・足で)':'🔔 向きが変わったら知らせる'}</button></div>
+  <div style="margin:4px 0">${esc(e.what)}</div>
+  <div class="sub">記事のおすすめ: <b>${SYMS[e.sym].name}・${TFN[e.tf]}</b> ${rec?'✅ いま、その設定で見ています':`<button class="mini" onclick="go('${e.id}','${e.sym}','${e.tf}')">おすすめに合わせる</button> いまは ${s.name}・${TFN[TF]}(記事が試していない組み合わせ)`}${s.note?` / ${esc(s.note)}`:''}</div>
+  ${r.enough?'':`<div class="warn" style="margin:8px 0 0">足の本数が足りません(このEAは ${e.need}本 以上 要ります)。合図は出ません。</div>`}
+  <div style="margin-top:8px"><span class="sub">いま持っている向き(逆の合図が出るまで持つ): </span><span class="big">${o?(o.dir>0?'<span class="up">買い</span>':'<span class="down">売り</span>'):'<span class="sub">まだ合図なし</span>'}</span>${o?` <span class="sub">${jst(o.t0)} に ${fmt(o.p0,s.dp)} から / いま ${fmt(last.c,s.dp)} / </span><b class="${o.pl>=0?'up':'down'}">${sgn(o.pl,s.dp)}</b>`:''}<span class="sub"> / 確定した最後の足の合図: </span>${dirT(r.last)}</div>`;
+ $('stat').innerHTML=`<b>直近の成績</b><div class="sub">${s.name}・${TFN[TF]}・${span(B)}ぶん(${jst(B[0].t)}〜)</div><dl class="kv" style="margin:8px 0"><dt>回数</dt><dd>${st.n}回</dd><dt>勝った割合</dt><dd>${st.win==null?'—':Math.round(st.win*100)+'%'}</dd><dt>損益の合計(値幅)</dt><dd><b class="${st.sum>=0?'up':'down'}">${sgn(st.sum,s.dp)}</b></dd><dt>PF(勝ち÷負け)</dt><dd>${st.pf==null?'—':st.pf===Infinity?'∞':st.pf.toFixed(2)}</dd><dt>最大の落ち込み</dt><dd>${fmt(st.dd,s.dp)}</dd><dt>記事のPF(2024年)</dt><dd>${e.pf}</dd></dl>
+  <div class="sub">1回の費用(スプレッド): <input type="number" id="cost" step="0.001" min="0" value="${costOf(SYM)}"> ${s.unit}</div>
+  <div class="sub" style="margin-top:6px">${st.n<30?'⚠ 回数が30回より少ないので、PF はほとんど当てになりません。':'回数はありますが、短い期間の数字です。'}損切り・利確は入れていません(逆の合図で持ち替えるだけ)。</div>`;
+ $('cost').onchange=()=>{COST[SYM]=Math.max(0,+$('cost').value||0);LS.set('ea2_cost',COST);refresh()};
+ $('exp').innerHTML=`<b>このEAの解説</b><h3>どういうときに合図が出るか</h3><ul>${e.how.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><h3>向いていそうな場面</h3><div>${esc(e.good)}</div><h3>苦手そうな場面</h3><div>${esc(e.bad)}</div><h3>気をつける点</h3><div>${esc(e.note)}</div><div class="sub" style="margin-top:8px">「向いていそう・苦手そう」は、仕組みを読んだダイヤの見立てです(測った結果ではありません)。時刻は日本時間。値は板ラダーと同じ取引所のもので、XM や松井とは少しずれます。</div>`;
+ const T=r.trades.closed.slice(-12).reverse();
+ $('trd').innerHTML=`<b>最近の売買(計算上)</b>${T.length?`<div class="tw"><table><thead><tr><th>向き</th><th>入った</th><th>出た</th><th>持った本数</th><th>損益(費用込み)</th></tr></thead><tbody>${T.map(x=>`<tr><td>${dirT(x.dir)}</td><td>${jst(x.t0)} / ${fmt(x.p0,s.dp)}</td><td>${jst(x.t1)} / ${fmt(x.p1,s.dp)}</td><td class="n">${x.bars}本</td><td class="n"><b class="${x.pl>=0?'up':'down'}">${sgn(x.pl,s.dp)}</b></td></tr>`).join('')}</tbody></table></div>`:'<div class="sub">この期間には、終わった売買がありません</div>'}`;
+ chart()}
+function chart(){const cv=$('cv');if(!cv||!RES)return;const r=RES,B=r.bars,s=SYMS[SYM],cs=getComputedStyle(document.body),col=k=>cs.getPropertyValue(k).trim(),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+ const n=Math.min(VIEW,B.length),i0=B.length-n,PR=62,PB=22,PT=8,strip=10,cw=(W-PR)/(n+2),X=i=>(i-i0+.5)*cw;
+ let lo=Infinity,hi=-Infinity;for(let i=i0;i<B.length;i++){lo=Math.min(lo,B[i].l);hi=Math.max(hi,B[i].h)}
+ for(const L of r.lines)for(let i=i0;i<B.length;i++){const v=L.v[i];if(v!=null&&v>lo-(hi-lo)*.6&&v<hi+(hi-lo)*.6){lo=Math.min(lo,v);hi=Math.max(hi,v)}}
+ const pad=(hi-lo)*.06||1;lo-=pad;hi+=pad;const ch=H-PB-PT-strip,Y=v=>PT+(hi-v)/(hi-lo)*ch;
+ x.font='11px sans-serif';x.textBaseline='middle';x.strokeStyle=col('--grid');x.fillStyle=col('--sub');x.lineWidth=1;
+ for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,y=Y(v);x.beginPath();x.moveTo(0,y);x.lineTo(W-PR,y);x.stroke();x.fillText(v.toFixed(s.dp),W-PR+5,y)}
+ x.textBaseline='top';const stepT=Math.max(1,Math.round(n/6));for(let i=i0+Math.floor(stepT/2);i<B.length;i+=stepT){x.fillText(jst(B[i].t),Math.min(W-PR-70,Math.max(0,X(i)-28)),H-PB+6)}
+ // 持っている向きの帯(下)
+ const all=r.trades.closed.concat(r.trades.open?[Object.assign({i1:B.length},r.trades.open)]:[]);
+ for(const t of all){const a=Math.max(t.i0,i0),b=Math.min(t.i1,B.length);if(b<=a)continue;x.fillStyle=t.dir>0?col('--up'):col('--down');x.globalAlpha=.55;x.fillRect((a-i0)*cw,H-PB-strip+2,(b-a)*cw,strip-3);x.globalAlpha=1}
+ // 線
+ const LC=['','--c1','--c2','--c3'];for(const L of r.lines){x.strokeStyle=x.fillStyle=col(LC[L.c]||'--c2');x.lineWidth=1.3;if(L.dot){for(let i=i0;i<B.length;i++){const v=L.v[i];if(v==null||v<lo||v>hi)continue;x.fillRect(X(i)-1,Y(v)-1,2,2)}}else{x.beginPath();let pen=false;for(let i=i0;i<B.length;i++){const v=L.v[i];if(v==null||v<lo||v>hi){pen=false;continue}pen?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v));pen=true}x.stroke()}}
+ // ローソク足
+ const bw=Math.max(1,cw*.7);for(let i=i0;i<B.length;i++){const b=B[i],u=b.c>=b.o;x.strokeStyle=x.fillStyle=u?col('--up'):col('--down');x.lineWidth=1;x.beginPath();x.moveTo(X(i),Y(b.h));x.lineTo(X(i),Y(b.l));x.stroke();const y0=Y(Math.max(b.o,b.c)),y1=Y(Math.min(b.o,b.c));x.fillRect(X(i)-bw/2,y0,bw,Math.max(1,y1-y0))}
+ // 合図の場所(入った足): 買い=下に▲ / 売り=上に▼
+ const sz=Math.max(5,Math.min(9,cw*1.6));for(const t of all){if(t.i0<i0||t.i0>=B.length)continue;const b=B[t.i0],cx=X(t.i0);x.fillStyle=t.dir>0?col('--up'):col('--down');x.strokeStyle=col('--surface');x.lineWidth=1.5;x.beginPath();
+  if(t.dir>0){const y=Math.min(H-PB-strip-2,Y(b.l)+sz+3);x.moveTo(cx,y-sz);x.lineTo(cx-sz,y+sz*.6);x.lineTo(cx+sz,y+sz*.6)}else{const y=Math.max(PT+sz,Y(b.h)-sz-3);x.moveTo(cx,y+sz);x.lineTo(cx-sz,y-sz*.6);x.lineTo(cx+sz,y-sz*.6)}x.closePath();x.fill();x.stroke()}
+ // いまの値
+ const last=B[B.length-1],yl=Y(last.c);x.strokeStyle=col('--sub');x.setLineDash([3,3]);x.beginPath();x.moveTo(0,yl);x.lineTo(W-PR,yl);x.stroke();x.setLineDash([]);x.fillStyle=col('--text');x.fillRect(W-PR,yl-9,PR,18);x.fillStyle=col('--surface');x.textBaseline='middle';x.fillText(last.c.toFixed(s.dp),W-PR+5,yl);
+ // なぞった足
+ let hv='';if(HOV!=null&&HOV<W-PR){const i=Math.max(i0,Math.min(B.length-1,i0+Math.floor(HOV/cw))),b=B[i];x.strokeStyle=col('--sub');x.beginPath();x.moveTo(X(i),PT);x.lineTo(X(i),H-PB);x.stroke();
+  const t=all.find(t=>i>=t.i0&&i<t.i1),ent=all.find(t=>t.i0===i);hv=`${jst(b.t)} 始${b.o.toFixed(s.dp)} 高${b.h.toFixed(s.dp)} 安${b.l.toFixed(s.dp)} 終${b.c.toFixed(s.dp)} / この足の合図: ${r.sig[i]>0?'買い':r.sig[i]<0?'売り':'なし'} / 持っている向き: ${t?(t.dir>0?'買い':'売り'):'なし'}${ent?' ← ここで入った':''}`}
+ $('hov').textContent=hv||'チャートをなぞると、その足の値と合図が出ます';
+ $('lg').innerHTML=`<span><b class="up">▲</b> 買いで入った足</span><span><b class="down">▼</b> 売りで入った足</span><span>下の帯 = 持っている向き(<b class="up">赤</b>=買い・<b class="down">青</b>=売り)</span>`+r.lines.map(L=>`<span><i style="background:${col(LC[L.c]||'--c2')}"></i>${esc(L.n)}</span>`).join('')}
+addEventListener('resize',()=>chart());
+tabs();refresh();setInterval(()=>{if(!document.hidden)refresh()},60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 </script>
 </body>
 </html>
