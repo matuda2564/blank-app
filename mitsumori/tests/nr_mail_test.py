@@ -64,6 +64,18 @@ chk("新しいメール(返信でない・同じ会社の別の人)でも、件�
 m13 = dict(MAIL(13, "山田 太郎", "yamada@tei-setsubi.example", "別の煙突の件", "12/25 作業予定です。\n丁設備 山田"), conv="CONV-X")
 chk("件名が違えば、勝手に同じ注文にしない", not N.suggest([m13], ORD, N.mem_load(tmp))["items"][0]["linked"])
 chk("件名が空のメールは、件名では結ばない", N.subj_key(MAIL(14, "a", "a@x.example", "RE: ", ""), "丁設備") == "")
+# 言い方が少し違う / 引用の中の注番 / 番号(号機・号炉)
+OR2 = [dict(O("2000011", "丁設備", "作業費", "スーパーハイパー煙突 修理"), want="2030-01-20"), dict(O("2000012", "丁設備", "作業費", "3号機 表示器取付"), want="2030-01-20"), dict(O("2000013", "丁設備", "作業費", "5号機 表示器取付"), want="2030-01-20")]
+x = N.suggest([MAIL(20, "山田", "y@tei.example", "ご連絡", "ハイパー煙突の修理ですが、12/18 に伺う予定です。\n丁設備")], OR2, {"senders": {}, "done": {}})["items"][0]
+chk("言い方が少し違う(スーパーハイパー煙突 ⇔ ハイパー煙突): いちばん近い1件を、確かめる案として出す", x["cands"][0]["no"] == "2000011" and "似ている" in x["cands"][0]["how"] and x["open"][0]["no"] == "2000011", x)
+x = N.suggest([MAIL(21, "山田", "y@tei.example", "表示器の件", "5号機の表示器は 12/20 取付予定です。\n丁設備")], OR2, {"senders": {}, "done": {}})["items"][0]
+chk("似た物件が2つ(3号機・5号機): 号機の番号が合う方を案にする", x["cands"][0]["no"] == "2000013", x)
+x = N.suggest([MAIL(22, "山田", "y@tei.example", "表示器の件", "表示器は 12/20 取付予定です。\n丁設備")], OR2, {"senders": {}, "done": {}})["items"][0]
+chk("似た物件が2つで、どちらとも言えないときは、決めない(人が選ぶ)", x["cands"] == [] and len(x["open"]) == 3, x)
+x = N.suggest([MAIL(23, "山田", "y@tei.example", "RE: ご依頼", "承知しました。12/22 に伺う予定です。\n丁設備\n\n-----Original Message-----\n注文番号 551-2000012 の件、納期を教えてください。")], OR2, {"senders": {}, "done": {}})["items"][0]
+chk("返信に引用された こちらの依頼の注番で結ぶ(日付は、相手が書いた部分からだけ)", x["cands"][0]["no"] == "2000012" and "引用" in x["cands"][0]["how"] and [d["ans"] for d in x["dates"]] == ["2029-12-22"], x)
+N.count(tmp, True); N.count(tmp, False); N.count(tmp, False)
+chk("数える: 案どおり / 自分で選んだ", list(N.mem_load(tmp)["stats"].values())[-1] == {"auto": 1, "pick": 2})
 one = [O("2000009", "己工業", "作業費", "なにかの工事")]
 x = N.suggest([MAIL(11, "己", "k@ki.example", "ご連絡", "12/22 に伺う予定です。\n己工業")], one, {"senders": {}, "done": {}})["items"][0]
 chk("その仕入先の注文が1件だけなら、それを案にする", x["cands"][0]["no"] == "2000009" and "1件だけ" in x["cands"][0]["how"], x)
