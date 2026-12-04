@@ -737,13 +737,20 @@ def _manual_mem(vdir):
     except Exception: return {}
 
 
-def manual(vdir, no, date):
-    """電話・手書きのFAX・メールで聞いた回答の日付を、人が入れる(date が空なら、消す)。→ (ISO, 表記) / None"""
+def manual(vdir, no, date, fin=None, src=""):
+    """電話・手書きのFAX・メールで聞いた回答の日付を、人が入れる(date が空なら、消す)。→ (ISO, 表記) / None
+    fin=True/False なら、日付は触らず『作業完了の連絡あり』の印だけを付ける・外す。src = どこから(『メール 12/4 ○○』など。本文は入れない)"""
     no = nf(no)
     if not no or not os.path.isdir(vdir): return None
-    m = _manual_mem(vdir); d, ds = parse_date(date) if nf(date) else ("", "")
-    if nf(date) and not d: return None
-    if d: m[no] = {"ans": d, "ans_s": ds, "at": datetime.date.today().isoformat()}
+    m = _manual_mem(vdir); e = dict(m.get(no) or {}); d, ds = "", ""
+    if fin is None:
+        d, ds = parse_date(date) if nf(date) else ("", "")
+        if nf(date) and not d: return None
+        for k in ("ans", "ans_s", "at", "src"): e.pop(k, None)
+        if d: e.update(ans=d, ans_s=ds, at=datetime.date.today().isoformat(), src=nf(src)[:80])
+    elif fin: e["fin"] = datetime.date.today().isoformat(); e["fin_src"] = nf(src)[:80]
+    else: e.pop("fin", None); e.pop("fin_src", None)
+    if e: m[no] = e
     else: m.pop(no, None)
     with open(os.path.join(vdir, "_manual.json"), "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False)
     return (d, ds)
@@ -956,14 +963,15 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     for o in orders:
         a = hit.get(id(o))
         r = {k: o[k] for k in ("no", "tan", "cust", "model", "name", "qty", "sup", "ans", "ans_s", "want", "want_s", "due", "due_s", "cno", "dest", "asst", "memo")}
-        r["a"] = None; r["flags"] = []
+        r["a"] = None; r["flags"] = []; r["fin"] = (man.get(o["no"]) or {}).get("fin", "")
+        if r["fin"]: r["flags"].append("FIN")             # 仕入先から『終わりました』の連絡があった(人が押した印)
         sup_ans = ""; sup_s = ""
         b = book.get(o["no"])
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
         mn = man.get(o["no"])
-        if mn and not (a and a.get("ans")):               # 人が入れた回答(電話・手書きのFAX)。ファイルから日付が読めた回答があれば、そちらを使う
-            a = {"model": (a or {}).get("model", ""), "qty": (a or {}).get("qty"), "ans": mn["ans"], "ans_s": mn["ans_s"], "st": "", "file": "手で入れた回答(" + mn.get("at", "") + ")", "how": "手入力", "score": 1, "qty_ok": True, "sure": True,
+        if mn and mn.get("ans") and not (a and a.get("ans")):               # 人が入れた回答(電話・手書きのFAX)。ファイルから日付が読めた回答があれば、そちらを使う
+            a = {"model": (a or {}).get("model", ""), "qty": (a or {}).get("qty"), "ans": mn["ans"], "ans_s": mn["ans_s"], "st": "", "file": (mn.get("src") or "手で入れた回答") + "(" + mn.get("at", "") + ")", "how": "手入力", "score": 1, "qty_ok": True, "sure": True,
                  "ono": (a or {}).get("ono", ""), "pk": (a or {}).get("pk"), "manual": True}
         if a:
             r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep", "dupsup", "pinned", "pk", "reask", "dochow", "manual")}

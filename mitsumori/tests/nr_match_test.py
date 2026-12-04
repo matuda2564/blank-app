@@ -418,6 +418,11 @@ r22 = {x["no"]: x for x in M.run(root22, "t")["nr"]["rows"]}
 chk("手で入れる回答: 状態と印(希望日より前なら、間に合う)", r22["2000001"]["status"] == "NEW" and r22["2000001"]["a"]["manual"] and r22["2000001"]["a"]["ans"] == "2030-01-18" and "LATE" not in r22["2000001"]["flags"] and r22["2000002"]["status"] == "NOANS", r22["2000001"])
 M.manual(root22, "2000001", "2030/2/1"); r22 = {x["no"]: x for x in M.run(root22, "t")["nr"]["rows"]}
 chk("手で入れる回答: 希望日より後なら『間に合わない』。消すと『回答なし』に戻る", "LATE" in r22["2000001"]["flags"] and M.manual(root22, "2000001", "") == ("", "") and {x["no"]: x for x in M.run(root22, "t")["nr"]["rows"]}["2000001"]["status"] == "NOANS")
+M.manual(root22, "2000002", "", fin=True, src="メール 12/19 山田"); M.manual(root22, "2000002", "2030/1/24", src="メール 12/10 山田")
+r22 = {x["no"]: x for x in M.run(root22, "t")["nr"]["rows"]}
+chk("作業完了の印: 日付とは別に付く。回答の出どころ(メール)も残る", r22["2000002"]["fin"] and "FIN" in r22["2000002"]["flags"] and r22["2000002"]["a"]["ans"] == "2030-01-24" and "メール 12/10" in r22["2000002"]["a"]["file"], r22["2000002"])
+M.manual(root22, "2000002", "", fin=False); M.manual(root22, "2000002", "")
+chk("作業完了の印: 外せる。日付も消すと、元どおり", {x["no"]: x for x in M.run(root22, "t")["nr"]["rows"]}["2000002"]["flags"] == [] or "FIN" not in {x["no"]: x for x in M.run(root22, "t")["nr"]["rows"]}["2000002"]["flags"])
 
 # ---- 京セラの見積依頼(Web-EDI の TSV・画面)を読む ----
 tp = os.path.join(tmp, "irai.tsv")
