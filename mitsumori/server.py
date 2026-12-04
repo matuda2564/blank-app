@@ -463,7 +463,7 @@ class H(BaseHTTPRequestHandler):
                 if n >= 0 and JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
                 return self._send(200, {"ok": n >= 0, "n": n})
             if u.path in ("/api/nrmail", "/api/nrmailset"):   # 納期回答: このパソコンの Outlook から、仕入先の回答らしいメールを探す(外へは送らない。本文は保存しない)
-                import nr_match, nr_mail, time
+                import nr_match, nr_mail
                 j = json.loads(body.decode("utf-8") or "{}"); vdir = None; orders = []
                 for i in range(1, NSLOT + 1):
                     od = os.path.join(slot_dir(i, mode="nr"), MODES["nr"][0])
