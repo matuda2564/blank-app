@@ -100,7 +100,7 @@ button.sm.pri{background:var(--pri);color:#fff}
 <p><b>④ 比べる項目</b>: 見積 ⇔ 発注は、<b>型式・品名・個数</b>(単価・金額・納期は、違って当たり前なので、比べません)。見積 ⇔ 見積は、<b>表の「型式・品名」の列だけ</b>を読み(見出しの「数量・単価・金額」より左。宛先・日付・備考・納期・住所は読みません)、その中から、<b>型番らしい文字列だけ</b>を比べます(英字と数字が混ざった4文字以上の文字列。電話番号・インボイス番号・「100V」のような単位つきの数字は、拾いません)。品名・数量・単価・金額・合計は、比べません。画像の書類は、<b>2種類の読み取りの両方で見つかった型番だけ</b>を「確実」とし、片方だけなら「要確認」に出します。</p>
 <p><b>⑤ 結果の意味</b>: ✅=文字入りPDF・Excelで、全項目が一致 / ☑=画像で、型式・数量・金額が相手の書類と一致(目で確認) / ❌=違いがある(はっきり読めている。<b>見積に無い品目が発注された</b>ときも、ここ) / ⚠=読み取りに自信がない・近い型番・品名で判断した行 / 📋=<b>発注されなかった品目</b>(見積にあって、発注書に無い。数量減・見送りの可能性。エラーではありませんが、必ず知らせます) / 相手なし=組になる書類が無い。✅以外は、必ず人が見てください。</p>
 </details>
-<div class="slots" id="slots"></div>
+<div class="slots" id="slots"></div><div id="mailtop"></div>
 <div class="bar">
 <button class="big go" id="go">照合する</button>
 <button class="big rst" id="reset">全部リセット</button>
@@ -129,6 +129,7 @@ let SEQ=0, FAILS=0;
 async function refresh(){const my=++SEQ;let st;try{st=await api('/api/state?mode='+MODE);FAILS=0;$('conn').hidden=true}catch(e){if(++FAILS>=3){$('conn').hidden=false;$('conn').textContent='⚠ このアプリとの接続が切れました。アプリが終了したか、止まっています。デスクトップのアプリ(MitsumoriCheck.exe)を、もう一度、開き直してください。新しく出る画面を使ってください(この画面や、ブックマークは、もう使えません)。入れた書類は、入れ直しになります。'}return}if(my<SEQ)return;ST=st;render()}   // 遅れて届いた古い返事は、捨てる
 function render(){
  $('ver').textContent=ST.version;
+ {const e=$('mailtop');if(e&&e.dataset.mode!==MODE){e.dataset.mode=MODE;mailDraw()}}
  const j=ST.job,running=j.status==='running';
  let h='';
  for(const s of ST.slots){
@@ -259,10 +260,13 @@ const NRH='<tr><th>受注No<br><small>客先注番</small></th><th>得意先</th
 function cpText(e){const t=e.textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{const o=e.style.background;e.style.background='#cfe9d6';setTimeout(()=>e.style.background=o,500)}).catch(()=>{})}
 function nrKyo(L){const LAB={NEW:'仕入先の回答あり(販売管理は空白)',CHANGED:'仕入先の回答あり(販売管理と日付が違う)',NOANS:'仕入先の回答待ち',SAME:'回答ずみ',HAVE:'回答ずみ'};
  return `<table class="rd"><tr><th>京セラの番号</th><th>品名(読み取り)</th><th>京セラの希望納期</th><th>担当</th><th>いまの段階</th></tr>${L.map(x=>`<tr><td><b class="cp" onclick="cpText(this)">${esc(x.kno)}</b><br><small class="sub">${x.kind==='tokusoku'?'📠 督促':'🆕 見積依頼'}</small></td><td>${esc(x.name)}</td><td>${esc(x.want_s)}</td><td>${x.mine?'<b style="color:#b00020">自分の担当</b>':(x.other?`<span class="sub">ほかの人の担当(${esc(x.other)})</span>`:x.skip?`<span class="sub">担当外(覚えています)</span><br><button class="mini" onclick="nrKskip('${x.kno}',false)">戻す</button>`:`<span class="sub">一覧にありません</span><br><button class="mini" onclick="nrKskip('${x.kno}',true)">私のじゃない</button>`)}</td><td>${x.orders.map(o=>`受注No ${esc(o.no)} / ${esc(o.sup)} / ${esc(o.model)}${o.memo?' / '+esc(o.memo):''}<br><b style="color:${o.status==='NOANS'?'#b00020':'#2e7d32'}">${LAB[o.status]||''}</b>${o.ans_s?` → <b class="cp" onclick="cpText(this)">${esc(o.ans_s)}</b>`:''}`).join('<hr style="border:0;border-top:1px solid #ddd">')||''}</td></tr>`).join('')}</table>`}
-async function nrMail(opt){if(NRMB)return;NRMB=true;nrDraw();try{NRM=await api('/api/nrmail'+(opt&&opt.set?'set':''),{method:'POST',body:JSON.stringify(Object.assign({days:NRMD},opt||{}))})}catch(e){NRM={ok:false,error:'読めませんでした'}}NRMB=false;nrDraw()}
+function mailDraw(){const e=$('mailtop');if(!e)return;if(MODE!=='nr'){e.innerHTML='';return}
+ e.innerHTML=`<div class="vendor" style="border:2px solid #1f3a6b"><h2>📧 メールから、仕入先の回答を探す(Outlook)</h2>`+(NRM||NRMB?nrMailHtml({rows:[]}):`<div class="meta">このパソコンの Outlook に届いているメールを読みます。外へは送りません。「照合する」を押す前でも使えます(受注一覧を入れておくと、注文に結びつけます)。</div><div style="margin:8px 0">直近 <input type="number" min="1" max="60" value="${NRMD}" style="width:56px" onchange="NRMD=Math.max(1,Math.min(60,+this.value||14))"> 日のメールを <button style="font-size:15px;padding:8px 18px;background:#1f3a6b;color:#fff;border:0;border-radius:8px;cursor:pointer" onclick="nrMail({refresh:true})">📧 メールを読む</button></div>`)+`</div>`}
+async function nrMail(opt){if(NRMB)return;NRMB=true;nrDraw();mailDraw();try{NRM=await api('/api/nrmail'+(opt&&opt.set?'set':''),{method:'POST',body:JSON.stringify(Object.assign({days:NRMD},opt||{}))})}catch(e){NRM={ok:false,error:'読めませんでした'}}NRMB=false;nrDraw();mailDraw()}
 function nrMailHtml(s){let h=`<div class="meta">このパソコンの Outlook に届いているメールから、<b>仕入先の回答らしいもの</b>を探します。メールは外へ送りません。本文は保存しません。読むのは、このパソコンの中だけです。<br>メールから勝手に回答は入れません。下に出た案を見て、合っていれば「この日付で入れる」を押してください。</div>`;
  h+=`<div style="margin:8px 0">直近 <input type="number" min="1" max="60" value="${NRMD}" style="width:56px" onchange="NRMD=Math.max(1,Math.min(60,+this.value||14))"> 日のメールを <button class="mini" ${NRMB?'disabled':''} onclick="nrMail({refresh:true})">${NRMB?'読んでいます…(1〜2分かかることがあります)':'Outlook を読む'}</button></div>`;
  if(!NRM)return h;if(!NRM.ok)return h+`<div class="warn">⚠ ${esc(NRM.error||'読めませんでした')}</div>`;
+ if(NRM.noorders)h+=`<div class="warn">✅ Outlook は読めました(${NRM.n}通)。受注一覧がまだ入っていないので、注文には結びつけていません。「受注一覧」の枠に CSV を入れてから、もう一度「Outlook を読む」を押してください。</div>`;
  const st=Object.entries(NRM.stats||{}).slice(-2).map(([k,v])=>`${k.replace('-','年')}月: 案どおり ${v.auto}件 / 自分で選んだ ${v.pick}件`).join(' ・ ');
  h+=`<div class="meta">読んだメール ${NRM.n}通 → 回答らしいもの ${NRM.items.length}通${st?`<br><small>これまで(${st})— 「自分で選んだ」が多いなら、案の出し方を直します</small>`:''}</div>`;
  const rows=s.rows;
@@ -274,7 +278,7 @@ function nrMailHtml(s){let h=`<div class="meta">このパソコンの Outlook �
  if(NRM.unknown.length)h+=`<details><summary>仕入先が分からない差出人(${NRM.unknown.length})— 仕入先のアドレスがあれば、教えてください(次から読みます)</summary><div class="meta">ここに出るのは、差出人の名前とアドレス、通数だけです(中身は読んでいません)。関係ない差出人は、そのままで大丈夫です。</div><table class="rd" style="max-width:900px"><tr><th>差出人</th><th>通数</th><th>仕入先</th></tr>${NRM.unknown.map(u=>`<tr><td>${esc(u.from)}<br><small>${esc(u.addr)}</small></td><td>${u.n}</td><td><select><option value="">(選ぶ)</option>${NRM.sups.map(x=>`<option>${esc(x)}</option>`).join('')}</select> <label><input type="checkbox"> 同じ会社のアドレス全部</label> <button class="mini" onclick="const t=this.closest('td'),v=t.querySelector('select').value;if(v)nrMail({set:1,addr:'${esc(u.addr)}',sup:v,whole:t.querySelector('input').checked})">覚える</button></td></tr>`).join('')}</table></details>`;
  return h}
 async function nrMailUse(b,i,act){const m=NRM.items[i],c=b.closest('.mailc'),no=(c.querySelector('.mno').value||'').trim(),dt=c.querySelector('.mdt').value;if(!no){alert('注文を選んでください');return}
- if(!(NRR||[]).some(v=>v.nr.rows.some(r=>r.no===no))){alert('その受注Noは、一覧にありません');return}
+ if(NRR&&!NRR.some(v=>v.nr.rows.some(r=>r.no===no))){alert('その受注Noは、一覧にありません');return}
  if(act==='date'&&!dt){alert('日付を入れてください');return}
  const src='メール '+(m.at||'').slice(5,10).replace('-','/')+' '+(m.from||'').slice(0,20);
  if(act==='date')await nrManual(no,dt,src);if(act==='fin')await nrFin(no,true,src);
