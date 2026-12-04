@@ -159,14 +159,12 @@ def guess_sup(mail, sups, senders):
     return "", ""
 
 
-def link(mail, orders, sup):
-    """メール → 注文の候補。①こちらの注番 ②京セラの番号 ③その仕入先の注文のうち、物件名(か型式)が本文・件名・添付の名前に出ているもの"""
-    text = " ".join([mail.get("subject") or "", " ".join(mail.get("att") or []), own_text(mail.get("body") or "")])
+def _scan(text, orders, sup, tag=""):
     t = M.nf(text); nt = _norm(text); bt = _bi(nt); out = []; got = set()
     byno = {o["no"]: o for o in orders}
 
     def add(o, how):
-        if o["no"] not in got: got.add(o["no"]); out.append((o, how))
+        if o["no"] not in got: got.add(o["no"]); out.append((o, how + tag))
     for m in re.finditer(r"(?<!\d)(\d{2,3})\s*[-‐ー－]\s*(\d{7})(?!\d)", t):
         if m.group(2) in byno: add(byno[m.group(2)], "注番")
     for m in re.finditer(r"(?<!\d)(\d{7})(?!\d)", t):
@@ -180,6 +178,37 @@ def link(mail, orders, sup):
             mm = _norm(o.get("memo") or ""); mk = M.mkey(o["model"])
             if len(mm) >= 5 and (mm in nt or len(_bi(mm) & bt) / max(1, len(_bi(mm))) >= 0.8): add(o, "物件名")
             elif len(mk) >= 6 and re.search(r"\d", mk) and mk in M.mkey(text): add(o, "型式")
+    return out
+
+
+def link(mail, orders, sup):
+    """メール → 注文の候補。①こちらの注番 ②京セラの番号 ③その仕入先の注文のうち、物件名(か型式)が本文・件名・添付の名前に出ているもの。
+    相手が今回 書いた部分に手がかりが無ければ、引用された前のメール(こちらが送った依頼には、注番や物件名が書いてあることが多い)も見る"""
+    body = (mail.get("body") or ""); own = own_text(body)
+    out = _scan(" ".join([mail.get("subject") or "", " ".join(mail.get("att") or []), own]), orders, sup)
+    if not out and len(body) > len(own) + 20: out = _scan(body, orders, sup, "(引用された前のメールの中)")
+    return out
+
+
+_IDS = re.compile(r"\d+\s*号\s*[機炉基台]|[A-Z]{1,4}\s*-?\s*\d{1,4}\s*号?[機炉]?|\d+\s*-\s*\d+[A-Z]+")
+
+
+def rank(mail, mine, dates=()):
+    """言い方が違うメール向け: その仕入先の注文を、メールとの近さで並べる → [(注文, 点)]。
+    点 = 物件名の文字(2文字ずつ)がメールにどれだけ出ているか + 号機・号炉などの番号が合えば加点(違う番号なら減点)+ 回答の日付が希望日に近ければ少し加点"""
+    text = M.nf(" ".join([mail.get("subject") or "", " ".join(mail.get("att") or []), own_text(mail.get("body") or "")])); nt = _norm(text); bt = _bi(nt)
+    tids = {_norm(x) for x in _IDS.findall(text.upper())}; out = []
+    for o in mine:
+        memo = M.nf(o.get("memo") or ""); mm = _norm(memo); sc = 0.0
+        if len(mm) >= 3: sc = len(_bi(mm) & bt) / max(1, len(_bi(mm)))
+        oids = {_norm(x) for x in _IDS.findall(memo.upper())}
+        if oids and tids: sc += 0.5 if oids & tids else -0.3
+        for d in dates:
+            try:
+                if o.get("want") and abs((datetime.date.fromisoformat(d[0]) - datetime.date.fromisoformat(o["want"])).days) <= 7: sc += 0.1; break
+            except Exception: pass
+        out.append((o, round(sc, 3)))
+    out.sort(key=lambda x: -x[1])
     return out
 
 
@@ -205,6 +234,9 @@ def suggest(mails, orders, mem):
         own = own_text(m.get("body") or ""); ds = mail_dates(own, m.get("at")); fin = is_fin(own)
         mine = [o for o in orders if sup and M.supkey(o["sup"]) == M.supkey(sup)]
         if not cands and len(mine) == 1: cands = [(mine[0], "この仕入先の注文は1件だけ")]
+        rk = rank(m, mine, ds)
+        if not cands and len(rk) >= 2 and rk[0][1] >= 0.45 and rk[0][1] - rk[1][1] >= 0.15: cands = [(rk[0][0], "物件名が似ている(確かめてください)")]      # 言い方が少し違うだけ → いちばん近い1件を案にする(2件が競るときは、決めない)
+        mine = [o for o, _ in rk]
         if not cands and not ds and not fin: continue                 # 仕入先からのメールだが、注文にも日付にも当たらない(あいさつ・請求など)→ 出さない
         items.append({"id": mid, "at": m.get("at") or "", "from": m.get("from") or "", "addr": (m.get("addr") or "").lower(), "subject": (m.get("subject") or "")[:120], "att": [str(a)[:80] for a in (m.get("att") or [])][:6],
                       "sup": sup, "sup_by": by, "cands": [{"no": o["no"], "model": o["model"], "memo": o.get("memo") or "", "want_s": o["want_s"], "ans_s": o["ans_s"], "how": h} for o, h in cands][:8],
@@ -255,3 +287,11 @@ def set_link(vdir, key, no):
     if no: m["links"][key] = {"no": M.nf(no), "at": datetime.date.today().isoformat()}
     else: m["links"].pop(key, None)
     mem_save(vdir, m); return True
+
+
+def count(vdir, auto):
+    """案どおりだったか、人が選び直したかを数える(月ごと)。『手で選ぶ回数が多いか』を、あとで判断するため"""
+    if not os.path.isdir(vdir): return
+    m = mem_load(vdir); ym = datetime.date.today().isoformat()[:7]
+    st = m.setdefault("stats", {}).setdefault(ym, {"auto": 0, "pick": 0}); st["auto" if auto else "pick"] += 1
+    m["stats"] = dict(sorted(m["stats"].items())[-12:]); mem_save(vdir, m)
