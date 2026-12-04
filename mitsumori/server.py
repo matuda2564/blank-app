@@ -472,7 +472,8 @@ class H(BaseHTTPRequestHandler):
                         try: orders += nr_match.read_orders(os.path.join(od, f))[0]
                         except Exception: pass
                     if orders and vdir is None: vdir = slot_dir(i, mode="nr")
-                if vdir is None: return self._send(200, {"ok": False, "error": "先に、受注の一覧を入れて「照合する」を押してください"})
+                noorders = vdir is None
+                if noorders: vdir = slot_dir(1, mode="nr"); os.makedirs(vdir, exist_ok=True)      # 受注一覧がまだ無くても、Outlook が読めるかどうかは試せる
                 if u.path == "/api/nrmailset":
                     if j.get("id"): nr_mail.set_done(vdir, str(j["id"])[:400], bool(j.get("on", True)))
                     for k in (j.get("key"), j.get("skey")):
@@ -485,7 +486,7 @@ class H(BaseHTTPRequestHandler):
                     if err: return self._send(200, {"ok": False, "error": err})
                     MAILC.update(at=time.time(), days=days, mails=mails)      # メモリの中だけ(15分)。ディスクには置かない
                 res = nr_mail.suggest(MAILC["mails"], orders, nr_mail.mem_load(vdir))
-                return self._send(200, dict(res, ok=True, n=len(MAILC["mails"]), days=days, stats=nr_mail.mem_load(vdir).get("stats") or {}))
+                return self._send(200, dict(res, ok=True, n=len(MAILC["mails"]), days=days, noorders=noorders, stats=nr_mail.mem_load(vdir).get("stats") or {}))
             if u.path == "/api/nrmanual":   # 納期回答: 電話・手書きで聞いた回答の日付を、人が入れる(空なら消す)
                 import nr_match
                 j = json.loads(body.decode("utf-8") or "{}"); res = None
