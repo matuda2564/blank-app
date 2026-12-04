@@ -16,12 +16,12 @@ body{display:flex;flex-direction:column;height:100dvh}
 iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:var(--bg)}iframe.on{display:block}
 #ld{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--mu);font-size:14px}
 </style></head><body>
-<div id="tabs" role="tablist"><button id="t-ladder" role="tab">板ラダー</button><button id="t-radar" role="tab">指値の集まり</button><a id="t-long" href="long.html">長期チャート</a><span id="note">見るだけの画面(注文はできません)<br>売買の助言ではありません ・ <span id="ver"></span></span></div>
+<div id="tabs" role="tablist"><button id="t-ladder" role="tab">板ラダー</button><button id="t-radar" role="tab">指値の集まり</button><a id="t-long" href="long.html">長期チャート</a><a id="t-ea" href="ea.html">EAの合図</a><span id="note">見るだけの画面(注文はできません)<br>売買の助言ではありません ・ <span id="ver"></span></span></div>
 <div id="wrap"><iframe id="f-ladder" title="板ラダー"></iframe><iframe id="f-radar" title="指値の集まり"></iframe></div>
 <script>
 // 2つの画面(板ラダー / 指値の集まりレーダー)を、タブで切り替える。
 const PAGES={ladder:'ladder.html',radar:'radar.html'};   // v51: 画面は、別ファイルに分けた(以前は、この中に丸ごと埋め込んでいて、1.2MBあった)
-const VER='v51 (2026-12-02)';   // 直したら、ここを上げる(画面の右上に出る。いま開いているのが、どの版かを確かめるため)
+const VER='v52 (2026-12-04)';   // 直したら、ここを上げる(画面の右上に出る。いま開いているのが、どの版かを確かめるため)
 const $=id=>document.getElementById(id);const made={};$('ver').textContent=VER;
 // v51: 見えていない画面には「休んでよい」と伝える(裏で動かし続けると、電池と通信を使うため)。この画面ごと隠れたとき(別のアプリを見ているとき)も、同じ
 let CUR=null;function tellVis(){for(const n in PAGES){if(!made[n])continue;try{$('f-'+n).contentWindow.postMessage({ita:'vis',on:n===CUR&&!document.hidden},'*')}catch(e){}}}
