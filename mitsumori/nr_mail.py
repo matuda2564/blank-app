@@ -136,6 +136,13 @@ def thread_key(mail):
     return "s:" + (mail.get("addr") or "").lower() + "|" + _norm(sub)[:80]
 
 
+def subj_key(mail, sup=""):
+    """件名で見分ける目印(新しいメールで来ても、件名が同じなら同じ注文にするため)。仕入先(分からなければ差出人のアドレス)+ 件名(Re: などを外す)。件名が空なら、目印なし"""
+    sub = _norm(re.sub(r"^\s*((RE|FW|FWD|返信|転送)\s*[:：]\s*)+", "", M.nf(mail.get("subject") or ""), flags=re.I))[:80]
+    if len(sub) < 2: return ""
+    return "j:" + (M.supkey(sup) if sup else (mail.get("addr") or "").lower()) + "|" + sub
+
+
 def _bi(s):
     return {s[i:i + 2] for i in range(len(s) - 1)}
 
@@ -185,8 +192,10 @@ def suggest(mails, orders, mem):
         mid = m.get("id") or ""
         if not mid or mid in done: continue
         sup, by = guess_sup(m, sups, senders)
-        cands = link(m, orders, sup); key = thread_key(m); lk = byno.get((links.get(key) or {}).get("no"))
-        if lk: cands = [(lk, "前に結びつけた")] + [c for c in cands if c[0]["no"] != lk["no"]]      # 人が1回 結びつけた やり取りは、次からも同じ注文
+        cands = link(m, orders, sup); key = thread_key(m); skey = subj_key(m, sup); lk = byno.get((links.get(key) or {}).get("no")); how = "前に結びつけた"
+        if not lk and skey:                               # 返信ではなく、新しいメールで来た → 件名が同じなら、同じ注文
+            lk = byno.get((links.get(skey) or {}).get("no")); how = "前に結びつけた(件名が同じ)"
+        if lk: cands = [(lk, how)] + [c for c in cands if c[0]["no"] != lk["no"]]      # 人が1回 結びつけた やり取りは、次からも同じ注文
         if not sup and not lk and not any(h in ("注番", "京セラの番号") for _, h in cands):
             a = (m.get("addr") or "").lower()
             if a:
@@ -199,7 +208,7 @@ def suggest(mails, orders, mem):
         if not cands and not ds and not fin: continue                 # 仕入先からのメールだが、注文にも日付にも当たらない(あいさつ・請求など)→ 出さない
         items.append({"id": mid, "at": m.get("at") or "", "from": m.get("from") or "", "addr": (m.get("addr") or "").lower(), "subject": (m.get("subject") or "")[:120], "att": [str(a)[:80] for a in (m.get("att") or [])][:6],
                       "sup": sup, "sup_by": by, "cands": [{"no": o["no"], "model": o["model"], "memo": o.get("memo") or "", "want_s": o["want_s"], "ans_s": o["ans_s"], "how": h} for o, h in cands][:8],
-                      "dates": [{"ans": d[0], "ans_s": d[1], "line": d[2]} for d in ds][:4], "fin": fin, "key": key, "linked": bool(lk),
+                      "dates": [{"ans": d[0], "ans_s": d[1], "line": d[2]} for d in ds][:4], "fin": fin, "key": key, "skey": skey, "linked": bool(lk),
                       "open": [{"no": o["no"], "model": o["model"], "memo": o.get("memo") or "", "want_s": o["want_s"]} for o in mine][:60]})
     return {"items": items, "unknown": sorted(unk.values(), key=lambda u: -u["n"])[:60], "sups": sups}
 
