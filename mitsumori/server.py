@@ -41,7 +41,7 @@ def default_name(mode, i):
 NAMES = {m: {i: default_name(m, i) for i in range(1, NSLOT + 1)} for m in MODES}
 
 
-KEEP_ROLES = ("仕入リスト", "請求書", "受注一覧", "納期回答")   # 『仕入リスト ⇔ 請求書』の書類だけは、アプリを閉じても残す(後から届いた請求書を、足していくため)
+KEEP_ROLES = ("仕入リスト", "請求書", "受注一覧", "納期回答", "京セラ督促")   # 『仕入リスト ⇔ 請求書』の書類だけは、アプリを閉じても残す(後から届いた請求書を、足していくため)
 
 
 def slot_dir(i, role=None, mode=None):
@@ -52,6 +52,17 @@ def slot_dir(i, role=None, mode=None):
 
 
 SKIPF = os.path.join(os.path.dirname(WORK_BASE), "mitsumori_sh_skip.json")
+
+
+KQF = os.path.join(os.path.dirname(WORK_BASE), "mitsumori_kq_rates.json")
+# 仕入先ごとの率は、取引先の情報なので、コードには入れない(利用者が、画面で登録する。このパソコンの中だけに保存する)
+# op=div: 京セラへの回答 = 提示額 ÷ 率・仕入 = 提示額(利益を上乗せする会社) / op=mul: 京セラへの回答 = 提示額・仕入 = 提示額 × 率(利益分を引いた額が仕入れになる会社)
+
+
+def kq_rates():
+    try:
+        with open(KQF, encoding="utf-8") as f: return json.load(f)
+    except Exception: return []
 
 
 def sh_skip():
@@ -319,6 +330,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/health": return self._send(200, HEALTH)
         if u.path == "/api/shskip": return self._send(200, {"skip": sh_skip()})
         if u.path == "/api/done": return self._send(200, {"keys": list(done_load().keys())})
+        if u.path == "/api/kqrates": return self._send(200, {"rates": kq_rates()})
         if u.path == "/api/result": return self._send(200, {"status": JOB["status"], "result": JOB["result"], "msg": JOB["msg"], "sec": JOB["sec"], "mode": JOB.get("mode")})
         self._send(404, {"error": "not found"})
 
@@ -431,6 +443,15 @@ class H(BaseHTTPRequestHandler):
                     try: ok = nr_match.link(slot_dir(i, mode="nr"), str(j.get("model") or "")[:200], str(j.get("no") or "")[:40]) or ok
                     except Exception: pass
                 return self._send(200, {"ok": ok})
+            if u.path == "/api/kqrates":   # 京セラの見積の計算: 仕入先ごとの率を、覚える
+                j = json.loads(body.decode("utf-8") or "{}"); rows = []
+                for r in (j.get("rates") or [])[:200]:
+                    try:
+                        nm = str(r.get("name") or "").strip()[:60]; op = "div" if r.get("op") == "div" else "mul"; rt = float(r.get("rate"))
+                        if nm and 0.3 <= rt <= 1.0: rows.append({"name": nm, "op": op, "rate": rt})
+                    except Exception: pass
+                with open(KQF, "w", encoding="utf-8") as f: json.dump(rows, f, ensure_ascii=False)
+                return self._send(200, {"ok": True, "rates": rows})
             if u.path == "/api/nrforget":   # 納期回答: 1つの会社の分だけ、まっさらに戻す(ほかの会社・ほかのタブには、触らない)
                 import nr_match
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です"})

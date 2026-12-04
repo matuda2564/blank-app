@@ -269,7 +269,7 @@ def list_month(rows):
 
 def inv_month_ok(fn, month):
     """請求書のファイル名の日付が、仕入リストの月のものか。日付が無い・月が分からないときは、使う(True)。
-    『20260930MK電装￥26,125(10月).pdf』のように、名前に『10月』と書いてあれば、その月の分として使う"""
+    『20260930丙電装￥12,345(10月).pdf』のように、名前に『10月』と書いてあれば、その月の分として使う"""
     if not month: return True
     m = re.match(r"(\d{4})(\d{2})\d{2}", nf(fn))
     if not m: return True

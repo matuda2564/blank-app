@@ -12,7 +12,7 @@ KYO=[x for i,x in enumerate(KYO) if i!=5]   # 10077661889 が京セラに無い
 KYO.append(["10077999999","余分な作業",1,12000])
 def make_ours(path, spaced=True):
     d=fitz.open(); pg=d.new_page(width=595,height=842); t=lambda xy,s,fs=9,f="japan": pg.insert_text(xy,s,fontname=f,fontsize=fs)
-    t((60,60),"京セラ株式会社 鹿児島霧島工場 御中",12); t((380,60),"株式会社興電舎商事",12)
+    t((60,60),"京セラ株式会社 テスト工場 御中",12); t((380,60),"株式会社テスト商事",12)
     for x,h in ((50,"日付"),(100,"ご注文番号"),(210,"メーカー / 品名"),(380,"数 量"),(430,"単 価"),(490,"金 額"),(550,"No.")): t((x,200),h,9)
     y=222
     for i,(on,nm,q,p) in enumerate(ITEMS):
