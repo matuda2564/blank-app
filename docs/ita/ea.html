@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EAの合図</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:dark;--bg:#111315;--surface:#191919;--line:#2c2f33;--text:#efefef;--sub:#9c9c9c;--up:#eb6263;--down:#338ced;--warn:#3a2f12;--warnln:#8a6d1a;--ok:#12301f}
+@media (prefers-color-scheme: light){:root{color-scheme:light;--bg:#f4f5f7;--surface:#fff;--line:#d9dde3;--text:#191919;--sub:#666;--up:#d93a3b;--down:#1f6fd0;--warn:#fff6d8;--warnln:#d8b53a;--ok:#e6f6ec}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:'Noto Sans JP','Hiragino Sans','Yu Gothic UI',sans-serif;font-size:15px;line-height:1.55}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+header a,header button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;font-size:14px;text-decoration:none;cursor:pointer;min-height:40px}
+header button.on{background:#2b4a9a;color:#fff;border-color:#4d78e0;font-weight:700}
+h1{font-size:17px;margin:0 8px 0 0}
+main{padding:14px 16px;max-width:1100px;margin:0 auto}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 12px}
+.warn{background:var(--warn);border:1px solid var(--warnln);border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:14px}
+.stale{background:#5a1a1a;color:#fff;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-weight:700;display:none}
+.sub{color:var(--sub);font-size:13px}
+.big{font-size:22px;font-weight:700}
+.up{color:var(--up)}.down{color:var(--down)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:720px}
+th,td{border-bottom:1px solid var(--line);padding:8px 8px;text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}
+th{font-size:12.5px;color:var(--sub);font-weight:600;white-space:nowrap}
+td.n{text-align:right;white-space:nowrap}
+canvas{display:block;width:160px;height:40px}
+input[type=number]{width:84px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 6px;font:inherit}
+details{margin-top:6px}summary{cursor:pointer}
+</style>
+</head>
+<body>
+<header><h1>EAの合図</h1><button id="s-JPY">ドル円</button><button id="s-GOLD">ゴールド</button><a href="./">← 板ラダーへ</a><span class="sub" id="upd"></span></header>
+<main>
+<div class="stale" id="stale">⚠ データが止まっています。下の向きは、古いままです。つなぎ直しています…</div>
+<div class="warn">ここは<b>見るだけ</b>の画面です(注文はしません・売買の助言ではありません)。合図は、note の記事「無料EAランキング」の上位3本を、<b>確定した15分足</b>で計算したものです。<b>成績は、直近 約50日ぶんだけ</b>の計算で、この先も同じになる証拠ではありません。</div>
+<div class="card"><div class="sub">3本の、いまの向き(確定した最後の15分足)</div><div class="big" id="sum">読み込み中…</div><div class="sub" id="sumsub"></div></div>
+<div class="card"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><b>1本ずつ</b><span class="sub">1回の売買にかかる費用(スプレッド。値幅で): <input type="number" id="cost" step="0.001" min="0"> <span id="unit"></span></span></div>
+<div class="tw"><table><thead><tr><th>EA(記事の順位)</th><th>いまの合図</th><th>いま持っている向き<br>(ドテン = 逆の合図まで持つ)</th><th>直近 約50日<br>回数 / 勝ち</th><th>損益の合計<br>(値幅)</th><th>PF</th><th>最大の落ち込み</th><th>損益の積み上がり</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="sub" id="span"></div></div>
+<div class="card"><b>見てから記録した合図(答え合わせ)</b><div class="sub">この画面を開いている間に、持つ向きが変わったら、ここに書き留めます(この端末の中だけ)。あとから計算し直した成績ではなく、<b>実際に見えた順</b>で残すためです。</div><div id="log" class="tw"></div><button id="clr" style="margin-top:8px;background:transparent;color:var(--sub);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer">この銘柄の記録を消す</button></div>
+<details class="card"><summary><b>この合図の中身と、気をつける点</b></summary>
+<ul>
+<li><b>GMMA</b>: 短い移動平均6本(10〜40)が、長い6本(45〜95)をそれぞれ上回ったら買い・全部 下回ったら売り。</li>
+<li><b>ATR</b>: 記事は「スーパートレンド」と呼んでいますが、実際の計算は「足の真ん中 ± ATR(14)を、その足の終値が超えたか」です。ふだんの2倍をこえる大きな足が、端で終わったときだけ出ます。</li>
+<li><b>SAR 3本</b>: 記事は「15分・1時間・4時間」と書いていますが、実際は3本とも同じ15分足で、効き方(0.001 / 0.01 / 0.035)が違うだけです。</li>
+<li>記事の成績(PF)は、<b>2024年のドル円</b>で、あとから勝ったものを並べた順位です。こちらでは再現していません。</li>
+<li>記事のコードは、まだ確定していない足で判定するものがあります(合図が出たり消えたりします)。ここでは<b>確定した足だけ</b>を使うので、記事とは少し違う場所で合図が出ます。</li>
+<li>記事の損切り(400pips)・利確(500pips)は入れていません。逆の合図が出たら持ち替える「ドテン」だけです。</li>
+<li>値は、板ラダーと同じデータ元(Hyperliquid)のものです。XM や松井の値とは、少しずれます。</li>
+</ul></details>
+</main>
+<script src="ea_core.js"></script>
+<script>
+const SYMS={JPY:{coin:'xyz:JPY',name:'ドル円',dp:3,cost:0.004,unit:'円(0.004 = 0.4銭)'},GOLD:{coin:'xyz:GOLD',name:'ゴールド',dp:1,cost:0.4,unit:'ドル'}};
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let SYM='JPY',B=null,LASTOK=0,COST={};
+try{SYM=localStorage.getItem('ea_sym')||'JPY';COST=JSON.parse(localStorage.getItem('ea_cost')||'{}')}catch(e){}
+if(!SYMS[SYM])SYM='JPY';
+const jst=t=>{const d=new Date(t+9*3600e3);return (d.getUTCMonth()+1)+'/'+d.getUTCDate()+' '+String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')};
+const fmt=(v,dp)=>v==null||!isFinite(v)?'—':v.toFixed(dp),sgn=(v,dp)=>(v>0?'+':'')+v.toFixed(dp);
+const dirT=d=>d>0?'<b class="up">買い</b>':d<0?'<b class="down">売り</b>':'<span class="sub">なし</span>';
+async function load(){const s=SYMS[SYM],now=Date.now();
+ try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),12000);
+  const r=await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctl.signal,body:JSON.stringify({type:'candleSnapshot',req:{coin:s.coin,interval:'15m',startTime:now-60*86400e3,endTime:now}})});clearTimeout(tm);
+  const a=await r.json();if(!Array.isArray(a)||a.length<200)throw 0;
+  let bars=a.map(x=>({t:+x.t,o:+x.o,h:+x.h,l:+x.l,c:+x.c}));
+  if(bars[bars.length-1].t+15*60e3>now)bars=bars.slice(0,-1);          // まだ終わっていない足は、使わない
+  if(cur!==SYM)return;B=bars;LASTOK=Date.now();draw()}catch(e){}
+ stale()}
+let cur=SYM;
+function stale(){const old=!LASTOK||Date.now()-LASTOK>150e3||(B&&Date.now()-B[B.length-1].t>50*60e3);$('stale').style.display=old&&LASTOK?'block':'none';document.querySelector('main').style.opacity=old&&LASTOK?.55:1}
+function spark(cv,curve){const w=cv.width=320,h=cv.height=80,x=cv.getContext('2d');x.clearRect(0,0,w,h);if(!curve.length)return;const lo=Math.min(0,...curve),hi=Math.max(0,...curve),sp=hi-lo||1,Y=v=>h-4-(v-lo)/sp*(h-8);
+ x.strokeStyle=getComputedStyle(document.body).getPropertyValue('--line');x.beginPath();x.moveTo(0,Y(0));x.lineTo(w,Y(0));x.stroke();
+ x.strokeStyle=curve[curve.length-1]>=0?getComputedStyle(document.body).getPropertyValue('--up'):getComputedStyle(document.body).getPropertyValue('--down');x.lineWidth=3;x.beginPath();curve.forEach((v,i)=>{const px=curve.length>1?i/(curve.length-1)*w:w/2;i?x.lineTo(px,Y(v)):x.moveTo(px,Y(v))});x.stroke()}
+function logKey(){return 'ea_log_'+SYM}
+function logLoad(){try{return JSON.parse(localStorage.getItem(logKey())||'[]')}catch(e){return []}}
+function logSave(L){try{localStorage.setItem(logKey(),JSON.stringify(L.slice(-300)))}catch(e){}}
+function draw(){const s=SYMS[SYM],cost=COST[SYM]!=null?COST[SYM]:s.cost;$('cost').value=cost;$('unit').textContent=s.unit;
+ for(const k in SYMS)$('s-'+k).classList.toggle('on',k===SYM);
+ const R=EACore.run(B,cost),last=B[B.length-1];
+ const held=R.map(x=>x.trades.open?x.trades.open.dir:0),nu=held.filter(v=>v>0).length,nd=held.filter(v=>v<0).length;
+ $('sum').innerHTML=nu===3?'<span class="up">3本とも 買い</span>':nd===3?'<span class="down">3本とも 売り</span>':`<span class="up">買い ${nu}本</span> / <span class="down">売り ${nd}本</span>${3-nu-nd?` / なし ${3-nu-nd}本`:''}(そろっていません)`;
+ $('sumsub').textContent=`${s.name} ${fmt(last.c,s.dp)}(${jst(last.t+15*60e3)} に確定した足)。そろっていること自体が当たる証拠かは、測っていません。`;
+ $('upd').textContent='更新 '+jst(Date.now());
+ $('tb').innerHTML=R.map((x,i)=>{const o=x.trades.open,st=x.stats;return `<tr><td><b>${esc(x.ea.name)}</b> <span class="sub">${x.ea.rank}位</span><br><span class="sub">${esc(x.ea.what)}<br>記事のPF(2024年ドル円): ${x.ea.pf}</span></td><td>${dirT(x.last)}</td><td>${o?`${dirT(o.dir)}<br><span class="sub">${jst(o.t0)} に ${fmt(o.p0,s.dp)} から</span><br>いま <b class="${o.pl>=0?'up':'down'}">${sgn(o.pl,s.dp)}</b>`:'<span class="sub">まだ合図なし</span>'}</td><td class="n">${st.n}回<br>${st.win==null?'—':Math.round(st.win*100)+'%'}</td><td class="n"><b class="${st.sum>=0?'up':'down'}">${sgn(st.sum,s.dp)}</b></td><td class="n">${st.pf==null?'—':st.pf===Infinity?'∞':st.pf.toFixed(2)}</td><td class="n">${fmt(st.dd,s.dp)}</td><td><canvas id="cv${i}"></canvas></td></tr>`}).join('');
+ R.forEach((x,i)=>spark($('cv'+i),x.stats.curve));
+ $('span').textContent=`計算した期間: ${jst(B[0].t)} 〜 ${jst(last.t)}(15分足 ${B.length}本)。費用は、1回の売買ごとに ${cost} を引いています。回数が少ないので、PF は大きく振れます。`;
+ // 見てから記録する: 開いている間に、持つ向きが変わったら書き留める(最初に開いたときの状態は「基準」として覚えるだけ)
+ let L=logLoad(),st0={};try{st0=JSON.parse(sessionStorage.getItem('ea_st_'+SYM)||'null')}catch(e){st0=null}
+ const now={};R.forEach(x=>{const o=x.trades.open;now[x.ea.id]=o?{d:o.dir,t:o.t0,p:o.p0}:null});
+ if(st0){for(const x of R){const a=st0[x.ea.id],b=now[x.ea.id];if(b&&(!a||a.t!==b.t)&&!L.some(e=>e.ea===x.ea.id&&e.t===b.t)){const pv=[...L].reverse().find(e=>e.ea===x.ea.id&&e.out==null);if(pv){pv.out=b.p;pv.pl=pv.d*(b.p-pv.p)-cost}L.push({ea:x.ea.id,name:x.ea.name,d:b.d,t:b.t,p:b.p,seen:Date.now()})}}logSave(L)}
+ try{sessionStorage.setItem('ea_st_'+SYM,JSON.stringify(now))}catch(e){}
+ const done=L.filter(e=>e.pl!=null),w=done.filter(e=>e.pl>0).length,tot=done.reduce((a,e)=>a+e.pl,0);
+ $('log').innerHTML=L.length?`<div class="sub" style="margin:6px 0">記録 ${L.length}件(終わったもの ${done.length}件: 勝ち ${w} / 合計 ${sgn(tot,s.dp)})</div><table><thead><tr><th>EA</th><th>向き</th><th>入った時刻・値</th><th>出た値</th><th>損益</th></tr></thead><tbody>${[...L].reverse().slice(0,40).map(e=>`<tr><td>${esc(e.name)}</td><td>${dirT(e.d)}</td><td>${jst(e.t)} / ${fmt(e.p,s.dp)}</td><td class="n">${e.out==null?'<span class="sub">持っている</span>':fmt(e.out,s.dp)}</td><td class="n">${e.pl==null?'—':`<b class="${e.pl>=0?'up':'down'}">${sgn(e.pl,s.dp)}</b>`}</td></tr>`).join('')}</tbody></table>`:'<div class="sub" style="margin:6px 0">まだ、記録はありません(開いたままにしておくと、向きが変わったときに残ります)</div>'}
+function pick(k){SYM=cur=k;B=null;LASTOK=0;try{localStorage.setItem('ea_sym',k)}catch(e){}for(const n in SYMS)$('s-'+n).classList.toggle('on',n===k);$('sum').textContent='読み込み中…';$('tb').innerHTML='';load()}
+for(const k in SYMS)$('s-'+k).onclick=()=>pick(k);
+$('cost').onchange=()=>{const v=Math.max(0,+$('cost').value||0);COST[SYM]=v;try{localStorage.setItem('ea_cost',JSON.stringify(COST))}catch(e){}if(B)draw()};
+$('clr').onclick=()=>{if(confirm('この銘柄の記録を消します。よろしいですか?')){try{localStorage.removeItem(logKey())}catch(e){}if(B)draw()}};
+pick(SYM);setInterval(()=>{if(!document.hidden)load();else stale()},60e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+</script>
+</body>
+</html>
