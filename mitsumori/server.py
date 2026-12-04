@@ -477,6 +477,7 @@ class H(BaseHTTPRequestHandler):
                     if j.get("id"): nr_mail.set_done(vdir, str(j["id"])[:400], bool(j.get("on", True)))
                     for k in (j.get("key"), j.get("skey")):
                         if k: nr_mail.set_link(vdir, str(k)[:300], str(j.get("no") or "")[:40])
+                    if j.get("auto") is not None and j.get("no"): nr_mail.count(vdir, bool(j["auto"]))
                     if j.get("addr"): nr_mail.set_sender(vdir, str(j["addr"])[:200], str(j.get("sup") or "")[:100], bool(j.get("whole")))
                 days = max(1, min(60, int(j.get("days") or 14)))
                 if j.get("refresh") or MAILC.get("days") != days or time.time() - MAILC.get("at", 0) > 900:
@@ -484,7 +485,7 @@ class H(BaseHTTPRequestHandler):
                     if err: return self._send(200, {"ok": False, "error": err})
                     MAILC.update(at=time.time(), days=days, mails=mails)      # メモリの中だけ(15分)。ディスクには置かない
                 res = nr_mail.suggest(MAILC["mails"], orders, nr_mail.mem_load(vdir))
-                return self._send(200, dict(res, ok=True, n=len(MAILC["mails"]), days=days))
+                return self._send(200, dict(res, ok=True, n=len(MAILC["mails"]), days=days, stats=nr_mail.mem_load(vdir).get("stats") or {}))
             if u.path == "/api/nrmanual":   # 納期回答: 電話・手書きで聞いた回答の日付を、人が入れる(空なら消す)
                 import nr_match
                 j = json.loads(body.decode("utf-8") or "{}"); res = None
