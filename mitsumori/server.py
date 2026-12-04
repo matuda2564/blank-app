@@ -363,7 +363,7 @@ class H(BaseHTTPRequestHandler):
                     if not n_in: return self._send(400, {"error": "zip の中に、請求書(PDF・画像)が、見つかりませんでした"})
                     if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
                     return self._send(200, {"ok": True, "n": n_in})
-                if ext not in C.EXTS: return self._send(400, {"error": unsupported_msg(ext)})
+                if ext not in C.EXTS and not (role == "京セラ督促" and ext in (".tsv", ".txt")): return self._send(400, {"error": unsupported_msg(ext)})
                 if not body: return self._send(400, {"error": "中身が空のファイルです(フォルダを入れていませんか。ファイルを入れてください)"})
                 d = slot_dir(i, role); os.makedirs(d, exist_ok=True)
                 p = os.path.join(d, name); k = 1; mt0 = q.get("mt")
