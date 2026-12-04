@@ -41,7 +41,8 @@ function Walk($f, $depth) {
         foreach ($a in $m.Attachments) { $att += [string]$a.FileName }
         $b = [string]$m.Body
         if ($b.Length -gt 6000) { $b = $b.Substring(0, 6000) }
-        [void]$res.Add(@{ id = [string]$m.EntryID; at = $m.ReceivedTime.ToString('yyyy-MM-dd HH:mm'); from = [string]$m.SenderName; addr = [string]$addr; subject = [string]$m.Subject; body = $b; att = $att; folder = [string]$f.Name })
+        $cv = ''; try { $cv = [string]$m.ConversationID } catch {}
+        [void]$res.Add(@{ id = [string]$m.EntryID; conv = $cv; at = $m.ReceivedTime.ToString('yyyy-MM-dd HH:mm'); from = [string]$m.SenderName; addr = [string]$addr; subject = [string]$m.Subject; body = $b; att = $att; folder = [string]$f.Name })
       } catch {}
     }
   } catch {}
@@ -118,6 +119,23 @@ def mail_dates(text, at):
     return out
 
 
+_FIN = re.compile(r"(完了|終了|終わり|納品|納入|設置|取付|修理|交換|出荷|発送)\s*(を)?\s*(いた|致)?しました|終わりました|完了です|完了となりました|済み(です|ました)|完了(の)?(ご)?(報告|連絡)")
+
+
+def is_fin(text):
+    """『終わりました』の連絡か(『完了予定』『完了する見込み』は、終わっていない)"""
+    for ln in text.split("\n"):
+        if _FIN.search(ln) and not any(w in ln for w in ("予定", "見込", "でしょうか", "ますか", "したか", "?", "?", "ください", "次第", "たら")): return ln.strip()[:160]
+    return ""
+
+
+def thread_key(mail):
+    """同じやり取り(返信の続き)を見分ける目印。Outlook の会話の番号。無ければ、差出人 + 件名(Re: などを外す)"""
+    if mail.get("conv"): return "c:" + str(mail["conv"])[:120]
+    sub = re.sub(r"^\s*((RE|FW|FWD|返信|転送)\s*[:：]\s*)+", "", M.nf(mail.get("subject") or ""), flags=re.I)
+    return "s:" + (mail.get("addr") or "").lower() + "|" + _norm(sub)[:80]
+
+
 def _bi(s):
     return {s[i:i + 2] for i in range(len(s) - 1)}
 
@@ -160,24 +178,29 @@ def link(mail, orders, sup):
 
 def suggest(mails, orders, mem):
     """→ {"items": [回答らしいメール], "unknown": [仕入先が分からない差出人]}"""
-    sups = sorted({o["sup"] for o in orders if o["sup"]}); senders = mem.get("senders") or {}; done = mem.get("done") or {}
+    sups = sorted({o["sup"] for o in orders if o["sup"]}); senders = mem.get("senders") or {}; done = mem.get("done") or {}; links = mem.get("links") or {}
+    byno = {o["no"]: o for o in orders}
     items, unk = [], {}
     for m in sorted(mails, key=lambda x: x.get("at") or "", reverse=True):
         mid = m.get("id") or ""
         if not mid or mid in done: continue
         sup, by = guess_sup(m, sups, senders)
-        cands = link(m, orders, sup)
-        if not sup and not any(h in ("注番", "京セラの番号") for _, h in cands):
+        cands = link(m, orders, sup); key = thread_key(m); lk = byno.get((links.get(key) or {}).get("no"))
+        if lk: cands = [(lk, "前に結びつけた")] + [c for c in cands if c[0]["no"] != lk["no"]]      # 人が1回 結びつけた やり取りは、次からも同じ注文
+        if not sup and not lk and not any(h in ("注番", "京セラの番号") for _, h in cands):
             a = (m.get("addr") or "").lower()
             if a:
                 u = unk.setdefault(a, {"addr": a, "from": m.get("from") or "", "n": 0, "last": m.get("at") or ""}); u["n"] += 1
             continue
         if not sup and cands: sup = cands[0][0]["sup"]; by = "注番"
-        ds = mail_dates(own_text(m.get("body") or ""), m.get("at"))
-        if not cands and not ds: continue                 # 仕入先からのメールだが、注文にも日付にも当たらない(あいさつ・請求など)→ 出さない
+        own = own_text(m.get("body") or ""); ds = mail_dates(own, m.get("at")); fin = is_fin(own)
+        mine = [o for o in orders if sup and M.supkey(o["sup"]) == M.supkey(sup)]
+        if not cands and len(mine) == 1: cands = [(mine[0], "この仕入先の注文は1件だけ")]
+        if not cands and not ds and not fin: continue                 # 仕入先からのメールだが、注文にも日付にも当たらない(あいさつ・請求など)→ 出さない
         items.append({"id": mid, "at": m.get("at") or "", "from": m.get("from") or "", "addr": (m.get("addr") or "").lower(), "subject": (m.get("subject") or "")[:120], "att": [str(a)[:80] for a in (m.get("att") or [])][:6],
                       "sup": sup, "sup_by": by, "cands": [{"no": o["no"], "model": o["model"], "memo": o.get("memo") or "", "want_s": o["want_s"], "ans_s": o["ans_s"], "how": h} for o, h in cands][:8],
-                      "dates": [{"ans": d[0], "ans_s": d[1], "line": d[2]} for d in ds][:4]})
+                      "dates": [{"ans": d[0], "ans_s": d[1], "line": d[2]} for d in ds][:4], "fin": fin, "key": key, "linked": bool(lk),
+                      "open": [{"no": o["no"], "model": o["model"], "memo": o.get("memo") or "", "want_s": o["want_s"]} for o in mine][:60]})
     return {"items": items, "unknown": sorted(unk.values(), key=lambda u: -u["n"])[:60], "sups": sups}
 
 
@@ -186,13 +209,15 @@ def mem_load(vdir):
     try:
         with open(os.path.join(vdir, "_mail.json"), encoding="utf-8") as f: m = json.load(f)
     except Exception: m = {}
-    m.setdefault("senders", {}); m.setdefault("done", {})
+    m.setdefault("senders", {}); m.setdefault("done", {}); m.setdefault("links", {})
     return m
 
 
 def mem_save(vdir, m):
     lim = (datetime.date.today() - datetime.timedelta(days=90)).isoformat()
     m["done"] = {k: v for k, v in m["done"].items() if v >= lim}
+    lim2 = (datetime.date.today() - datetime.timedelta(days=400)).isoformat()
+    m["links"] = {k: v for k, v in m["links"].items() if (v.get("at") or "") >= lim2}
     with open(os.path.join(vdir, "_mail.json"), "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False)
 
 
@@ -211,4 +236,13 @@ def set_done(vdir, mid, on=True):
     m = mem_load(vdir)
     if on: m["done"][mid] = datetime.date.today().isoformat()
     else: m["done"].pop(mid, None)
+    mem_save(vdir, m); return True
+
+
+def set_link(vdir, key, no):
+    """『このやり取りは、この注文』を覚える(no が空なら消す)。変えるまで、ずっと同じ注文に結ぶ"""
+    if not key or not os.path.isdir(vdir): return False
+    m = mem_load(vdir)
+    if no: m["links"][key] = {"no": M.nf(no), "at": datetime.date.today().isoformat()}
+    else: m["links"].pop(key, None)
     mem_save(vdir, m); return True

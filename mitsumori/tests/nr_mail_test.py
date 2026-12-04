@@ -47,4 +47,17 @@ chk("覚えた差出人: 次からは仕入先として読む(型式で結ぶ)",
 N.set_done(tmp, "ID1")
 chk("片づけたメールは、次から出さない", "ID1" not in {x["id"] for x in N.suggest(ms, ORD, N.mem_load(tmp))["items"]})
 chk("Outlook の無い所では、落ちずに理由を返す", sys.platform.startswith("win") or N.fetch(1)[1] != "")
+# 言い方が違っても、人が1回 結びつけたら、同じやり取りは次から同じ注文
+m7 = dict(MAIL(7, "山田 太郎", "yamada@tei-setsubi.example", "ハイテク煙突の件", "来週 伺います。12/19 作業予定です。\n丁設備 山田"), conv="CONV-A")
+r = N.suggest([m7], ORD, N.mem_load(tmp)); x = r["items"][0]
+chk("言い方が違うメール: 注文は決めない(その仕入先の注文を、選べるように並べる)", x["cands"] == [] and [o["no"] for o in x["open"]] == ["2000001", "2000002"] and x["key"] == "c:CONV-A" and not x["linked"], x)
+N.set_link(tmp, x["key"], "2000002")
+m8 = dict(MAIL(8, "山田 太郎", "yamada@tei-setsubi.example", "RE: ハイテク煙突の件", "作業は終わりました。\n丁設備 山田", at="2029-12-19 17:00"), conv="CONV-A")
+x = N.suggest([m8], ORD, N.mem_load(tmp))["items"][0]
+chk("結びつけを覚える: 同じやり取りの続きは、同じ注文。『終わりました』は完了の連絡として出す", x["linked"] and x["cands"][0]["no"] == "2000002" and x["cands"][0]["how"] == "前に結びつけた" and "終わりました" in x["fin"], x)
+chk("完了の言い方: 『完了予定』『完了しますか』は、完了ではない", N.is_fin("12/18 完了予定です") == "" and N.is_fin("作業は完了しましたか") == "" and N.is_fin("本日、取付完了しました") != "" and N.is_fin("修理済みです") != "")
+chk("会話の番号が無いときは、差出人 + 件名(Re: を外す)で見分ける", N.thread_key(MAIL(9, "a", "A@x.example", "RE: Re：煙突 の件", "")) == N.thread_key(MAIL(10, "a", "a@x.example", "煙突の件", "")))
+one = [O("2000009", "己工業", "作業費", "なにかの工事")]
+x = N.suggest([MAIL(11, "己", "k@ki.example", "ご連絡", "12/22 に伺う予定です。\n己工業")], one, {"senders": {}, "done": {}})["items"][0]
+chk("その仕入先の注文が1件だけなら、それを案にする", x["cands"][0]["no"] == "2000009" and "1件だけ" in x["cands"][0]["how"], x)
 print("ALL OK" if ok else "FAILED"); sys.exit(0 if ok else 1)
