@@ -730,6 +730,25 @@ def ack(vdir, nos, on=True):
     return n
 
 
+def _manual_mem(vdir):
+    try:
+        with open(os.path.join(vdir, "_manual.json"), encoding="utf-8") as f: m = json.load(f)
+        return m if isinstance(m, dict) else {}
+    except Exception: return {}
+
+
+def manual(vdir, no, date):
+    """電話・手書きのFAX・メールで聞いた回答の日付を、人が入れる(date が空なら、消す)。→ (ISO, 表記) / None"""
+    no = nf(no)
+    if not no or not os.path.isdir(vdir): return None
+    m = _manual_mem(vdir); d, ds = parse_date(date) if nf(date) else ("", "")
+    if nf(date) and not d: return None
+    if d: m[no] = {"ans": d, "ans_s": ds, "at": datetime.date.today().isoformat()}
+    else: m.pop(no, None)
+    with open(os.path.join(vdir, "_manual.json"), "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False)
+    return (d, ds)
+
+
 def _kyo_mem(vdir):
     try:
         with open(os.path.join(vdir, "_kyo.json"), encoding="utf-8") as f: m = json.load(f)
@@ -896,7 +915,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
     ALIAS.clear(); ALIAS.update((last or {}).get("alias") or {})
     PINS.clear(); PINS.update((last or {}).get("pins") or {})
     hit, ex = match(orders, answers, mp)
-    rows = []
+    rows = []; man = _manual_mem(vdir)
     for o in orders:
         a = hit.get(id(o))
         r = {k: o[k] for k in ("no", "tan", "cust", "model", "name", "qty", "sup", "ans", "ans_s", "want", "want_s", "due", "due_s", "cno", "dest", "asst", "memo")}
@@ -905,8 +924,12 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         b = book.get(o["no"])
         if not a and b and b.get("a"):                    # 今回のファイルには無いが、前に届いた回答を、帳面が覚えている
             a = dict(b["a"], kept=True)
+        mn = man.get(o["no"])
+        if mn and not (a and a.get("ans")):               # 人が入れた回答(電話・手書きのFAX)。ファイルから日付が読めた回答があれば、そちらを使う
+            a = {"model": (a or {}).get("model", ""), "qty": (a or {}).get("qty"), "ans": mn["ans"], "ans_s": mn["ans_s"], "st": "", "file": "手で入れた回答(" + mn.get("at", "") + ")", "how": "手入力", "score": 1, "qty_ok": True, "sure": True,
+                 "ono": (a or {}).get("ono", ""), "pk": (a or {}).get("pk"), "manual": True}
         if a:
-            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep", "dupsup", "pinned", "pk", "reask", "dochow")}
+            r["a"] = {k: a.get(k) for k in ("model", "qty", "ans", "ans_s", "st", "file", "how", "score", "qty_ok", "sure", "ono", "kept", "supdiff", "ocr", "numodd", "numgone", "numrep", "dupsup", "pinned", "pk", "reask", "dochow", "manual")}
             sup_ans, sup_s = a["ans"], (a["ans_s"] or a["st"])
         if a and sup_ans:
             if not o["ans"]: r["status"] = "NEW"            # 販売管理は空白 → 仕入先から回答あり(入れる)
@@ -929,7 +952,7 @@ def run(vdir, name=None, progress=None, cancel=None, roles=("受注一覧", "納
         if a and a.get("ocr") and not a.get("kept"): r["flags"].append("OCR")
         key = o["no"]; cur = sup_ans or sup_s or ""
         if last is not None and b is None and key not in (last.get("nos") or []): r["flags"].append("NEWORDER")      # 前回は無かった注文
-        if a:
+        if a and not a.get("manual"):                     # 人が入れた回答は、帳面(前回との違い)には入れない。消したら、すぐ『回答なし』に戻る
             nb = dict(b or {})
             if (b or {}).get("cur", "") != cur:            # 仕入先の回答が、変わった・新しく来た → 『確認した』を押すまで、赤枠のまま
                 if b is not None: nb["hist"] = ((b.get("hist") or []) + [{"v": b.get("cur", ""), "to": b.get("chg", "")}])[-3:]   # 前の回答を、3回分まで覚える
