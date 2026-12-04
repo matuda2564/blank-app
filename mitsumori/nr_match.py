@@ -844,11 +844,47 @@ def link(vdir, amodel, no):
 _KNO = re.compile(r"(?<!\d)(\d{11})(?!\d)")
 
 
+def _kyo_table(path):
+    """京セラの Web-EDI から出した表(TSV・CSV・Excel)→ [{kno, want, want_s, name}]。見出しが分かればそれを使い、分からなければ、行ごとに 11けたの番号・日付・いちばん長い言葉を拾う"""
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".tsv", ".txt"):
+        raw = open(path, "rb").read(); txt = None
+        for enc in ("utf-8-sig", "cp932", "utf-16"):
+            try: txt = raw.decode(enc); break
+            except Exception: continue
+        if txt is None: txt = raw.decode("cp932", "replace")
+        g = [ln.split("\t") if "\t" in ln else re.split(r",|\s{2,}", ln) for ln in txt.replace("\r", "").split("\n") if ln.strip()]
+    else: g = grid(path)
+    out = []; hc = {}
+    for r in g:
+        cells = [nf(c) for c in r]
+        if not hc and any("番号" in c for c in cells) and not any(_KNO.fullmatch(c) for c in cells):      # 見出しの行
+            for k, c in enumerate(cells):
+                if "希望納期" in c or "納期" in c: hc["want"] = k                                      # 『希望納期(自)』『(至)』と並ぶときは、あとの方
+                if ("品名" in c or "件名" in c) and "コード" not in c and "name" not in hc: hc["name"] = k
+            continue
+        kno = next((m.group(1) for c in cells for m in [_KNO.search(c)] if m), None)
+        if not kno or kno.startswith("0"): continue
+        ds = [parse_date(c) for c in cells]; ds = [d for d in ds if d[0]]
+        want = parse_date(cells[hc["want"]]) if hc.get("want") is not None and hc["want"] < len(cells) and parse_date(cells[hc["want"]])[0] else (max(ds) if ds else ("", ""))
+        nm = cells[hc["name"]] if hc.get("name") is not None and hc["name"] < len(cells) and cells[hc["name"]] else max((c for c in cells if not re.fullmatch(r"[\d\s./:,\-A-Za-z]*", c)), key=len, default="")
+        out.append({"kno": kno, "want": want[0], "want_s": want[1], "name": nm})
+    return out
+
+
 def read_tokusoku(path):
-    """京セラからの督促(『見積回答遅延一覧』などのFAX・PDF・画像)を読む: 京セラの番号(11けた)と、その行の希望納期・品名を拾う。→ ([{kno, want, want_s, name, file}], 知らせ)"""
-    pages, notes = _page_segs(path); out = []; seen = set()
+    """京セラから来たもの(見積依頼の一覧 = Web-EDI の画面のスクショ・写真・TSV / 督促 = 『見積回答遅延一覧』のFAX・PDF)を読む:
+    京セラの番号(11けた)と、その行の希望納期・品名を拾う。→ ([{kno, want, want_s, name, file, kind}], 知らせ)。kind = irai(見積依頼)/ tokusoku(督促)"""
+    base = os.path.basename(path); out = []; seen = set(); notes = []
+    if os.path.splitext(path)[1].lower() not in DOC_EXT:
+        for it in _kyo_table(path):
+            if it["kno"] not in seen: seen.add(it["kno"]); out.append(dict(it, file=base, kind="irai"))
+        if not out: notes.append("京セラの番号(11けた)が、見つかりませんでした")
+        return out, notes
+    pages, notes = _page_segs(path)
     for sg in pages:
         if not sg: continue
+        alltext = "".join(x[0] for x in sg); kind = "tokusoku" if any(w in alltext for w in ("遅延", "督促", "未回答")) else "irai"
         hs = sorted(x[4] - x[2] for x in sg); mh = hs[len(hs) // 2] or 10
         sg = sorted(sg, key=lambda x: ((x[2] + x[4]) / 2, x[1])); lines = []
         for x in sg:
@@ -862,8 +898,9 @@ def read_tokusoku(path):
                 if kno in seen or kno.startswith("0"): continue
                 seen.add(kno)
                 ds = [d for x in L["segs"] for d in _doc_dates(x[0], datetime.date.today().year) if d[3]]
+                d = max(ds, key=lambda d: d[0]) if ds else None       # 見積依頼の画面は『依頼日 … 希望納期』と並ぶ → あとの日付が、希望納期
                 nm = max((x[0] for x in L["segs"] if not _KNO.search(x[0]) and not re.fullmatch(r"[\d\s./:,\-A-Za-z]+", x[0])), key=len, default="")
-                out.append({"kno": kno, "want": ds[0][0] if ds else "", "want_s": ds[0][1] if ds else "", "name": nm, "file": os.path.basename(path)})
+                out.append({"kno": kno, "want": d[0] if d else "", "want_s": d[1] if d else "", "name": nm, "file": base, "kind": kind})
     if not out: notes.append("京セラの番号(11けた)が、見つかりませんでした")
     return out, notes
 
