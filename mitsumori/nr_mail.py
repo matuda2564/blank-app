@@ -20,58 +20,82 @@ _PS = r'''
 $ErrorActionPreference = 'Stop'
 $days = [int]$env:NRMAIL_DAYS
 $out = $env:NRMAIL_OUT
-$ol = New-Object -ComObject Outlook.Application
-$ns = $ol.GetNamespace('MAPI')
-$cut = (Get-Date).AddDays(-$days)
-$res = New-Object System.Collections.ArrayList
-function Walk($f, $depth) {
-  try {
-    $items = $f.Items
-    $items.Sort('[ReceivedTime]', $true)
-    $n = 0
-    foreach ($m in $items) {
-      $n++
-      if ($n -gt 4000) { break }
-      try {
-        if ($m.Class -ne 43) { continue }
-        if ($m.ReceivedTime -lt $cut) { break }
-        $addr = $m.SenderEmailAddress
-        if ($m.SenderEmailType -eq 'EX') { try { $addr = $m.Sender.GetExchangeUser().PrimarySmtpAddress } catch {} }
-        $att = @()
-        foreach ($a in $m.Attachments) { $att += [string]$a.FileName }
-        $b = [string]$m.Body
-        if ($b.Length -gt 6000) { $b = $b.Substring(0, 6000) }
-        $cv = ''; try { $cv = [string]$m.ConversationID } catch {}
-        [void]$res.Add(@{ id = [string]$m.EntryID; conv = $cv; at = $m.ReceivedTime.ToString('yyyy-MM-dd HH:mm'); from = [string]$m.SenderName; addr = [string]$addr; subject = [string]$m.Subject; body = $b; att = $att; folder = [string]$f.Name })
-      } catch {}
-    }
-  } catch {}
-  if ($depth -lt 3) { foreach ($s in $f.Folders) { Walk $s ($depth + 1) } }
+$utf8 = New-Object Text.UTF8Encoding($false)
+try {
+  $ol = New-Object -ComObject Outlook.Application
+  $ns = $ol.GetNamespace('MAPI')
+  $cut = (Get-Date).AddDays(-$days)
+  $res = New-Object System.Collections.ArrayList
+  function Walk($f, $depth) {
+    try {
+      $items = $f.Items
+      $items.Sort('[ReceivedTime]', $true)
+      $n = 0
+      foreach ($m in $items) {
+        $n++
+        if ($n -gt 4000) { break }
+        try {
+          if ($m.Class -ne 43) { continue }
+          if ($m.ReceivedTime -lt $cut) { break }
+          $addr = $m.SenderEmailAddress
+          if ($m.SenderEmailType -eq 'EX') { try { $addr = $m.Sender.GetExchangeUser().PrimarySmtpAddress } catch {} }
+          $att = @()
+          foreach ($a in $m.Attachments) { $att += [string]$a.FileName }
+          $b = [string]$m.Body
+          if ($b.Length -gt 6000) { $b = $b.Substring(0, 6000) }
+          $cv = ''; try { $cv = [string]$m.ConversationID } catch {}
+          [void]$res.Add(@{ id = [string]$m.EntryID; conv = $cv; at = $m.ReceivedTime.ToString('yyyy-MM-dd HH:mm'); from = [string]$m.SenderName; addr = [string]$addr; subject = [string]$m.Subject; body = $b; att = $att; folder = [string]$f.Name })
+        } catch {}
+      }
+    } catch {}
+    if ($depth -lt 3) { foreach ($s in $f.Folders) { Walk $s ($depth + 1) } }
+  }
+  Walk $ns.GetDefaultFolder(6) 0
+  $json = ConvertTo-Json -InputObject @{ ok = $true; mails = @($res) } -Depth 5 -Compress
+  [IO.File]::WriteAllText($out, $json, $utf8)
+} catch {
+  $e = $_.Exception
+  $json = ConvertTo-Json -InputObject @{ ok = $false; error = [string]$e.Message; hr = ('{0:X8}' -f $e.HResult); kind = [string]$e.GetType().FullName } -Compress
+  [IO.File]::WriteAllText($out, $json, $utf8)
 }
-Walk $ns.GetDefaultFolder(6) 0
-$json = ConvertTo-Json -InputObject @($res) -Depth 4 -Compress
-[IO.File]::WriteAllText($out, $json, (New-Object Text.UTF8Encoding($false)))
 '''
 
 
-def fetch(days=14, timeout=240):
+def _why(msg, hr=""):
+    # よくある原因を、ふつうの言葉にする(分からないものは、そのまま見せる = 直す手がかりにする)
+    t = (msg or "") + " " + (hr or "")
+    if "80040154" in t or "REGDB_E_CLASSNOTREG" in t or "クラスが登録されていません" in t: return "このパソコンで、従来版の Outlook が見つかりませんでした(新しい Outlook だけでは、読めません)"
+    if "80080005" in t or "CO_E_SERVER_EXEC_FAILURE" in t: return "Outlook を呼び出せませんでした。Outlook を『管理者として実行』で開いていると、読めません。Outlook をふつうに開き直してから、もう一度 押してください"
+    if "800706BA" in t or "800706BE" in t: return "Outlook が応答しませんでした。Outlook を開いた状態で、もう一度 押してください"
+    if "80004005" in t or "80004004" in t: return "Outlook に、読み取りを断られました(会社の設定か、ウイルス対策ソフトが止めている可能性があります)"
+    return ""
+
+
+def fetch(days=14, timeout=300):
     """Outlook の受信トレイ(下のフォルダーも)から、直近 days 日のメールを読む → ([mail], エラーの文)"""
     if not sys.platform.startswith("win"): return [], "Outlook を読めるのは、Windows のパソコンだけです"
     fd, out = tempfile.mkstemp(suffix=".json"); os.close(fd)
     env = dict(os.environ, NRMAIL_DAYS=str(max(1, min(60, int(days)))), NRMAIL_OUT=out)
     try:
-        p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", "-"], input=_PS.encode("ascii"), env=env, capture_output=True, timeout=timeout,
+        # スクリプトは、引数として そのまま渡す(標準入力から流すと、複数行の命令が実行されないことがある = build 80 までの不具合)
+        p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", _PS], env=env, capture_output=True, timeout=timeout,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         raw = open(out, "rb").read().decode("utf-8", "replace").strip()
-        if not raw:
-            err = (p.stderr or b"").decode("cp932", "replace").strip()
-            if "Outlook.Application" in err or "80040154" in err: return [], "このパソコンで、従来版の Outlook が見つかりませんでした(新しい Outlook だけでは、読めません)"
-            return [], "Outlook から読めませんでした" + (":" + err.splitlines()[0][:200] if err else "")
-        mails = json.loads(raw)
-        if isinstance(mails, dict): mails = [mails]
-        return [m for m in mails if isinstance(m, dict)], ""
-    except subprocess.TimeoutExpired: return [], "Outlook の読み込みに、時間がかかりすぎました(日数を短くして、もう一度)"
-    except Exception as e: return [], f"Outlook から読めませんでした({type(e).__name__})"
+        if raw:
+            j = json.loads(raw)
+            if isinstance(j, dict) and j.get("ok"):
+                mails = j.get("mails") or []
+                if isinstance(mails, dict): mails = [mails]
+                return [m for m in mails if isinstance(m, dict)], ""
+            if isinstance(j, dict):
+                det = f"{j.get('error') or ''} [{j.get('hr') or ''}]".strip()
+                return [], (_why(j.get("error"), j.get("hr")) or "Outlook から読めませんでした") + "(くわしく: " + det[:300] + ")"
+        err = ((p.stderr or b"").decode("cp932", "replace").strip() or (p.stdout or b"").decode("cp932", "replace").strip())
+        first = " / ".join(l.strip() for l in err.splitlines()[:3] if l.strip())[:300]
+        return [], (_why(err) or "Outlook から読めませんでした") + f"(くわしく: 終了の番号 {p.returncode}" + (" / " + first if first else " / 何も返ってきませんでした") + ")"
+    except FileNotFoundError: return [], "このパソコンで、PowerShell が見つかりませんでした"
+    except subprocess.TimeoutExpired: return [], "Outlook の読み込みに、時間がかかりすぎました(日数を短くして、もう一度。Outlook に確認の窓が出ていないかも、見てください)"
+    except Exception as e: return [], f"Outlook から読めませんでした(くわしく: {type(e).__name__}: {str(e)[:200]})"
     finally:
         try: os.remove(out)
         except Exception: pass

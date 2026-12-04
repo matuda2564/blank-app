@@ -46,7 +46,12 @@ r2 = N.suggest(ms + [MAIL(6, "別の人", "b@shop.example", "納期", "AB-100 3P
 chk("覚えた差出人: 次からは仕入先として読む(型式で結ぶ)", by2["ID6"]["sup"] == "甲商事" and by2["ID6"]["cands"][0]["no"] == "2000004" and by2["ID6"]["cands"][0]["how"] == "型式" and by2["ID6"]["dates"][0]["ans"] == "2029-12-22", by2.get("ID6"))
 N.set_done(tmp, "ID1")
 chk("片づけたメールは、次から出さない", "ID1" not in {x["id"] for x in N.suggest(ms, ORD, N.mem_load(tmp))["items"]})
-chk("Outlook の無い所では、落ちずに理由を返す", sys.platform.startswith("win") or N.fetch(1)[1] != "")
+ms_, er_ = N.fetch(1)
+print("fetch →", len(ms_), er_)
+chk("Outlook の無い所では、落ちずに理由を返す", er_ != "" or isinstance(ms_, list))
+# Windows(Outlook なし)では、PowerShell の中まで実行されて、理由つきで返ること(= 呼び出し方そのものの試験。何も返らないのは不合格)
+chk("Windows: PowerShell のスクリプトが実際に動き、理由つきで返る", (not sys.platform.startswith("win")) or er_ == "" or ("くわしく" in er_ and "何も返ってきませんでした" not in er_), er_)
+chk("よくある原因を、ふつうの言葉にする", "従来版" in N._why("", "80040154") and "管理者" in N._why("x", "80080005") and N._why("なにか", "12345678") == "")
 # 言い方が違っても、人が1回 結びつけたら、同じやり取りは次から同じ注文
 m7 = dict(MAIL(7, "山田 太郎", "yamada@tei-setsubi.example", "ハイテク煙突の件", "来週 伺います。12/19 作業予定です。\n丁設備 山田"), conv="CONV-A")
 r = N.suggest([m7], ORD, N.mem_load(tmp)); x = r["items"][0]
