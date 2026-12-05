@@ -16,15 +16,15 @@ def doc(title, items, scan=False, dpi=170):
     p.insert_text((420,y+54),"消費税",fontname="japan",fontsize=10); p.insert_text((480,y+54),f"{int(tot*0.1):,}",fontname="helv",fontsize=10)
     p.insert_text((420,y+74),"合計",fontname="japan",fontsize=10); p.insert_text((480,y+74),f"{int(tot*1.1):,}",fontname="helv",fontsize=10)
     return p.get_pixmap(dpi=dpi).tobytes("png") if scan else d.tobytes()
-cust=[(1,"国際チャート チャート紙 B9565AW-T 10冊入",1,"箱",15800,"納期約20日"),(2,"ペン先 XYZ-100A 5本入",2,"箱",3000,"在庫あり"),(3,"インク QRS-777 黒",4,"本",800,"在庫あり")]
-supp=[(1,"国際チャート 記録紙 10冊入 (型番 B9565AW-T)",1,"箱",12000,"約20日"),(2,"ペン先 XYZ-100B 5本入",2,"箱",2200,"在庫あり")]
+cust=[(1,"テストチャート チャート紙 B1234AW-T 10冊入",1,"箱",10000,"納期約20日"),(2,"ペン先 XYZ-100A 5本入",2,"箱",3000,"在庫あり"),(3,"インク QRS-777 黒",4,"本",800,"在庫あり")]
+supp=[(1,"テストチャート 記録紙 10冊入 (型番 B1234AW-T)",1,"箱",8000,"約20日"),(2,"ペン先 XYZ-100B 5本入",2,"箱",2200,"在庫あり")]
 base='/tmp/crash2/real/slot1'
 for kind in ("text","scan"):
     root=f"{base}_{kind}"
     for r in ("客先見積","仕入先見積"): os.makedirs(f"{root}/{r}",exist_ok=True)
     ext="png" if kind=="scan" else "pdf"
-    open(f"{root}/客先見積/国際チャート お見積り.{ext}","wb").write(doc("御見積書",cust,kind=="scan"))
-    open(f"{root}/仕入先見積/国際チャート B9565AW-T 御見積書.{ext}","wb").write(doc("お見積書",supp,kind=="scan"))
+    open(f"{root}/客先見積/テストチャート お見積り.{ext}","wb").write(doc("御見積書",cust,kind=="scan"))
+    open(f"{root}/仕入先見積/テストチャート B1234AW-T 御見積書.{ext}","wb").write(doc("お見積書",supp,kind=="scan"))
     v=C.run_vendor(root,workers=2,name="A社",mode="qq")
     p=v["pairs"][0]
     print(f"=== {kind}: 組={p['why']} / 比べた項目={p['compared']}")

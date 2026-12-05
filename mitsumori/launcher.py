@@ -16,23 +16,16 @@ def _is_ascii(p):
 
 def _ascii_copy_of(src):
     """Tesseract は、日本語の名前の場所に置くと、動かない(Windows)。英数字だけの場所に、コピーして使う。
-    初回だけコピーし、2回目からは、コピー済みを使う(アプリが、日本語の名前のフォルダや、日本語のユーザー名の下にあっても、動くように)"""
-    import shutil
-    for base in (os.environ.get("PUBLIC"), os.environ.get("ProgramData"), r"C:\Users\Public", r"C:\ProgramData"):
-        try:
-            if not base or not _is_ascii(base) or not os.path.isdir(base): continue
-            dst = os.path.join(base, "mitsumori_check_tess")
-            stamp = os.path.join(dst, "stamp.txt")
-            sig = str(os.path.getsize(os.path.join(src, "tesseract.exe")))
-            ok = os.path.exists(stamp) and open(stamp).read() == sig and os.path.exists(os.path.join(dst, "tesseract.exe"))
-            if not ok:
-                shutil.rmtree(dst, ignore_errors=True)
-                shutil.copytree(src, dst)
-                open(stamp, "w").write(sig)
-            return dst
-        except Exception:
-            continue
-    return None
+    コピー先は、毎回 新しく作る『自分だけが触れるフォルダ』(privdir)。共有の場所に置きっぱなしにすると、
+    同じパソコンの別の人が、偽物の tesseract.exe に すり替えられるため(2026-12-05 点検で直した)"""
+    import shutil, privdir
+    d = privdir.make("mitsumori_tess_")
+    if not d:
+        return None
+    try:
+        dst = os.path.join(d, "t"); shutil.copytree(src, dst); return dst
+    except Exception:
+        return None
 
 
 # 同梱した Tesseract があれば、それを使う(置き場所が日本語の名前なら、英数字だけの場所に、コピーして使う)

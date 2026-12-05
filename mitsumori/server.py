@@ -72,6 +72,12 @@ def sh_skip():
     except Exception: return []
 
 
+def _need(ok):
+    """入力の検査(assert は、最適化で消えることがあるので使わない)"""
+    if not ok:
+        raise ValueError("指定が正しくありません")
+
+
 def safe_name(n):
     n = os.path.basename(n.replace("\\", "/"))
     n = re.sub(r'[<>:"|?*\x00-\x1f]', "_", n).strip(" .")
@@ -345,7 +351,7 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path == "/api/upload":
                 mode = _mode(q); i, role = int(q["slot"]), q["role"]
-                assert 1 <= i <= NSLOT and role in MODES[mode]
+                _need(1 <= i <= NSLOT and role in MODES[mode])
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください(止まっているときは「中止」を押してください)"})
                 name = safe_name(q.get("name", "file")); ext = os.path.splitext(name)[1].lower()
                 if ext == ".zip" and mode == "sh" and role == "請求書":   # 請求書は、zip のまま入れられる(中の PDF・画像を、出して入れる)
@@ -384,13 +390,13 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/remove":
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください"})
                 mode = _mode(q); i, role = int(q["slot"]), q["role"]
-                assert 1 <= i <= NSLOT and role in MODES[mode]
+                _need(1 <= i <= NSLOT and role in MODES[mode])
                 p = os.path.join(slot_dir(i, role), safe_name(q["name"]))
                 if os.path.exists(p): os.remove(p)
                 JOB.update(status="idle", result=None) if JOB["status"] != "running" else None
                 return self._send(200, {"ok": True})
             if u.path == "/api/name":
-                mode = _mode(q); i = int(q["slot"]); assert 1 <= i <= NSLOT
+                mode = _mode(q); i = int(q["slot"]); _need(1 <= i <= NSLOT)
                 NAMES[mode][i] = (q.get("name") or NAMES[mode][i])[:20]; return self._send(200, {"ok": True})
             if u.path == "/api/run":
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です"})
@@ -401,7 +407,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if u.path == "/api/move":   # 見積⇔発注の枠に入れた「見積同士」の書類を、見積⇔見積の枠へ移す(見積の枠→客先見積 / 発注の枠→仕入先見積)
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください"})
-                i = int(q["slot"]); assert 1 <= i <= NSLOT
+                i = int(q["slot"]); _need(1 <= i <= NSLOT)
                 for a, b in (("見積", "客先見積"), ("発注", "仕入先見積")):
                     src, dst = slot_dir(i, a), slot_dir(i, b)
                     if not os.path.isdir(src): continue
@@ -519,7 +525,7 @@ class H(BaseHTTPRequestHandler):
                 mode = _mode(q)
                 slots = [int(q["slot"])] if "slot" in q else list(range(1, NSLOT + 1))
                 for i in slots:
-                    assert 1 <= i <= NSLOT
+                    _need(1 <= i <= NSLOT)
                     for r in MODES[mode]: shutil.rmtree(slot_dir(i, r), ignore_errors=True)
                     if mode == "nr":
                         try: os.remove(os.path.join(slot_dir(i, mode="nr"), "_mail.json"))

@@ -420,7 +420,7 @@ def _read_answers(path, g_doc, doc=False):
         model = nf(c("model"))
         if not model: continue
         ono_ = re.sub(r"\.0$", "", nf(c("ono")))
-        if re.fullmatch(r"\d{2,4}", ono_):                 # 注番の列には頭の番号(559)だけ。本体(1566661)は、別の列にある
+        if re.fullmatch(r"\d{2,4}", ono_):                 # 注番の列には頭の番号(559)だけ。本体(1000001)は、別の列にある
             body = next((re.sub(r"\.0$", "", nf(v)) for v in r if re.fullmatch(r"\d{7}(\.0)?", nf(v))), "")
             if body: ono_ = f"{ono_}-{body}"
         a_d, a_s = (_doc_date if doc else parse_date)(c("ans")); st = nf(c("st"))

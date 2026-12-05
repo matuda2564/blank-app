@@ -16,7 +16,7 @@ def make_kyo3(path, items=None):
     for i, (on, nm, q, p) in enumerate(items, 1):
         T((125, y), on, f="helv"); T((225, y), "001", f="helv"); T((330, y), nm, 7); T((600, y), "-", f="helv")
         R(805, sp(f"{p*q:,.2f}"), y)
-        T((20, y + 10), str(i), f="helv"); T((128, y + 10), "50", f="helv"); T((160, y + 10), "46A", f="helv"); T((225, y + 10), "K3163", f="helv")
+        T((20, y + 10), str(i), f="helv"); T((128, y + 10), "50", f="helv"); T((160, y + 10), "46A", f="helv"); T((225, y + 10), "K9999", f="helv")
         T((265, y + 10), "2026/11/06", f="helv"); T((305, y + 10), "2026/11/09", f="helv")
         R(462, sp(f"{q:.3f}"), y + 10); T((477, y + 10), "PC"); R(530, sp(f"{q:.3f}"), y + 10); R(585, sp(f"{p:,.5f}"), y + 10); T((595, y + 10), "A", f="helv"); T((622, y + 10), "10%", f="helv")
         R(805, sp(f"{p*q*0.1:,.2f}"), y + 10)

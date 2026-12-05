@@ -11,9 +11,9 @@ v = C.run_vendor(os.path.join(tmp, "K"), workers=1, name="K", mode="ks")
 res = {r["model"].split()[0]: r for p in v["pairs"] for r in p["results"]}
 assert len(res) == 13, len(res)
 ok = [k for k, r in res.items() if r["status"] == "OK"]; assert len(ok) == 9, ok
-assert "単価" in res["10077473640"]["msg"] and "185,000" in res["10077473640"]["msg"]
-assert "個数" in res["10076774752"]["msg"]
-assert res["10077999999"]["status"] == "DIFF" and res["10077661889"]["status"] == "DIFF"
+assert "単価" in res["10070100013"]["msg"] and "185,000" in res["10070100013"]["msg"]
+assert "個数" in res["10070100018"]["msg"]
+assert res["10077999999"]["status"] == "DIFF" and res["10070100016"]["status"] == "DIFF"
 shutil.rmtree(tmp, ignore_errors=True)
 print("ks_rows_test OK")
 
@@ -25,7 +25,7 @@ assert [t for t, *_ in m] == ["10.000", "5,600.00000"], m
 class _S:  # 割り当てが、ずれた行の置き直し
     pass
 row = {"qty": 56000, "price": 5600, "amount": None, "problems": []}
-ks_rows._fix_by_arith(row, [("10077554560", 0, 1, 0, 1), ("10.000", 0, 1, 0, 1), ("5,600.00000", 0, 1, 0, 1), ("56,000.00", 0, 1, 0, 1), ("5,600.00", 0, 1, 0, 1)])
+ks_rows._fix_by_arith(row, [("10070100098", 0, 1, 0, 1), ("10.000", 0, 1, 0, 1), ("5,600.00000", 0, 1, 0, 1), ("56,000.00", 0, 1, 0, 1), ("5,600.00", 0, 1, 0, 1)])
 assert (row["qty"], row["price"], row["amount"]) == (10, 5600, 56000), row
 print("ks_rows spaced OK")
 
@@ -37,7 +37,7 @@ gen_ks.make_ours(os.path.join(tmp, "K", "自社請求書", "請求書.pdf")); ge
 v = C.run_vendor(os.path.join(tmp, "K"), workers=1, name="K", mode="ks")
 res = {r["model"].split()[0]: r for p in v["pairs"] for r in p["results"]}
 ok = [k for k, r in res.items() if r["status"] == "OK"]; assert len(ok) == 9, (len(ok), {k: r["status"] for k, r in res.items()})
-assert "単価" in res["10077473640"]["msg"] and "個数" in res["10076774752"]["msg"]
+assert "単価" in res["10070100013"]["msg"] and "個数" in res["10070100018"]["msg"]
 shutil.rmtree(tmp, ignore_errors=True)
 print("ks_rows spaced e2e OK")
 
@@ -50,7 +50,7 @@ gen_ks.make_ours(os.path.join(tmp, "K", "自社請求書", "請求書.pdf")); ge
 pg = fitz.open(os.path.join(tmp, "K", "自社請求書", "請求書.pdf")); page = pg[0]
 y = 222 + 22 * 12 + 4
 for k, nm in enumerate(("IDEC 押ボタンスイッチ HW1B-M110G", "IDEC ランプ HW1P-1QMPW")):
-    page.insert_text((50, y), "11/11", fontname="helv", fontsize=9); page.insert_text((100, y), "10076598393", fontname="helv", fontsize=9)
+    page.insert_text((50, y), "11/11", fontname="helv", fontsize=9); page.insert_text((100, y), "10070100099", fontname="helv", fontsize=9)
     page.insert_text((210, y), nm, fontname="helv", fontsize=8); page.insert_text((388, y), "1", fontname="helv", fontsize=9)
     page.insert_text((470 - fitz.get_text_length("0", "helv", 9), y), "0", fontname="helv", fontsize=9); page.insert_text((535 - fitz.get_text_length("0", "helv", 9), y), "0", fontname="helv", fontsize=9); y += 22
 pg.save(os.path.join(tmp, "K", "自社請求書", "請求書2.pdf")); pg.close(); os.remove(os.path.join(tmp, "K", "自社請求書", "請求書.pdf")); os.rename(os.path.join(tmp, "K", "自社請求書", "請求書2.pdf"), os.path.join(tmp, "K", "自社請求書", "請求書.pdf"))

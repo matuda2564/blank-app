@@ -94,19 +94,25 @@ class Cancelled(Exception):
     """利用者が「中止」を押した"""
 
 
+_SAFE_TMP = []
+
+
 def safe_tmp_dir():
-    """一時ファイルを置く場所。ユーザー名が日本語だと、Tesseractが、画像を開けないことがあるので、英数字だけの場所を選ぶ"""
+    """一時ファイルを置く場所。ユーザー名が日本語だと、Tesseractが、画像を開けないことがあるので、英数字だけの場所を選ぶ。
+    自分の一時フォルダが日本語なら、共有の場所に『自分だけが触れるフォルダ』(privdir)を作って使う
+    (書類の画像を、同じパソコンの別の人に見られないように。2026-12-05 点検で直した)"""
     t = tempfile.gettempdir()
+    if t.isascii():
+        return t
+    if _SAFE_TMP and os.path.isdir(_SAFE_TMP[0]):
+        return _SAFE_TMP[0]
     try:
-        t.encode("ascii"); return t
-    except UnicodeEncodeError:
-        pass
-    for c in (os.environ.get("PUBLIC"), os.environ.get("ProgramData"), "C:\\Users\\Public", "C:\\ProgramData", "/tmp"):
-        try:
-            if c and c.encode("ascii") and os.path.isdir(c):
-                d = os.path.join(c, "mitsumori_check_tmp"); os.makedirs(d, exist_ok=True); return d
-        except Exception:
-            continue
+        import privdir
+        d = privdir.make("mitsumori_tmp_")
+    except Exception:
+        d = None
+    if d:
+        _SAFE_TMP[:] = [d]; return d
     return t
 
 
