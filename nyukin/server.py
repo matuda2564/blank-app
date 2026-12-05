@@ -125,6 +125,13 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def _guard(self):
+        """守りの検査。①宛先(Host)が自分のパソコン向けか ②他のサイトから来た要求(Origin)でないか ③合言葉があるか(見積アプリと同じ)"""
+        pn = self.server.server_address[1]
+        if (self.headers.get("Host") or "").lower() not in (f"127.0.0.1:{pn}", f"localhost:{pn}"):
+            self._send(403, {"error": "宛先が違います"}); return False
+        org = self.headers.get("Origin")
+        if org and org not in (f"http://127.0.0.1:{pn}", f"http://localhost:{pn}"):
+            self._send(403, {"error": "他のサイトからの操作は受け付けません"}); return False
         u = urllib.parse.urlparse(self.path)
         tok = self.headers.get("X-NK-Token") or dict(urllib.parse.parse_qsl(u.query)).get("t")
         if not tok or not secrets.compare_digest(tok, TOKEN):

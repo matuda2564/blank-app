@@ -51,7 +51,9 @@ tr.ng td{background:#fff3f3}.tot{display:flex;gap:22px;flex-wrap:wrap;margin:8px
 <div id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
-const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// onclick などの中の「JSの文字列」に、外から来た文字(メールの差出人・ファイル名など)を入れるときは、必ず これを使う(' で文字列を抜け出させない)
+const jsq=s=>esc(JSON.stringify(String(s==null?'':s)));
 const TK=new URLSearchParams(location.search).get('t')||'';
 async function api(p,o){o=Object.assign({},o);o.headers=Object.assign({'X-NK-Token':TK},o.headers||{});const r=await fetch(p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
 function toast(m){const d=$('toast');d.textContent=m;d.style.display='block';clearTimeout(d._t);d._t=setTimeout(()=>d.style.display='none',2600)}
@@ -61,7 +63,7 @@ let ST=null,RES=null;
 async function refresh(){try{ST=await api('/api/state');render()}catch(e){}}
 function render(){
  $('ver').textContent=ST.version;const run=ST.job.status==='running';
- $('files').innerHTML=ST.files.map(f=>`<div><span>📄 ${esc(f)}</span><button class="sm" ${run?'disabled':''} onclick="rm(decodeURIComponent('${encodeURIComponent(f)}'))">✕ 外す</button></div>`).join('');
+ $('files').innerHTML=ST.files.map(f=>`<div><span>📄 ${esc(f)}</span><button class="sm" ${run?'disabled':''} onclick="rm(${jsq(f)})">✕ 外す</button></div>`).join('');
  $('load').disabled=run||!ST.files.length;$('cancel').hidden=!run;$('pbar').hidden=!run;
  if(run){const p=ST.job.total?Math.round(100*ST.job.done/ST.job.total):0;$('pfill').style.width=p+'%';$('pmsg').textContent=(ST.job.msg||'読み込み中…')+`(${p}%・${ST.job.sec}秒)`}else $('pmsg').textContent='';
  const docs=ST.docs;let h='';
@@ -101,7 +103,7 @@ $('go').onclick=search;$('q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault
 async function search(){const q=$('q').value.trim();if(!q)return;try{RES=await api('/api/search?q='+encodeURIComponent(q));RES.sel=new Set(RES.groups.map(g=>g.id));showRes()}catch(e){toast(e.message)}}
 function colsUi(d){
  const C=d.csv,hs=C.headers,cs=C.cols,roles=[['date','日付'],['desc','名義(お客さんの名前)'],['in','入金'],['out','出金'],['bal','残高']];
- const sel=(k,lab)=>`<label style="margin-right:12px">${lab}: <select onchange="recol('${encodeURIComponent(d.name)}')" data-k="${k}"><option value="-1" ${cs[k]==null?'selected':''}>(なし)</option>${hs.map((x,i)=>`<option value="${i}" ${cs[k]===i?'selected':''}>${esc(x||((i+1)+'列目'))}</option>`).join('')}</select></label>`;
+ const sel=(k,lab)=>`<label style="margin-right:12px">${lab}: <select onchange="recol(${jsq(encodeURIComponent(d.name))})" data-k="${k}"><option value="-1" ${cs[k]==null?'selected':''}>(なし)</option>${hs.map((x,i)=>`<option value="${i}" ${cs[k]===i?'selected':''}>${esc(x||((i+1)+'列目'))}</option>`).join('')}</select></label>`;
  return `<details class="small" style="margin:4px 0" ${C.guessed||cs.desc==null?'open':''}><summary>列の割り当て(どの列を、何として読んだか)</summary><div style="margin:4px 0">${roles.map(r=>sel(r[0],r[1])).join('')}</div></details>`}
 async function recol(name){
  const el=[...document.querySelectorAll('select[data-k]')].filter(x=>x.getAttribute('onchange').includes(name));const q=['name='+name];
@@ -119,7 +121,7 @@ function list(){
  if(ng)h+=`<div class="warn">残高が合わない行が ${ng}行 含まれています(赤い行)。読み取りが間違っているかもしれません。<b>元のページを見て、確認してください</b>。</div>`;
  h+=`<div style="margin:6px 0"><button class="pri" onclick="cpList()">一覧をコピー(Excelに貼れます)</button> <button onclick="cpTot()">合計だけコピー</button></div>`;
  h+='<table><tr><th>日付</th><th>名義</th><th>入金</th><th>出金</th><th>検算</th><th>元のページ</th></tr>';
- R.forEach((r,i)=>{h+=`<tr class="${r.chk==='ng'?'ng':''}"><td>${r.date}</td><td>${esc(r.desc)}</td><td class="n">${yen(r.in)}</td><td class="n">${yen(r.out)}</td><td>${r.chk==='ok'?'○':r.chk==='ng'?'✕ 合わない':'−'}</td><td>${r.page?`<button class="sm" onclick="showPage(${r.doc},${r.i},${r.page})">${r.page}ページを見る</button>`:`<button class="sm" onclick="toast(${JSON.stringify('CSVの元の行: '+(r.raw||'')).replace(/"/g,'&quot;')})">元の行を見る</button>`}</td></tr>`});
+ R.forEach((r,i)=>{h+=`<tr class="${r.chk==='ng'?'ng':''}"><td>${r.date}</td><td>${esc(r.desc)}</td><td class="n">${yen(r.in)}</td><td class="n">${yen(r.out)}</td><td>${r.chk==='ok'?'○':r.chk==='ng'?'✕ 合わない':'−'}</td><td>${r.page?`<button class="sm" onclick="showPage(${r.doc},${r.i},${r.page})">${r.page}ページを見る</button>`:`<button class="sm" onclick="toast(${jsq('CSVの元の行: '+(r.raw||''))})">元の行を見る</button>`}</td></tr>`});
  $('list').innerHTML=h+'</table>'}
 function cpList(){const R=pick();const tin=R.reduce((a,r)=>a+(r.in||0),0),tout=R.reduce((a,r)=>a+(r.out||0),0);
  const t=['日付\t名義\t入金\t出金'].concat(R.map(r=>[r.date,r.desc,r.in==null?'':r.in,r.out==null?'':r.out].join('\t'))).concat([`合計\t${R.length}件\t${tin}\t${tout}`]).join('\n');copyTxt(t,`${R.length}行と合計をコピーしました(Excelに貼れます)`)}
@@ -147,7 +149,7 @@ function showBatch(){
  const short=B.customers.filter(c=>c.short&&c.count);if(short.length)h+=`<div class="warn">名前が短いお客さん(${short.map(c=>esc(c.name)).join('、')})は、別の人も拾っていないか、名義を見て確認してください。</div>`;
  h+=`<div style="margin:6px 0"><button class="pri" onclick="cpBatch()">一覧をコピー(Excelに貼れます)</button> <button class="pri" onclick="saveCsv()">CSVで保存(デスクトップへ)</button> <button onclick="cpBatchTot()">お客さん別の合計だけコピー</button></div>`;
  h+='<table><tr><th>お客さん</th><th>件数</th><th>入金の合計</th><th>出金の合計</th></tr>'+B.customers.map(c=>`<tr><td>${esc(c.name)}</td><td class="n">${c.count}</td><td class="n">${yen(c.in)}</td><td class="n">${yen(c.out)}</td></tr>`).join('')+'</table>';
- h+=B.customers.filter(c=>c.count).map(c=>`<details style="margin:8px 0" ${B.customers.length<=3?'open':''}><summary><b>${esc(c.name)}</b> <span class="small">${c.count}件・入金 ${yen(c.in)}円${c.out?`・出金 ${yen(c.out)}円`:''}${c.variants.length?`(名義: ${c.variants.slice(0,3).map(esc).join(' / ')})`:''}</span></summary><table><tr><th>日付</th><th>名義</th><th>入金</th><th>出金</th><th>検算</th><th>元</th></tr>${c.rows.map(r=>`<tr class="${r.chk==='ng'?'ng':''}"><td>${r.date}</td><td>${esc(r.desc)}</td><td class="n">${yen(r.in)}</td><td class="n">${yen(r.out)}</td><td>${r.chk==='ok'?'○':r.chk==='ng'?'✕':'−'}</td><td>${r.page?`<button class="sm" onclick="showPage2(${r.doc},${r.page},'${(r.box||[]).join(',')}')">${r.page}ページ</button>`:`<button class="sm" onclick="toast('CSVの元の行: '+decodeURIComponent('${encodeURIComponent(r.raw||'')}'))">行</button>`}</td></tr>`).join('')}</table></details>`).join('');
+ h+=B.customers.filter(c=>c.count).map(c=>`<details style="margin:8px 0" ${B.customers.length<=3?'open':''}><summary><b>${esc(c.name)}</b> <span class="small">${c.count}件・入金 ${yen(c.in)}円${c.out?`・出金 ${yen(c.out)}円`:''}${c.variants.length?`(名義: ${c.variants.slice(0,3).map(esc).join(' / ')})`:''}</span></summary><table><tr><th>日付</th><th>名義</th><th>入金</th><th>出金</th><th>検算</th><th>元</th></tr>${c.rows.map(r=>`<tr class="${r.chk==='ng'?'ng':''}"><td>${r.date}</td><td>${esc(r.desc)}</td><td class="n">${yen(r.in)}</td><td class="n">${yen(r.out)}</td><td>${r.chk==='ok'?'○':r.chk==='ng'?'✕':'−'}</td><td>${r.page?`<button class="sm" onclick="showPage2(${r.doc},${r.page},'${(r.box||[]).join(',')}')">${r.page}ページ</button>`:`<button class="sm" onclick="toast(${jsq('CSVの元の行: '+(r.raw||''))})">行</button>`}</td></tr>`).join('')}</table></details>`).join('');
  $('bres').innerHTML=h}
 function showPage2(doc,p,box){const d=ST.docs[doc];$('vt').textContent=`${d.name}・${p}ページ(赤い枠が、この行)`;$('vi').src='/api/page?doc='+doc+'&p='+p+'&t='+encodeURIComponent(TK)+'&box='+encodeURIComponent(box||'');$('vw').hidden=false}
 function cpBatch(){const B=BR,L=['お客さん\t日付\t名義\t入金\t出金'];B.customers.forEach(c=>{c.rows.forEach(r=>L.push([c.name,r.date,r.desc,r.in==null?'':r.in,r.out==null?'':r.out].join('\t')));L.push([c.name+' 合計',c.count+'件','',c.in,c.out].join('\t'))});L.push(['全体(重複なし)',B.count+'件','',B.in,B.out].join('\t'));copyTxt(L.join('\n'),`${B.count}件と合計をコピーしました(Excelに貼れます)`)}
