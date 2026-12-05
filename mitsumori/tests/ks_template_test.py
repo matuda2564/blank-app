@@ -19,13 +19,13 @@ try:
     assert any(n.startswith("OK:") for n in d.ks_notes), d.ks_notes
     assert ks_rows.read_check(d, rows)[0] == "ok"
     assert [r["kno"] for r in rows] == list(range(1, len(rows) + 1))
-    assert rows[0]["name"].startswith("膜厚測定機") and rows[0]["qty"] == 1 and rows[0]["price"] == 120000 and rows[0]["amount"] == 120000, rows[0]
+    assert rows[0]["name"].startswith("測定機A") and rows[0]["qty"] == 1 and rows[0]["price"] == 120000 and rows[0]["amount"] == 120000, rows[0]
     # 2) 個単 H(100個あたり): 2件目の下段の、単価を100倍・個単を H にしても、同じ金額として読める
     import copy
     L2 = copy.deepcopy([L for L in d.lines if L.get("toks") and "y0" in L])
     lo = [L for L in L2 if L["toks"] and L["toks"][0][0] == "2" and len(L["toks"]) >= 9][0]
     tk = list(lo["toks"]); ia = max(i for i, t in enumerate(tk) if t[0] == "A"); tk[ia] = ("H",) + tuple(tk[ia][1:])
-    tk[ia - 3:ia] = [("8,000,000.00000", tk[ia - 3][1], tk[ia - 1][2])]; lo["toks"] = tk   # 見本は、単価が『101,』『500.』『00000』の3つに分かれている
+    tk[ia - 3:ia] = [("8,000,000.00000", tk[ia - 3][1], tk[ia - 1][2])]; lo["toks"] = tk   # 見本は、単価が『80,』『000.』『00000』の3つに分かれている
     rH, nH = ks_rows.kyocera_template(d, L2)
     assert rH and rH[1]["price"] == 8000000 and rH[1]["amount"] == 80000 and not rH[1]["problems"], (rH and rH[1], nH)
     # 3) 通し番号が欠ける(1ページ目の、3件目の下段を、白で消す)
