@@ -3,7 +3,7 @@ name: mitsumori_exe
 on:
   push:
     branches: [main]
-    paths: ['mitsumori/**', '.github/workflows/mitsumori_exe.yml']
+    paths: ['mitsumori/**', 'security/**', 'tools/audit_gate.py', '.github/workflows/mitsumori_exe.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,6 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
+      - name: 点検の記録があるか(記録に無いアプリは配らない・CLAUDE.md の 1.)
+        run: python tools/audit_gate.py mitsumori
       - run: pip install pyinstaller -r mitsumori/requirements.txt
       - name: Tesseract(2つ目の読み取りエンジン)を用意する
         shell: pwsh
