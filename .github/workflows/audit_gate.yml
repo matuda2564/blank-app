@@ -1,0 +1,15 @@
+name: audit_gate
+# アプリを作ったら、配る前に必ず点検する(CLAUDE.md の 1.)。点検の記録に無いアプリがあれば赤にする
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/audit_gate.py
