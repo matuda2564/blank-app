@@ -57,7 +57,9 @@ jobs:
             $h = (Get-FileHash "$t\tessdata\$f" -Algorithm SHA256).Hash
             if ($h -ne $want[$f]) { Write-Host "指紋が違う: $f $h"; exit 1 }
           }
-          Get-FileHash "$t\tesseract.exe" -Algorithm SHA256 | Format-List   # 記録のため(choco の側でも指紋を確かめている)
+          # 本体の指紋も確かめる(build-85 に入っていたものと同じ)
+          $exe = (Get-FileHash "$t\tesseract.exe" -Algorithm SHA256).Hash
+          if ($exe -ne "C66F0F12ED76F6AA455DAC97684BBC86756D6A732380BEE09122454CFDA3F420") { Write-Host "Tesseract の指紋が違う: $exe"; exit 1 }
           Get-ChildItem "$t\tessdata" | Select-Object Name, Length
           "MC_TESSERACT=$t\tesseract.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "TESSDATA_PREFIX=$t\tessdata" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
