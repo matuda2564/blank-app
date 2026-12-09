@@ -23,6 +23,7 @@ jobs:
         run: python -m pip install --require-hashes -r mitsumori/requirements.lock
       - name: 入った部品が、表のとおりか確かめる
         shell: python
+        env: { PYTHONIOENCODING: "utf-8" }   # 日本語を表示するため(既定の文字コードでは落ちる)
         run: |
           import re, sys
           from importlib.metadata import version, PackageNotFoundError
