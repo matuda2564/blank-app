@@ -4,28 +4,62 @@ on:
   push:
     branches: [main]
     paths: ['mitsumori/**', 'security/**', 'tools/audit_gate.py', '.github/workflows/mitsumori_exe.yml']
+  pull_request:   # PR の段階でも組み立てと試験を通す(配る場所に置くのは main だけ)
+    paths: ['mitsumori/**', 'security/**', 'tools/audit_gate.py', '.github/workflows/mitsumori_exe.yml']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read   # 組み立てる側には書き込みの鍵を渡さない(配る係だけが書ける)
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2025   # 「いちばん新しい Windows」ではなく、版を決めて使う
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0(版を名前でなく中身の指紋で固定)
         with: { persist-credentials: false }   # 書き込みできる鍵を .git に残さない(あとで入れる部品から読まれないように)
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with: { python-version: '3.12.10' }   # 小さい版まで固定
       - name: 点検の記録があるか(記録に無いアプリは配らない・CLAUDE.md の 1.)
         run: python tools/audit_gate.py mitsumori
-      - run: pip install pyinstaller -r mitsumori/requirements.txt
+      - name: 部品を入れる(版と指紋を mitsumori/requirements.lock で固定。指紋が違えば止まる)
+        run: |
+          python -m pip install --require-hashes -r mitsumori/requirements-build.lock
+          python -m pip install --require-hashes --no-build-isolation -r mitsumori/requirements.lock
+      - name: 入った部品が、表のとおりか確かめる
+        shell: python
+        env: { PYTHONIOENCODING: "utf-8" }   # 日本語を表示するため(既定の文字コードでは落ちる)
+        run: |
+          import re, sys
+          from importlib.metadata import version, PackageNotFoundError
+          bad = []
+          for m in re.finditer(r"^([A-Za-z0-9_.-]+)==(\S+)", open("mitsumori/requirements.lock", encoding="utf-8").read(), re.M):
+              n, v = m.group(1), m.group(2)
+              try:
+                  got = version(n)
+              except PackageNotFoundError:
+                  got = None
+              print(("OK  " if got == v else "NG  ") + f"{n} 表={v} 入った={got}")
+              if got != v:
+                  bad.append(n)
+          sys.exit(1 if bad else 0)
       - name: Tesseract(2つ目の読み取りエンジン)を用意する
         shell: pwsh
         run: |
-          choco install tesseract -y --no-progress
+          choco install tesseract --version 5.5.3.20260724 -y --no-progress   # 版を固定(build-85 と同じ)
           $t = "C:\Program Files\Tesseract-OCR"
-          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/jpn.traineddata" -OutFile "$t\tessdata\jpn.traineddata"
-          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/jpn_vert.traineddata" -OutFile "$t\tessdata\jpn_vert.traineddata"
-          Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/main/osd.traineddata" -OutFile "$t\tessdata\osd.traineddata"
+          # 日本語の辞書は、取ってくる場所を「main」ではなく決まった版(コミット)にして、指紋も確かめる
+          $rev = "87416418657359cb625c412a48b6e1d6d41c29bd"
+          $want = @{
+            "jpn.traineddata"      = "1F5DE9236D2E85F5FDF4B3C500F2D4926F8D9449F28F5394472D9E8D83B91B4D"
+            "jpn_vert.traineddata" = "BF1E2640954691797E2DC14F38533E601B59EE37958698AE0F0B81DC6F09C71B"
+            "osd.traineddata"      = "9CF5D576FCC47564F11265841E5CA839001E7E6F38FF7F7AACF46D15A96B00FF"
+          }
+          foreach ($f in $want.Keys) {
+            Invoke-WebRequest -Uri "https://github.com/tesseract-ocr/tessdata_fast/raw/$rev/$f" -OutFile "$t\tessdata\$f"
+            $h = (Get-FileHash "$t\tessdata\$f" -Algorithm SHA256).Hash
+            if ($h -ne $want[$f]) { Write-Host "指紋が違う: $f $h"; exit 1 }
+          }
+          # 本体の指紋も確かめる(build-85 に入っていたものと同じ)
+          $exe = (Get-FileHash "$t\tesseract.exe" -Algorithm SHA256).Hash
+          if ($exe -ne "C66F0F12ED76F6AA455DAC97684BBC86756D6A732380BEE09122454CFDA3F420") { Write-Host "Tesseract の指紋が違う: $exe"; exit 1 }
           Get-ChildItem "$t\tessdata" | Select-Object Name, Length
           "MC_TESSERACT=$t\tesseract.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "TESSDATA_PREFIX=$t\tessdata" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -95,12 +129,26 @@ jobs:
           Copy-Item mitsumori/README.md dist\MitsumoriCheck\README.md
           Compress-Archive -Path dist\MitsumoriCheck -DestinationPath MitsumoriCheck_win.zip
           Get-Item MitsumoriCheck_win.zip | Select-Object Name, Length
-      - name: ダウンロードできる場所に置く(main からだけ。zip の SHA256 を説明に書く=受け取った人が、すり替えを確かめられる)
-        if: github.ref == 'refs/heads/main'
-        shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          # main で作った物だけが本番の名前。PR で作った物は試作の名前にして、3日で消える
+          name: ${{ github.ref == 'refs/heads/main' && 'MitsumoriCheck_win' || 'MitsumoriCheck_win_PR_trial' }}
+          path: MitsumoriCheck_win.zip
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 3 }}
+  release:
+    # ダウンロードできる場所に置く係(main からだけ)。書き込みの鍵はこの係だけが持つ
+    # zip の SHA256 を説明に書く=受け取った人が、すり替えを確かめられる
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { name: MitsumoriCheck_win }
+      - name: ダウンロードできる場所に置く
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
         run: |
           H=$(sha256sum MitsumoriCheck_win.zip | cut -d' ' -f1)
           gh release create "build-${{ github.run_number }}" MitsumoriCheck_win.zip --target "${{ github.sha }}" --title "見積照合 build ${{ github.run_number }}" --notes "Windows版(zipを解凍して MitsumoriCheck.exe を起動)。SHA256: $H"
-      - uses: actions/upload-artifact@v4
-        with: { name: MitsumoriCheck_win, path: MitsumoriCheck_win.zip }
+

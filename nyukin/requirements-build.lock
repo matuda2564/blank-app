@@ -1,0 +1,5 @@
+# 組み立ての道具(setuptools)を、ほかの部品より先に、指紋つきで入れる(点検 2026-12-10)。
+# PyPI に wheel が無い部品(proxy_tools)を、この道具で組み立てるため。
+# 何も指定しないと pip が指紋なしで道具を取ってくるので、--no-build-isolation と組にして使う。
+setuptools==84.2.1 \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
