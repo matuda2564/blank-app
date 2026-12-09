@@ -8,7 +8,7 @@ on:
     paths: ['mitsumori/**', 'security/**', 'tools/audit_gate.py', '.github/workflows/mitsumori_exe.yml']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read   # 組み立てる側には書き込みの鍵を渡さない(配る係だけが書ける)
 jobs:
   build:
     runs-on: windows-2025   # 「いちばん新しい Windows」ではなく、版を決めて使う
@@ -20,7 +20,9 @@ jobs:
       - name: 点検の記録があるか(記録に無いアプリは配らない・CLAUDE.md の 1.)
         run: python tools/audit_gate.py mitsumori
       - name: 部品を入れる(版と指紋を mitsumori/requirements.lock で固定。指紋が違えば止まる)
-        run: python -m pip install --require-hashes -r mitsumori/requirements.lock
+        run: |
+          python -m pip install --require-hashes -r mitsumori/requirements-build.lock
+          python -m pip install --require-hashes --no-build-isolation -r mitsumori/requirements.lock
       - name: 入った部品が、表のとおりか確かめる
         shell: python
         env: { PYTHONIOENCODING: "utf-8" }   # 日本語を表示するため(既定の文字コードでは落ちる)
@@ -125,12 +127,26 @@ jobs:
           Copy-Item mitsumori/README.md dist\MitsumoriCheck\README.md
           Compress-Archive -Path dist\MitsumoriCheck -DestinationPath MitsumoriCheck_win.zip
           Get-Item MitsumoriCheck_win.zip | Select-Object Name, Length
-      - name: ダウンロードできる場所に置く(main からだけ。zip の SHA256 を説明に書く=受け取った人が、すり替えを確かめられる)
-        if: github.ref == 'refs/heads/main'
-        shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          # main で作った物だけが本番の名前。PR で作った物は試作の名前にして、3日で消える
+          name: ${{ github.ref == 'refs/heads/main' && 'MitsumoriCheck_win' || 'MitsumoriCheck_win_PR_trial' }}
+          path: MitsumoriCheck_win.zip
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 3 }}
+  release:
+    # ダウンロードできる場所に置く係(main からだけ)。書き込みの鍵はこの係だけが持つ
+    # zip の SHA256 を説明に書く=受け取った人が、すり替えを確かめられる
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { name: MitsumoriCheck_win }
+      - name: ダウンロードできる場所に置く
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
         run: |
           H=$(sha256sum MitsumoriCheck_win.zip | cut -d' ' -f1)
           gh release create "build-${{ github.run_number }}" MitsumoriCheck_win.zip --target "${{ github.sha }}" --title "見積照合 build ${{ github.run_number }}" --notes "Windows版(zipを解凍して MitsumoriCheck.exe を起動)。SHA256: $H"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with: { name: MitsumoriCheck_win, path: MitsumoriCheck_win.zip }
+
