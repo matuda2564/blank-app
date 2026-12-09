@@ -374,8 +374,8 @@ function nrDraw(){
 }
 let IRR=null,IRV='all',IRQ='';
 const IRL={'同じ型式':['🟢','#1b7a3d'],'似た型式':['🔵','#1f5fbf'],'同じメーカー':['🟡','#a15c00'],'履歴なし':['⚪','#666']};
-function irCand(c){return `<div style="margin:2px 0"><b class="cp" onclick="cpText(this)" title="押すとコピー">${esc(c.sup)}</b> <small>${c.n}回${c.recent?`(半年以内 ${c.recent}回)`:''}${c.last?' / 最後 '+esc(c.last.replace(/-/g,'/')):''}${c.last_cost!=null?' / 前の仕入単価 '+Number(c.last_cost).toLocaleString():''}</small>${c.models&&c.models.length?`<br><small class="sub">例: ${c.models.map(esc).join('・')}</small>`:''}</div>`}
-function irTsv(items){const L=[['型式','品名','メーカー','数量','手がかり','候補1','候補2','候補3'].join('\t')];for(const it of items){const c=it.cands||[];L.push([it.model,it.name,it.maker||it.maker_guess||'',it.qty==null?'':it.qty,it.label,...[0,1,2].map(j=>c[j]?`${c[j].sup}(${c[j].n}回)`:'')].map(x=>String(x).replace(/[\t\n]/g,' ')).join('\t'))}return L.join('\n')}
+function irCand(c){const cd=String(c.sup||'').startsWith('#');return `<div style="margin:2px 0"><b class="cp" onclick="cpText(this)" title="押すとコピー">${cd?'仕入先CD '+esc(c.sup.slice(1)):esc(c.sup)}</b>${cd?'<small class="sub">(名前は未登録)</small>':''} <small>${c.n}回${c.recent?`(半年以内 ${c.recent}回)`:''}${c.last?' / 最後 '+esc(c.last.replace(/-/g,'/')):''}${c.last_cost!=null?' / 前の仕入単価 '+Number(c.last_cost).toLocaleString():''}</small>${c.models&&c.models.length?`<br><small class="sub">例: ${c.models.map(esc).join('・')}</small>`:''}</div>`}
+function irTsv(items){const L=[['型式','品名','メーカー','数量','手がかり','候補1','候補2','候補3'].join('\t')];for(const it of items){const c=it.cands||[];L.push([it.model,it.name,it.maker||it.maker_guess||'',it.qty==null?'':it.qty,it.label,...[0,1,2].map(j=>c[j]?`${String(c[j].sup).startsWith('#')?'仕入先CD '+c[j].sup.slice(1):c[j].sup}(${c[j].n}回)`:'')].map(x=>String(x).replace(/[\t\n]/g,' ')).join('\t'))}return L.join('\n')}
 function irDraw(){
  let h='';window.IRITEMS=[];const q=IRQ.trim().toLowerCase();
  for(const v of IRR||[]){const s=v.ir;if(!s)continue;
