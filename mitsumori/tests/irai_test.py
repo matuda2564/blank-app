@@ -160,7 +160,7 @@ def main():
         o4 = I.run_dir(s4, today="2026-12-09")
         assert any("形が違う" in w for w in o4["warnings"]), o4["warnings"]
         # 『納期回答』のタブの回答ファイルの名前から、仕入先CD に名前を付ける(中の注番 → 受注No → CD)。一度読んだファイルは読み直さない
-        I.SUPMAP.clear(); root5 = os.path.join(td, "w5"); s5 = os.path.join(root5, "keep_ir", "slot1"); a5 = os.path.join(root5, "keep_nr", "slot1", "納期回答")
+        I.SUPMAP.clear(); I.SUPGUESS.clear(); root5 = os.path.join(td, "w5"); s5 = os.path.join(root5, "keep_ir", "slot1"); a5 = os.path.join(root5, "keep_nr", "slot1", "納期回答")
         os.makedirs(os.path.join(s5, "発注の記録")); os.makedirs(a5)
         wcsv(os.path.join(s5, "発注の記録", "rec.csv"), [["受注No", "型番", "仕入先CD"], ["2001001", "AB1200-5LZ-01", "88"], ["2001002", "QQ-900", "88"], ["2001003", "XK-T10", "99"]])
         assert I.name_from_file("26.12.01丁商事納期回答テスト支店.pdf") == "丁商事" and I.name_from_file("20261203.csv") == ""
@@ -170,9 +170,12 @@ def main():
         assert "丁商事" in o5["sup_names"], o5["sup_names"]
         o5 = I.run_dir(s5, today="2026-12-09")["ir"]
         assert not any("回答ファイルの名前" in n for n in o5["hist"]["notes"])          # 2回目は読み直さない(覚えている)
+        wcsv(os.path.join(s5, "発注の記録", "named.csv"), [["受注No", "型番", "仕入先名", "仕入先CD"], ["2001009", "QQ-900", "丁商事株式会社", "88"]])
+        I.run_dir(s5, today="2026-12-09"); I.SUPMAP.clear(); I.SUPGUESS.clear(); I.load_store(os.path.join(root5, "keep_ir"))
+        assert I.SUPMAP["88"] == "丁商事株式会社" and "88" not in I.SUPGUESS, I.SUPMAP      # 受注検索の『仕入先名』の列が、ファイル名から推し量った名前より優先
         # 人が仕入先CD に名前を付ける画面: 一覧(多い順)と、名前を覚える・消す
         cl = I.cd_list(os.path.join(root5, "keep_ir"), today="2026-12-09")
-        assert [a["cd"] for a in cl["cds"]] == ["88", "99"] and cl["cds"][0]["name"] == "丁商事" and cl["named"] == 1, cl
+        assert [a["cd"] for a in cl["cds"]] == ["88", "99"] and cl["cds"][0]["name"] == "丁商事株式会社" and cl["named"] == 1, cl
         I.set_names(os.path.join(root5, "keep_ir"), [["99", "戊電機"], ["88", ""]]); I.SUPMAP.clear()
         cl = I.cd_list(os.path.join(root5, "keep_ir"), today="2026-12-09")
         assert {a["cd"]: a["name"] for a in cl["cds"]} == {"88": "", "99": "戊電機"}, cl

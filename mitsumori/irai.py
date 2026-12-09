@@ -33,6 +33,7 @@ HIST_COLS = {
     "prog": ("進捗", "状態"),
 }
 SKIP_PROG = ("削除", "打切", "取消", "キャンセル")   # 取り消した注文は、仕入れていないので数えない
+SUPGUESS = set()   # SUPMAP のうち、納期回答のファイル名から推し量った名前(受注検索の『仕入先名』の列が来たら、そちらで上書きする)
 SUPMAP = {}   # 仕入先CD → 名前(仕入先の一覧・名前の列がある記録から覚える。画面で付けた名前も、ここに入る)
 REQ_COLS = {
     "model": ("型番", "型式", "品番", "部品番号", "部品No", "商品コード"),
@@ -222,7 +223,7 @@ def read_history(paths, cancel=None, per=None):
                     if "\ufffd" in model or "\ufffd" in sup:
                         if not per[src].get("bad"): notes.append(f"{bn}: 文字化けした行があります({nread}行目など)。ファイルは消さずに残しました"); per[src]["bad"] = True
                         per[src]["partial"] = True
-                    if cd and sup: SUPMAP.setdefault(cd, sup)
+                    if cd and sup and (cd not in SUPMAP or cd in SUPGUESS): SUPMAP[cd] = sup; SUPGUESS.discard(cd)   # 受注検索の『仕入先名』の列は、推し量った名前より確か
                     if not sup and cd: sup = "#" + cd           # 名前が無い記録は、仕入先CD で数える(名前は、あとで一覧から付ける)
                     if not model or not sup: continue
                     if any(w in nf(c("prog")) for w in SKIP_PROG): continue
@@ -284,7 +285,7 @@ def learn_from_answers(paths, rows, cancel=None, limit=40, seen=None):
                 if cd: votes[cd] += 1; tot += 1
         if not votes: continue
         cd, v = max(votes.items(), key=lambda kv: kv[1])
-        if v >= 0.6 * tot and cd not in SUPMAP: SUPMAP[cd] = nm; n += 1
+        if v >= 0.6 * tot and cd not in SUPMAP: SUPMAP[cd] = nm; SUPGUESS.add(cd); n += 1
     return n
 
 
@@ -615,7 +616,10 @@ def load_store(base, cancel=None):
     import gzip, csv, zlib
     p = os.path.join(store_dir(base), "hist.csv.gz")
     meta = store_meta(base)
-    SUPMAP.update({str(k): str(v) for k, v in (meta.get("supmap") or {}).items()})
+    ms = {str(k): str(v) for k, v in (meta.get("supmap") or {}).items()}
+    for k, v in ms.items():                                 # このアプリの中で今わかった名前(SUPMAP)のほうが新しいので、無いものだけ足す
+        if k not in SUPMAP: SUPMAP[k] = v
+    SUPGUESS.update(str(x) for x in (meta.get("supguess") or []) if SUPMAP.get(str(x)) == ms.get(str(x)))
     rows = []
     if not os.path.exists(p): return rows
     try:
@@ -647,7 +651,7 @@ def _write_store(base, rows, meta):
         w = csv.writer(f); w.writerow(STORE_COLS)
         for r in rows: w.writerow(["" if r.get(c) is None else r.get(c) for c in STORE_COLS])
     os.replace(tmp, os.path.join(d, "hist.csv.gz"))
-    meta["supmap"] = dict(SUPMAP)
+    meta["supmap"] = dict(SUPMAP); meta["supguess"] = sorted(SUPGUESS & set(SUPMAP))
     tmp = os.path.join(d, "meta.json.tmp")
     with open(tmp, "w", encoding="utf-8") as f: json.dump(meta, f, ensure_ascii=False)
     os.replace(tmp, os.path.join(d, "meta.json"))
@@ -717,7 +721,8 @@ def set_names(base, pairs):
             if not cd: continue
             if nm: SUPMAP[cd] = nm
             else: SUPMAP.pop(cd, None)
-        meta = store_meta(base); meta["supmap"] = dict(SUPMAP)
+            SUPGUESS.discard(cd)                            # 人が付けた名前は、推し量りではない
+        meta = store_meta(base); meta["supmap"] = dict(SUPMAP); meta["supguess"] = sorted(SUPGUESS & set(SUPMAP))
         os.makedirs(store_dir(base), exist_ok=True); tmp = os.path.join(store_dir(base), "meta.json.tmp")
         with open(tmp, "w", encoding="utf-8") as f: json.dump(meta, f, ensure_ascii=False)
         os.replace(tmp, os.path.join(store_dir(base), "meta.json"))
@@ -734,7 +739,7 @@ def store_info(base):
 
 def clear_store(base):
     """帳面と、覚えた依頼先を、全部消す"""
-    shutil.rmtree(store_dir(base), ignore_errors=True)
+    shutil.rmtree(store_dir(base), ignore_errors=True); SUPGUESS.clear()
     for d in os.listdir(base) if os.path.isdir(base) else []:
         p = os.path.join(base, d, "_picks.json")
         if os.path.exists(p): os.remove(p)
@@ -840,7 +845,7 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
             if k: hn.append(f"『納期回答』のタブの回答ファイルの名前から、仕入先の名前を {k}社ぶん 付けました")
             with _LOCK:
                 meta = store_meta(base)
-                meta["supmap"] = dict(SUPMAP); meta["ans_seen"] = sorted(seen)[-2000:]
+                meta["supmap"] = dict(SUPMAP); meta["supguess"] = sorted(SUPGUESS & set(SUPMAP)); meta["ans_seen"] = sorted(seen)[-2000:]
                 os.makedirs(store_dir(base), exist_ok=True); tmp = os.path.join(store_dir(base), "meta.json.tmp")
                 with open(tmp, "w", encoding="utf-8") as f: json.dump(meta, f, ensure_ascii=False)
                 os.replace(tmp, os.path.join(store_dir(base), "meta.json"))
