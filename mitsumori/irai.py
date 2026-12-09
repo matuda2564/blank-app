@@ -686,6 +686,44 @@ def _merge(base, new, notes, today):
     return st, notes
 
 
+def cd_list(base, top=300, today=None):
+    """名前を付ける画面に出す: 仕入先CD ごとに、直近1年の回数・全部の回数・最後の日・よく買うメーカーと型式の例・いまの名前。直近1年の多い順"""
+    rows = load_store(base)
+    today = today or datetime.date.today().isoformat()
+    y1 = (datetime.date.fromisoformat(today) - datetime.timedelta(days=365)).isoformat()
+    g = {}
+    for r in rows:
+        cd = r.get("cd") or ""
+        if not cd: continue
+        a = g.setdefault(cd, {"cd": cd, "n": 0, "n1": 0, "last": "", "mk": defaultdict(int), "models": []})
+        a["n"] += 1; a["n1"] += (r.get("date") or "") >= y1
+        if (r.get("date") or "") > a["last"]: a["last"] = r["date"]
+        if r.get("maker"): a["mk"][r["maker"]] += 1
+        if len(a["models"]) < 3 and r["model"] not in a["models"]: a["models"].append(r["model"])
+    out = sorted(g.values(), key=lambda a: (-a["n1"], -a["n"]))[:top]
+    tot1 = sum(a["n1"] for a in g.values()) or 1
+    for a in out:
+        a["makers"] = [k for k, _ in sorted(a.pop("mk").items(), key=lambda kv: -kv[1])[:3]]
+        a["name"] = SUPMAP.get(a["cd"], ""); a["share"] = round(a["n1"] / tot1 * 100, 1)
+    return {"cds": out, "total": len(g), "named": sum(1 for cd in g if SUPMAP.get(cd))}
+
+
+def set_names(base, pairs):
+    """人が付けた名前(仕入先CD → 名前)を覚える。空の名前は、その CD の名前を消す"""
+    with _LOCK:
+        load_store(base)                                    # いまの名前(meta の supmap)を読み込む
+        for cd, nm in pairs:
+            cd, nm = str(cd)[:40].strip(), re.sub(r"[\x00-\x1f\x7f]", "", str(nm or ""))[:60].strip()
+            if not cd: continue
+            if nm: SUPMAP[cd] = nm
+            else: SUPMAP.pop(cd, None)
+        meta = store_meta(base); meta["supmap"] = dict(SUPMAP)
+        os.makedirs(store_dir(base), exist_ok=True); tmp = os.path.join(store_dir(base), "meta.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(meta, f, ensure_ascii=False)
+        os.replace(tmp, os.path.join(store_dir(base), "meta.json"))
+    return True
+
+
 def store_info(base):
     """画面に出す: 帳面の行数・期間・仕入先の数・最後に足した日・大きさ"""
     m = store_meta(base); p = os.path.join(store_dir(base), "hist.csv.gz")

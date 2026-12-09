@@ -170,6 +170,12 @@ def main():
         assert "丁商事" in o5["sup_names"], o5["sup_names"]
         o5 = I.run_dir(s5, today="2026-12-09")["ir"]
         assert not any("回答ファイルの名前" in n for n in o5["hist"]["notes"])          # 2回目は読み直さない(覚えている)
+        # 人が仕入先CD に名前を付ける画面: 一覧(多い順)と、名前を覚える・消す
+        cl = I.cd_list(os.path.join(root5, "keep_ir"), today="2026-12-09")
+        assert [a["cd"] for a in cl["cds"]] == ["88", "99"] and cl["cds"][0]["name"] == "丁商事" and cl["named"] == 1, cl
+        I.set_names(os.path.join(root5, "keep_ir"), [["99", "戊電機"], ["88", ""]]); I.SUPMAP.clear()
+        cl = I.cd_list(os.path.join(root5, "keep_ir"), today="2026-12-09")
+        assert {a["cd"]: a["name"] for a in cl["cds"]} == {"88": "", "99": "戊電機"}, cl
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 
