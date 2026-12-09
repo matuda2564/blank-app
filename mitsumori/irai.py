@@ -255,10 +255,21 @@ def read_history(paths, cancel=None, per=None):
 
 def name_from_file(fn):
     """納期回答のファイル名から、仕入先の名前らしい部分: 『26.12.01丁商事納期回答テスト支店.pdf』→『丁商事』(『納期』『回答』より前・頭の日付を外す)"""
-    b = nf(os.path.splitext(os.path.basename(fn))[0])
+    b = clean_name(os.path.splitext(os.path.basename(fn))[0])
+    if not re.search(r"納期|回答", b): return ""          # 『納期』『回答』の入った名前だけ(scan0042・IMG_0001 など、複合機の名前は使わない)
     b = re.split(r"納期|回答|注文|見積", b)[0]
-    b = re.sub(r"^[\d.\-_/\s年月日()]+", "", b).strip(" _-・()")
-    return b if 2 <= len(b) <= 30 and not re.fullmatch(r"[\d\W_]+", b) else ""
+    b = re.sub(r"^[\d.\-_/\s年月日()]+", "", b).strip(" _-・")
+    if b.count("(") > b.count(")"): b = b.rsplit("(", 1)[0].strip(" _-・")      # 閉じていない括弧は外す
+    b = b.lstrip("=+-@")
+    return b if 2 <= len(b) <= 30 and not re.fullmatch(r"[\d\W_]+", b) and not re.match(r"(?i)(scan|img|image|doc|fax|re_|fw_)", b) else ""
+
+
+_INVIS = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+
+
+def clean_name(s):
+    """名前に使えない文字(制御文字・幅の無い文字・文字の向きを変える文字)を外す"""
+    return _INVIS.sub("", nf(s)).strip()
 
 
 def learn_from_answers(paths, rows, cancel=None, limit=40, seen=None):
@@ -267,6 +278,7 @@ def learn_from_answers(paths, rows, cancel=None, limit=40, seen=None):
     cd_by_no = {r["no"]: r["cd"] for r in rows if r.get("no") and r.get("cd")}
     n = 0
     seen = seen if seen is not None else set()
+    t_end = time.time() + 120                               # 1回の照合で、名前を覚えるのに使う時間は 2分まで(残りは次の照合で読む)
     for p in sorted(paths, key=lambda x: -os.path.getmtime(x) if os.path.exists(x) else 0)[:limit]:
         _check(cancel)
         nm = name_from_file(p)
@@ -274,6 +286,13 @@ def learn_from_answers(paths, rows, cancel=None, limit=40, seen=None):
         try: sig = f"{os.path.basename(p)}|{os.path.getsize(p)}|{int(os.path.getmtime(p))}"
         except OSError: continue
         if sig in seen: continue                             # 一度読んだファイルは、読み直さない(FAX の読み取りは時間がかかる)
+        if time.time() > t_end: break
+        if p.lower().endswith(".pdf"):
+            try:
+                import fitz
+                with fitz.open(p) as _d:
+                    if len(_d) > 5: seen.add(sig); continue     # ページの多い PDF は、名前の手がかりにしない(回答書は1〜2ページ)
+            except Exception: seen.add(sig); continue
         seen.add(sig)
         try: ans, _ = N.read_answers(p)
         except Exception: continue
@@ -285,7 +304,9 @@ def learn_from_answers(paths, rows, cancel=None, limit=40, seen=None):
                 if cd: votes[cd] += 1; tot += 1
         if not votes: continue
         cd, v = max(votes.items(), key=lambda kv: kv[1])
-        if v >= 0.6 * tot and cd not in SUPMAP: SUPMAP[cd] = nm; SUPGUESS.add(cd); n += 1
+        taken = {supkey(x) for k, x in SUPMAP.items() if k != cd}
+        if v >= 0.6 * tot and (v >= 2 or tot == 1) and cd not in SUPMAP and supkey(nm) not in taken:   # 同じ名前が別の CD に付いていれば、付けない
+            SUPMAP[cd] = nm; SUPGUESS.add(cd); n += 1
     return n
 
 
@@ -635,8 +656,10 @@ def load_store(base, cancel=None):
                 if d["sup"].startswith("#") and SUPMAP.get(d["sup"][1:]): d["sup"] = SUPMAP[d["sup"][1:]]
                 rows.append(d)
     except Cancelled: raise
-    except (OSError, EOFError, zlib.error, UnicodeError, csv.Error):     # 帳面が壊れた・途中で切れた
+    except (gzip.BadGzipFile, EOFError, zlib.error, UnicodeError, csv.Error):     # 帳面が壊れた・途中で切れた
         rows, bad = [], True
+    except OSError as e:                                    # 一時的に開けない(ウイルス対策・同期ソフトなど): 壊れたとはみなさない。脇へ退けない
+        raise StoreError(f"発注の記録の帳面を、いま開けませんでした({type(e).__name__})。少し待って、もう一度「照合する」を押してください")
     if bad:      # 帳面の形が違う(版が変わった・壊れた): 黙って上書きしない。脇へ退けて、知らせる
         os.replace(p, p + time.strftime(".bak_%Y%m%d_%H%M%S")); raise StoreError("発注の記録の帳面の形が違う(または壊れている)ので、脇へ退けました(…/_store の .bak)。受注検索を入れ直してください")
     return rows
@@ -649,7 +672,10 @@ def _write_store(base, rows, meta):
     tmp = os.path.join(d, "hist.csv.gz.tmp")
     with gzip.open(tmp, "wt", encoding="utf-8", newline="") as f:
         w = csv.writer(f); w.writerow(STORE_COLS)
-        for r in rows: w.writerow(["" if r.get(c) is None else r.get(c) for c in STORE_COLS])
+        for r in rows:          # 名前は帳面の行に焼き付けない: 仕入先CD に名前がある行は『#CD』で書き、読むときに SUPMAP(meta)から付け直す(人が名前を直す・消すと、そのとおりに出る)
+            v = ["" if r.get(c) is None else r.get(c) for c in STORE_COLS]
+            if r.get("cd") and r["cd"] in SUPMAP: v[STORE_COLS.index("sup")] = "#" + r["cd"]
+            w.writerow(v)
     os.replace(tmp, os.path.join(d, "hist.csv.gz"))
     meta["supmap"] = dict(SUPMAP); meta["supguess"] = sorted(SUPGUESS & set(SUPMAP))
     tmp = os.path.join(d, "meta.json.tmp")
@@ -692,7 +718,7 @@ def _merge(base, new, notes, today):
 
 def cd_list(base, top=300, today=None):
     """名前を付ける画面に出す: 仕入先CD ごとに、直近1年の回数・全部の回数・最後の日・よく買うメーカーと型式の例・いまの名前。直近1年の多い順"""
-    rows = load_store(base)
+    with _LOCK: rows = load_store(base)
     today = today or datetime.date.today().isoformat()
     y1 = (datetime.date.fromisoformat(today) - datetime.timedelta(days=365)).isoformat()
     g = {}
@@ -708,7 +734,7 @@ def cd_list(base, top=300, today=None):
     tot1 = sum(a["n1"] for a in g.values()) or 1
     for a in out:
         a["makers"] = [k for k, _ in sorted(a.pop("mk").items(), key=lambda kv: -kv[1])[:3]]
-        a["name"] = SUPMAP.get(a["cd"], ""); a["share"] = round(a["n1"] / tot1 * 100, 1)
+        a["name"] = SUPMAP.get(a["cd"], ""); a["guess"] = a["cd"] in SUPGUESS; a["share"] = round(a["n1"] / tot1 * 100, 1)
     return {"cds": out, "total": len(g), "named": sum(1 for cd in g if SUPMAP.get(cd))}
 
 
@@ -717,7 +743,7 @@ def set_names(base, pairs):
     with _LOCK:
         load_store(base)                                    # いまの名前(meta の supmap)を読み込む
         for cd, nm in pairs:
-            cd, nm = str(cd)[:40].strip(), re.sub(r"[\x00-\x1f\x7f]", "", str(nm or ""))[:60].strip()
+            cd, nm = str(cd)[:40].strip(), clean_name(str(nm or ""))[:60].strip()
             if not cd: continue
             if nm: SUPMAP[cd] = nm
             else: SUPMAP.pop(cd, None)
@@ -825,7 +851,8 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
                 except OSError: pass
             else: kept.append(os.path.basename(p))
         if kept: warn.append("発注の記録のうち、全部は読めなかったファイルを、消さずに残しました: " + "・".join(kept[:10]) + "(下の『発注の記録の読み取り』に理由。直して入れ直すか、枠から外してください)")
-    try: rows = load_store(base, cancel)
+    try:
+        with _LOCK: rows = load_store(base, cancel)
     except StoreError as e: rows = []; warn.append(str(e))
     if not rows: warn.append("発注の記録がまだありません。販売管理の『受注検索』の一覧(CSV・Excel・zip)を、『発注の記録』の枠に入れてください")
     if not rp: warn.append("見積依頼(部品のリスト)が入っていません。『見積依頼』の枠に入れるか、文章を貼り付けてください")
