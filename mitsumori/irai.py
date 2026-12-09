@@ -252,6 +252,42 @@ def read_history(paths, cancel=None, per=None):
     return rows, notes
 
 
+def name_from_file(fn):
+    """納期回答のファイル名から、仕入先の名前らしい部分: 『26.12.01丁商事納期回答テスト支店.pdf』→『丁商事』(『納期』『回答』より前・頭の日付を外す)"""
+    b = nf(os.path.splitext(os.path.basename(fn))[0])
+    b = re.split(r"納期|回答|注文|見積", b)[0]
+    b = re.sub(r"^[\d.\-_/\s年月日()]+", "", b).strip(" _-・()")
+    return b if 2 <= len(b) <= 30 and not re.fullmatch(r"[\d\W_]+", b) else ""
+
+
+def learn_from_answers(paths, rows, cancel=None, limit=40, seen=None):
+    """『納期回答』のタブに入れた回答ファイル: 中の注番 → 受注No → 帳面の仕入先CD。ファイルの行の多くが同じ CD を指していれば、
+    その CD の名前を、ファイル名から付ける(名前がまだ分からない CD だけ)。→ 付けた数"""
+    cd_by_no = {r["no"]: r["cd"] for r in rows if r.get("no") and r.get("cd")}
+    n = 0
+    seen = seen if seen is not None else set()
+    for p in sorted(paths, key=lambda x: -os.path.getmtime(x) if os.path.exists(x) else 0)[:limit]:
+        _check(cancel)
+        nm = name_from_file(p)
+        if not nm: continue
+        try: sig = f"{os.path.basename(p)}|{os.path.getsize(p)}|{int(os.path.getmtime(p))}"
+        except OSError: continue
+        if sig in seen: continue                             # 一度読んだファイルは、読み直さない(FAX の読み取りは時間がかかる)
+        seen.add(sig)
+        try: ans, _ = N.read_answers(p)
+        except Exception: continue
+        votes = defaultdict(int); tot = 0
+        for a in ans:
+            pre, nos = N.order_nos(a.get("ono") or "")
+            for no in nos[:50]:
+                cd = cd_by_no.get(no)
+                if cd: votes[cd] += 1; tot += 1
+        if not votes: continue
+        cd, v = max(votes.items(), key=lambda kv: kv[1])
+        if v >= 0.6 * tot and cd not in SUPMAP: SUPMAP[cd] = nm; n += 1
+    return n
+
+
 def learn_names(name_by_no, rows):
     """受注No が同じ行から、仕入先CD → 名前 を覚える(受注検索には CD しか無く、受注残の一覧には名前がある)"""
     n = 0
@@ -750,10 +786,26 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
     except StoreError as e: rows = []; warn.append(str(e))
     if not rows: warn.append("発注の記録がまだありません。販売管理の『受注検索』の一覧(CSV・Excel・zip)を、『発注の記録』の枠に入れてください")
     if not rp: warn.append("見積依頼(部品のリスト)が入っていません。『見積依頼』の枠に入れるか、文章を貼り付けてください")
-    nr_lists = []
+    nr_lists, nr_answers = [], []
     for sd in sorted(os.listdir(os.path.join(os.path.dirname(base), "keep_nr"))) if os.path.isdir(os.path.join(os.path.dirname(base), "keep_nr")) else []:
         d = os.path.join(os.path.dirname(base), "keep_nr", sd, "受注一覧")
         if os.path.isdir(d): nr_lists += [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith((".csv", ".xlsx", ".xlsm"))]
+        d = os.path.join(os.path.dirname(base), "keep_nr", sd, "納期回答")
+        if os.path.isdir(d): nr_answers += [os.path.join(d, f) for f in os.listdir(d) if not f.startswith((".", "_"))]
+    if nr_answers and any(r["sup"].startswith("#") for r in rows):     # 名前の分からない仕入先CD があれば、納期回答のファイル名からも名前を覚える
+        seen = set(store_meta(base).get("ans_seen") or [])
+        n_seen = len(seen)
+        k = learn_from_answers(nr_answers, rows, cancel, seen=seen)
+        if k or len(seen) != n_seen:
+            for r in rows:
+                if r["sup"].startswith("#") and SUPMAP.get(r["sup"][1:]): r["sup"] = SUPMAP[r["sup"][1:]]
+            if k: hn.append(f"『納期回答』のタブの回答ファイルの名前から、仕入先の名前を {k}社ぶん 付けました")
+            with _LOCK:
+                meta = store_meta(base)
+                meta["supmap"] = dict(SUPMAP); meta["ans_seen"] = sorted(seen)[-2000:]
+                os.makedirs(store_dir(base), exist_ok=True); tmp = os.path.join(store_dir(base), "meta.json.tmp")
+                with open(tmp, "w", encoding="utf-8") as f: json.dump(meta, f, ensure_ascii=False)
+                os.replace(tmp, os.path.join(store_dir(base), "meta.json"))
     o = run_rows(rows, hn, rp, today, nr_lists, load_picks(vdir), cancel) if rows or rp else {"hist": {"rows": 0, "sups": 0, "span": ("", ""), "notes": hn}, "files": [], "sup_names": []}
     o["merged"] = merged; o["store"] = store_info(base)
     cnt = defaultdict(int)

@@ -159,6 +159,17 @@ def main():
         with open(os.path.join(base4, "_store", "hist.csv.gz"), "wb") as f: f.write(b"\x1f\x8b\x08broken")
         o4 = I.run_dir(s4, today="2026-12-09")
         assert any("形が違う" in w for w in o4["warnings"]), o4["warnings"]
+        # 『納期回答』のタブの回答ファイルの名前から、仕入先CD に名前を付ける(中の注番 → 受注No → CD)。一度読んだファイルは読み直さない
+        I.SUPMAP.clear(); root5 = os.path.join(td, "w5"); s5 = os.path.join(root5, "keep_ir", "slot1"); a5 = os.path.join(root5, "keep_nr", "slot1", "納期回答")
+        os.makedirs(os.path.join(s5, "発注の記録")); os.makedirs(a5)
+        wcsv(os.path.join(s5, "発注の記録", "rec.csv"), [["受注No", "型番", "仕入先CD"], ["2001001", "AB1200-5LZ-01", "88"], ["2001002", "QQ-900", "88"], ["2001003", "XK-T10", "99"]])
+        assert I.name_from_file("26.12.01丁商事納期回答テスト支店.pdf") == "丁商事" and I.name_from_file("20261203.csv") == ""
+        wcsv(os.path.join(a5, "丁商事納期.csv"), [["客先注番", "型番", "受注数", "回答"], ["551-2001001", "AB1200-5LZ-01", "1", "2026/12/20"], ["551-2001002", "QQ-900", "1", "2026/12/21"]])
+        o5 = I.run_dir(s5, today="2026-12-09")["ir"]
+        assert I.SUPMAP.get("88") == "丁商事" and "99" not in I.SUPMAP and any("回答ファイルの名前" in n for n in o5["hist"]["notes"]), (I.SUPMAP, o5["hist"]["notes"])
+        assert "丁商事" in o5["sup_names"], o5["sup_names"]
+        o5 = I.run_dir(s5, today="2026-12-09")["ir"]
+        assert not any("回答ファイルの名前" in n for n in o5["hist"]["notes"])          # 2回目は読み直さない(覚えている)
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 
