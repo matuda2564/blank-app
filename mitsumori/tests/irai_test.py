@@ -214,6 +214,7 @@ def main():
         I.SUPMAP.clear(); I.load_store(k5); assert I.SUPMAP.get("88") == "庚電機", I.SUPMAP        # 名前は消えていない
         for fn, ok in (("丁商事\xad納期回答.pdf", "丁商事"), ("丁商事\u3164納期回答.pdf", "丁商事"), ("丁商事\U000e0041納期.pdf", "丁商事"), ("(株)丁商事納期回答.pdf", "(株)丁商事"), ("(12.1)丁商事納期回答.pdf", "丁商事")):
             assert I.name_from_file(fn) == ok, (fn, I.name_from_file(fn))
+        assert I.name_from_file("(株)納期回答.pdf") == "" and I.name_from_file("株式会社納期.pdf") == ""
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 

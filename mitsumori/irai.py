@@ -261,6 +261,7 @@ def name_from_file(fn):
     b = re.sub(r"^(\(\d[\d./\-]*\)|[\d.\-_/\s年月日])+", "", b).strip(" _-・")     # 頭の日付(『26.12.01』『(12/1)』)を外す。『(株)』は残す
     if b.count("(") > b.count(")"): b = b.rsplit("(", 1)[0].strip(" _-・")      # 閉じていない括弧は外す
     b = b.lstrip("=+-@")
+    if len(supkey(b)) < 2: return ""                        # 『(株)』『株式会社』だけの名前は使わない
     return b if 2 <= len(b) <= 30 and not re.fullmatch(r"[\d\W_]+", b) and not re.match(r"(?i)(scan|img|image|doc|fax|re_|fw_)", b) else ""
 
 
@@ -775,8 +776,10 @@ def set_names(base, pairs):
 
 def store_info(base):
     """画面に出す: 帳面の行数・期間・仕入先の数・最後に足した日・大きさ"""
-    m = store_meta(base, strict=False); p = os.path.join(store_dir(base), "hist.csv.gz")
+    p = os.path.join(store_dir(base), "hist.csv.gz")
     if not os.path.exists(p): return {"rows": 0}
+    try: m = store_meta(base)
+    except StoreError as e: return {"rows": 0, "error": str(e)}
     kb = (os.path.getsize(p) + sum(os.path.getsize(os.path.join(base, d, "_picks.json")) for d in os.listdir(base) if os.path.exists(os.path.join(base, d, "_picks.json")))) // 1024
     return {"rows": m.get("rows", 0), "span": m.get("span", ["", ""]), "sups": m.get("sups", 0), "updated": m.get("updated", ""), "kb": kb, "log": (m.get("log") or [])[-5:]}
 

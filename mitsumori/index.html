@@ -425,6 +425,7 @@ async function irCsv(){const q=s=>{s=String(s==null?'':s);if(/^[=+\-@\t\r]/.test
 function irAutoDel(){try{return localStorage.getItem('ir_autodel')!=='0'}catch(e){return true}}
 function irStoreHtml(running){const st=(ST&&ST.job&&ST.job.irstore)||{rows:0};
  let h=`<div class="meta" style="margin:4px 0 8px;font-size:13px">`;
+ if(st.error)h+=`<div class="warn">⚠ ${esc(st.error)}</div>`;
  if(st.rows){h+=`📚 <b>発注の記録(帳面)</b>: ${Number(st.rows).toLocaleString()}行・仕入先 ${Number(st.sups||0)}社${st.span&&st.span[0]?`(${esc(st.span[0].replace(/-/g,'/'))}〜${esc(st.span[1].replace(/-/g,'/'))})`:''}・最後に足した日 ${esc(st.updated||'')}・大きさ ${Number(st.kb||0).toLocaleString()}KB<br><small>毎週の『受注検索』を入れると、重なりを除いて足します(入れたファイルは、足したら消します)。4つの枠で共通です。</small>`;
   if(st.log&&st.log.length)h+=`<details><summary><small>これまでに足した記録</small></summary><small>${st.log.slice().reverse().map(x=>`${esc(x.on)}: +${Number(x.added).toLocaleString()}行(重なり ${Number(x.dup).toLocaleString()}行)・新しい仕入先 ${Number(x.n_new_sups)}社・新しい型式 ${Number(x.n_new_models).toLocaleString()}件`).join('<br>')}</small></details>`;
   h+=`<button class="mini" onclick="irNames()" ${running?'disabled':''}>🏷 仕入先CD に名前を付ける</button> <button class="mini" onclick="irClear()" ${running?'disabled':''}>🗑 記録と、覚えた依頼先を、全部消す</button>`}
