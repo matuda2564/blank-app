@@ -170,7 +170,7 @@ def iter_grid(path):
             try: head[: len(head) - 4 if len(head) == 1 << 20 else len(head)].decode(e); enc = e; break
             except UnicodeDecodeError: pass
         _csv.field_size_limit(1 << 20)
-        with open(path, encoding=enc, errors="replace", newline="") as f:
+        with open(path, encoding=enc, errors="strict" if enc.startswith("utf") else "replace", newline="") as f:   # UTF-8 と決めたのに途中で崩れたら、止めて知らせる(文字化けしたまま足さない)
             for r in _csv.reader(f): yield r
         return
     import openpyxl
@@ -219,6 +219,9 @@ def read_history(paths, cancel=None, per=None):
                     if nread % 20000 == 0: _check(cancel)
                     def c(k): return r[ix[k]] if k in ix and ix[k] < len(r) else ""
                     model, sup, cd = nf(c("model"))[:200], nf(c("sup"))[:100], nf(c("supcd"))[:40]
+                    if "\ufffd" in model or "\ufffd" in sup:
+                        if not per[src].get("bad"): notes.append(f"{bn}: 文字化けした行があります({nread}行目など)。ファイルは消さずに残しました"); per[src]["bad"] = True
+                        per[src]["partial"] = True
                     if cd and sup: SUPMAP.setdefault(cd, sup)
                     if not sup and cd: sup = "#" + cd           # 名前が無い記録は、仕入先CD で数える(名前は、あとで一覧から付ける)
                     if not model or not sup: continue
@@ -342,7 +345,7 @@ class History:
                 if rs and rs[0]["_h"] != h: sim += rs
         if not sim and model:                               # かたまりを共有する型式だけと比べる(全部と比べると、遅い)
             cand = set()
-            for t in mtokens(model):
+            for t in set(mtokens(model)):
                 if len(t) >= 3 and not t.isdigit() and len(self.by_tok.get(t, ())) <= 3000: cand |= self.by_tok.get(t, set())
             for kk in cand:
                 rs = self.by_key[kk]
@@ -380,6 +383,7 @@ class History:
         ck = ckey(model)
         hit = [kk for kk in self.by_ckey.get(ck, ()) if kk != k]
         if hit: return hit, "読み違いやすい文字(O と 0・I と 1 など)だけが違う型式"
+        if len(self.by_key) > 150000: return [], ""        # 型式が多すぎるときは、1文字違いを探さない(メモリを使いすぎるため。読み違いの形だけで探す)
         if self._del is None:                               # 初めて要るときに作る(1文字抜いた形 → 型式)
             self._del = defaultdict(set)
             for kk in self.by_key:
@@ -487,16 +491,24 @@ def read_request(path, info=None):
         for r in g[hi + 1:]:
             def c(k): return r[ix[k]] if k in ix and ix[k] < len(r) else ""
             if any(str(x).strip() for x in r if x is not None): seen_rows += 1
-            model, nm = nf(c("model")), nf(c("name"))
+            model, nm = nf(c("model"))[:200], nf(c("name"))[:200]
             if (not model and not nm) or model in ("合計", "小計") or nm in ("合計", "小計", "以下余白"): continue      # 型番が空でも、品名があれば読む(品名で探す)
             rows.append({"model": model, "name": nm, "maker": nf(c("maker")), "qty": N.fnum(c("qty")), "ocr": ocr, "how": "表"})
         tries.append((rows, "表の見出し(" + "・".join(f"{k}={nf(g[hi][v])}" for k, v in ix.items()) + ")", seen_rows))
     ky = _kyocera(path)
     if ky: tries.append((ky, "京セラの見積依頼(11けたの番号ごと)", None))
+    if ext in N.DOC_EXT and hasattr(N, "read_doc_answers"):  # 表の形でない FAX・PDF(注文書・回答書): 注番(551-1234567 の形)を目印に、その行の型式を読む(納期回答のタブと同じ読み方)
+        try:
+            da, _ = N.read_doc_answers(path)
+            da = [{"model": nf(a.get("model"))[:200], "name": "", "maker": "", "qty": a.get("qty"), "ocr": True, "how": "書類", "ono": a.get("ono", "")} for a in da if a.get("model")]
+            if da: tries.append((da, "表の形ではない書類として、注番の行から型式を読みました(必ず目で確かめてください)", None))
+        except Exception: pass
     li = lines_to_items(lines, ocr=ext in N.DOC_EXT)
     if li: tries.append((li, "見出しが無いので、1行ずつ型番らしい文字列を拾いました(拾い漏れ・拾いすぎがあり得ます。目で確かめてください)", sum(1 for x in lines if re.search(r"\d", nf(x if isinstance(x, str) else x.get("text", ""))))))
     if not tries: return [], ["部品のリストとして読めませんでした(見出し『型番・型式・品番』も、型番らしい文字列も、見つかりません)"]
-    rows, how, seen_rows = max(tries, key=lambda t: (sum(1 for r in t[0] if r["model"] or r["name"]), t[1].startswith("表")))
+    has = [t for t in tries if t[0]]
+    good = [t for t in has if not t[1].startswith("見出しが無い")] or has or tries      # 1行ずつ拾う読み方は、ほかの読み方で何も読めないときだけ(注文番号などを型番と取り違えやすい)
+    rows, how, seen_rows = max(good, key=lambda t: (sum(1 for r in t[0] if r["model"] or r["name"]), t[1].startswith("表")))
     notes = [f"{len(rows)}行を読みました。読み方: {how}"]
     if info is not None: info.update(how=how, seen=seen_rows, table=how.startswith("表"))
     if seen_rows and how.startswith("表") and seen_rows > len(rows):
@@ -562,26 +574,31 @@ def store_meta(base):
     except Exception: return {}
 
 
-def load_store(base):
+def load_store(base, cancel=None):
     """→ 行の一覧(帳面が無ければ空)"""
-    import gzip, csv
+    import gzip, csv, zlib
     p = os.path.join(store_dir(base), "hist.csv.gz")
     meta = store_meta(base)
     SUPMAP.update({str(k): str(v) for k, v in (meta.get("supmap") or {}).items()})
     rows = []
     if not os.path.exists(p): return rows
-    with gzip.open(p, "rt", encoding="utf-8", newline="") as f:
+    try:
+      with gzip.open(p, "rt", encoding="utf-8", newline="") as f:
         rd = csv.reader(f); hdr = next(rd, None)
         if tuple(hdr or ()) != STORE_COLS: bad = True
         else: bad = False
         if not bad:
             for r in rd:
+                if len(rows) % 50000 == 0: _check(cancel)
                 if len(r) != len(STORE_COLS): continue
                 d = dict(zip(STORE_COLS, r)); d["qty"] = N.fnum(d["qty"]); d["cost"] = N.fnum(d["cost"]); d["file"] = "記録"
                 if d["sup"].startswith("#") and SUPMAP.get(d["sup"][1:]): d["sup"] = SUPMAP[d["sup"][1:]]
                 rows.append(d)
+    except Cancelled: raise
+    except (OSError, EOFError, zlib.error, UnicodeError, csv.Error):     # 帳面が壊れた・途中で切れた
+        rows, bad = [], True
     if bad:      # 帳面の形が違う(版が変わった・壊れた): 黙って上書きしない。脇へ退けて、知らせる
-        os.replace(p, p + time.strftime(".bak_%Y%m%d_%H%M%S")); raise StoreError("発注の記録の帳面の形が違うので、脇へ退けました(…/_store の .bak)。受注検索を入れ直してください")
+        os.replace(p, p + time.strftime(".bak_%Y%m%d_%H%M%S")); raise StoreError("発注の記録の帳面の形が違う(または壊れている)ので、脇へ退けました(…/_store の .bak)。受注検索を入れ直してください")
     return rows
 
 
@@ -629,7 +646,7 @@ def _merge(base, new, notes, today):
     meta = store_meta(base)
     meta.update(rows=len(rows), span=[ds[0], ds[-1]] if ds else ["", ""], sups=len({supkey(r["sup"]) for r in rows}), updated=st["on"])
     meta["log"] = (meta.get("log") or [])[-19:] + [{k: st[k] for k in ("on", "added", "dup", "n_new_sups", "n_new_models")}]
-    if new or not old: _write_store(base, rows, meta)
+    if new or not old or dict(SUPMAP) != (meta.get("supmap") or {}): _write_store(base, rows, meta)    # 仕入先の一覧だけを入れたときも、名前を書き残す
     return st, notes
 
 
@@ -667,7 +684,9 @@ def run_rows(rows, hn, req_paths, today=None, name_lists=(), picks=None, cancel=
         for r in rows:
             if r["sup"].startswith("#") and SUPMAP.get(r["sup"][1:]): r["sup"] = SUPMAP[r["sup"][1:]]
         if k: hn.append(f"『納期回答』のタブの受注一覧から、仕入先の名前を {k}社ぶん 付けました")
+    _check(cancel)
     H = History(rows, today)
+    _check(cancel)
     sc = defaultdict(int)
     for r in rows: sc[r["sup"]] += 1
     out = {"hist": {"rows": len(rows), "sups": len(sc), "span": H.span, "notes": hn}, "files": [],
@@ -689,7 +708,8 @@ def run_rows(rows, hn, req_paths, today=None, name_lists=(), picks=None, cancel=
     mnames = sorted({r["maker"] for r in rows if r["maker"] and len(makerkey(r["maker"])) >= 2}, key=lambda m: -len(m))
     for p, (items, rn), inf in reqs:
         res = []
-        for it in items:
+        for n_it, it in enumerate(items):
+            if n_it % 500 == 0: _check(cancel)
             if not it["maker"] and it.get("name"):          # メーカーの列が無いとき: 品名の中に、記録にあるメーカー名があれば使う
                 nk = makerkey(it["name"])
                 it["maker"] = next((m for m in mnames if makerkey(m) in nk), "")
@@ -726,7 +746,7 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
                 except OSError: pass
             else: kept.append(os.path.basename(p))
         if kept: warn.append("発注の記録のうち、全部は読めなかったファイルを、消さずに残しました: " + "・".join(kept[:10]) + "(下の『発注の記録の読み取り』に理由。直して入れ直すか、枠から外してください)")
-    try: rows = load_store(base)
+    try: rows = load_store(base, cancel)
     except StoreError as e: rows = []; warn.append(str(e))
     if not rows: warn.append("発注の記録がまだありません。販売管理の『受注検索』の一覧(CSV・Excel・zip)を、『発注の記録』の枠に入れてください")
     if not rp: warn.append("見積依頼(部品のリスト)が入っていません。『見積依頼』の枠に入れるか、文章を貼り付けてください")

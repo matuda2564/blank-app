@@ -144,6 +144,21 @@ def main():
         with gzip.open(os.path.join(base3, "_store", "hist.csv.gz"), "wt", encoding="utf-8") as f: f.write("a,b\n1,2\n")
         o3 = I.run_dir(s3, today="2026-12-09")
         assert any("形が違う" in w for w in o3["warnings"]) and any(x.startswith("hist.csv.gz.bak_") for x in os.listdir(os.path.join(base3, "_store"))), o3["warnings"]
+        # 確かめ役(2026-12-09)の指摘: 仕入先の一覧だけを入れても名前が残る / 途中で文字化けする CSV は消さない / 壊れた帳面は退ける
+        I.SUPMAP.clear(); base4 = os.path.join(td, "keep4"); s4 = os.path.join(base4, "slot1"); os.makedirs(os.path.join(s4, "発注の記録"))
+        c4 = os.path.join(s4, "発注の記録", "cd.csv"); wcsv(c4, [["受注No", "型番", "仕入先CD"], ["3001", "AB1200-5LZ-01", "77"]])
+        I.run_dir(s4, today="2026-12-09")
+        m4 = os.path.join(s4, "発注の記録", "master.csv"); wcsv(m4, [["仕入先CD", "仕入先名"], ["77", "乙商会"]])
+        I.run_dir(s4, today="2026-12-09"); I.SUPMAP.clear()
+        assert I.load_store(base4)[0]["sup"] == "乙商会" and not os.path.exists(m4), I.load_store(base4)
+        mix = os.path.join(s4, "発注の記録", "mix.csv")
+        with open(mix, "wb") as f:
+            f.write(("受注No,型番,仕入先名\n" + "".join(f"{4000+n},M-{n},甲\n" for n in range(60000))).encode("utf-8") + "9999,Z-1,丙\n".encode("cp932"))
+        o4 = I.run_dir(s4, today="2026-12-09")
+        assert os.path.exists(mix) and any("mix.csv" in w for w in o4["warnings"]), o4["warnings"]
+        with open(os.path.join(base4, "_store", "hist.csv.gz"), "wb") as f: f.write(b"\x1f\x8b\x08broken")
+        o4 = I.run_dir(s4, today="2026-12-09")
+        assert any("形が違う" in w for w in o4["warnings"]), o4["warnings"]
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 

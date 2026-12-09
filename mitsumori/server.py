@@ -143,7 +143,7 @@ def save_xlsx_to_desktop(body):
             out = []
             for c, v in enumerate(list(r)[:60]):
                 if isinstance(v, str) and len(v) > 2000: v = v[:2000]
-                if isinstance(v, str): v = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", v)   # Excel に書けない制御文字(書類から来ることがある)
+                if isinstance(v, str): v = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", " ", v)   # Excel に書けない制御文字(書類から来ることがある)
                 if isinstance(v, str) and v and v[:1] in "=+-@" and not re.fullmatch(r"[-+]?[\d,.]+%?", v): v = "'" + v   # 式として動かさない
                 out.append(v); width[c] = max(width.get(c, 6), min(60, sum(2 if ord(ch) > 255 else 1 for ch in str(v if v is not None else ""))))
             ws.append(out)
