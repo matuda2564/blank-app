@@ -1328,7 +1328,7 @@ def read_many(jobs, workers=4, progress=None, cancel=None):
     return out
 
 
-ROLES_BY_MODE = {"qo": ("見積", "発注"), "qq": ("客先見積", "仕入先見積"), "ks": ("発注リスト", "自社請求書", "京セラ請求書"), "sh": ("仕入リスト", "請求書"), "nr": ("受注一覧", "納期回答", "京セラ督促")}   # qo=見積⇔発注 / qq=見積⇔見積(客先と仕入先)
+ROLES_BY_MODE = {"qo": ("見積", "発注"), "qq": ("客先見積", "仕入先見積"), "ks": ("発注リスト", "自社請求書", "京セラ請求書"), "sh": ("仕入リスト", "請求書"), "nr": ("受注一覧", "納期回答", "京セラ督促"), "ir": ("発注の記録", "見積依頼")}   # qo=見積⇔発注 / qq=見積⇔見積(客先と仕入先)
 SKIPNOTE_QQ = "品名・数量・単価・金額・合計・納期・単位(書類ごとに違って当たり前なので、比べません)"
 
 
@@ -1367,6 +1367,11 @@ def run_vendor(vdir, workers=4, progress=None, name=None, mode="qo", with_qty=Fa
     if mode == "nr":   # 納期回答の突き合わせ(毎日): 受注の一覧(販売管理のCSV)に、仕入先から届いた納期回答を当てはめる
         import nr_match
         t0 = time.time(); o = nr_match.run(vdir, name, progress, cancel, roles); o["seconds"] = time.time() - t0
+        if cancel and cancel(): raise Cancelled()
+        return o
+    if mode == "ir":   # 見積の依頼先の提案: 過去の発注の記録から、部品ごとに依頼先の候補を出す
+        import irai
+        t0 = time.time(); o = irai.run_dir(vdir, name, roles); o["seconds"] = time.time() - t0
         if cancel and cancel(): raise Cancelled()
         return o
     if mode == "sh":   # 仕入リスト ⇔ 請求書(月に1回): 行の照合ではなく、仕入先ごとの合計で比べる

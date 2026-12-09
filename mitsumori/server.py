@@ -36,6 +36,7 @@ JOB = {"status": "idle", "done": 0, "total": 0, "msg": "", "result": None, "t0":
 HEALTH = {"state": "checking"}
 def default_name(mode, i):
     if mode == "nr": return "納期の確認" if i == 1 else f"別の担当{i}"
+    if mode == "ir": return "依頼先の提案" if i == 1 else f"別の依頼{i}"
     return (f"{i}つめの月" if i > 1 else "今月分") if mode == "sh" else f"{'ABCD'[i-1]}社"
 
 
@@ -45,7 +46,13 @@ NAMES = {m: {i: default_name(m, i) for i in range(1, NSLOT + 1)} for m in MODES}
 KEEP_ROLES = ("仕入リスト", "請求書", "受注一覧", "納期回答", "京セラ督促")   # 『仕入リスト ⇔ 請求書』の書類だけは、アプリを閉じても残す(後から届いた請求書を、足していくため)
 
 
+IR_ROLES = ("発注の記録", "見積依頼")   # 見積の依頼先の提案: 過去の発注の記録は、アプリを閉じても残す(毎回入れ直さなくてよい)
+
+
 def slot_dir(i, role=None, mode=None):
+    if mode == "ir" or role in IR_ROLES:
+        p = os.path.join(WORK_BASE, "keep_ir", f"slot{i}")
+        return os.path.join(p, role) if role else p
     keep = mode in ("sh", "nr") or role in KEEP_ROLES
     kd = "keep_nr" if (mode == "nr" or role in KEEP_ROLES[2:]) else "keep_sh"
     p = os.path.join(WORK_BASE, kd, f"slot{i}") if keep else os.path.join(WORK, f"slot{i}")
@@ -222,6 +229,8 @@ def serialize(vendors):
     for v in vendors:
         if v.get("nr") is not None:   # 納期回答: 注文ごとの表を、そのまま渡す
             out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["nr"]["count"], "nr": v["nr"]}); continue
+        if v.get("ir") is not None:   # 見積の依頼先: 部品ごとの候補の表を、そのまま渡す
+            out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["ir"]["count"], "ir": v["ir"]}); continue
         if v.get("sh") is not None:   # 仕入リスト ⇔ 請求書: 仕入先ごとの表を、そのまま渡す
             out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["sh"]["count"], "sh": v["sh"]}); continue
         sv = {"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1),
@@ -369,7 +378,7 @@ class H(BaseHTTPRequestHandler):
                     if not n_in: return self._send(400, {"error": "zip の中に、請求書(PDF・画像)が、見つかりませんでした"})
                     if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
                     return self._send(200, {"ok": True, "n": n_in})
-                if ext not in C.EXTS and not (role == "京セラ督促" and ext in (".tsv", ".txt")): return self._send(400, {"error": unsupported_msg(ext)})
+                if ext not in C.EXTS and not (role == "京セラ督促" and ext in (".tsv", ".txt")) and not (ext == ".zip" and mode == "ir" and role == "発注の記録"): return self._send(400, {"error": unsupported_msg(ext)})
                 if not body: return self._send(400, {"error": "中身が空のファイルです(フォルダを入れていませんか。ファイルを入れてください)"})
                 d = slot_dir(i, role); os.makedirs(d, exist_ok=True)
                 p = os.path.join(d, name); k = 1; mt0 = q.get("mt")
