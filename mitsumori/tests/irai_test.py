@@ -39,7 +39,7 @@ def main():
             out = I.run([src], [q], today="2026-12-09")
             assert out["hist"]["rows"] == 6, out["hist"]
             it = out["files"][0]["items"]
-            assert [x["label"] for x in it] == ["同じ型式", "似た型式", "同じ型式", "同じメーカー", "履歴なし"], [x["label"] for x in it]
+            assert [x["label"] for x in it] == ["同じ型式", "似た型式", "同じ型式", "同じメーカー", "初めての品目"], [x["label"] for x in it]
             assert it[0]["cands"][0]["sup"] == "(株)北商事" and it[0]["cands"][0]["n"] == 2, it[0]["cands"]
             assert it[0]["cands"][1]["sup"] == "南産業株式会社", it[0]["cands"]
             assert it[0]["cands"][0]["last_cost"] == 5000, it[0]["cands"][0]
@@ -87,24 +87,63 @@ def main():
         q2 = os.path.join(td, "q2.csv")
         wcsv(q2, [["型式", "品名", "数量"], ["AB12OO-5LZ-O1", "電磁弁", "1"], ["AV1200-5LZ-01", "電磁弁", "1"], ["", "電磁接触器", "1"], ["ZZZZ-9999", "", "1"]], "utf-8-sig")
         it = I.run([h], [q2], today="2026-12-09")["files"][0]["items"]
-        assert [x["label"] for x in it][:2] == ["履歴なし", "履歴なし"], it[:2]          # 文字で打たれた型式では、1文字違いを同じ品物とみなさない
+        assert [x["label"] for x in it][:2] == ["初めての品目", "初めての品目"], it[:2]          # 文字で打たれた型式では、1文字違いを同じ品物とみなさない
         H = I.History(I.read_history([h])[0], today="2026-12-09")
         it = [dict(r, **H.suggest(r["model"], "", r["name"], True)) for r in I.read_request(q2)[0][:2]] + it[2:]   # 画像から読んだ型式なら、読み違い・1文字違いを候補にする
-        assert [x["label"] for x in it] == ["似た型式", "似た型式", "同じ品名", "履歴なし"], [(x["label"], x.get("note")) for x in it]
+        assert [x["label"] for x in it] == ["似た型式", "似た型式", "同じ品名", "初めての品目"], [(x["label"], x.get("note")) for x in it]
         assert "読み違い" in it[0]["note"] and "1文字" in it[1]["note"] and it[0]["via"] == ["AB1200-5LZ-01"], it[:2]
         assert it[2]["cands"][0]["sup"] == "東テック", it[2]
-        # 人が選んだ依頼先を覚える(型式ごと)/ 2つ目の枠は、1つ目の枠の記録を使う
-        base = os.path.join(td, "keep_ir")
-        for sl, files in (("slot1", {"発注の記録": [h], "見積依頼": [q]}), ("slot2", {"見積依頼": [q]})):
-            for role, fs in files.items():
-                os.makedirs(os.path.join(base, sl, role)); [shutil.copy(f, os.path.join(base, sl, role)) for f in fs]
-        assert I.save_pick(os.path.join(base, "slot1"), "AB1200-5LZ-01", "", ["西電材", "南産業株式会社"])
-        o1 = I.run_dir(os.path.join(base, "slot1"), today="2026-12-09")["ir"]["files"][0]["items"]
+        # 発注の記録の帳面(4つの枠で1つ): 入れた記録は帳面に足して消す / 同じ記録は二重に足さない / 毎週の分を足すと、増えた分が分かる
+        I.SUPMAP.clear()
+        base = os.path.join(td, "keep_ir"); s1, s2 = os.path.join(base, "slot1"), os.path.join(base, "slot2")
+        I.REQ_ROOT = os.path.join(td, "work")
+        for d in (os.path.join(s1, "発注の記録"), os.path.join(I.REQ_ROOT, "slot1", "見積依頼"), os.path.join(I.REQ_ROOT, "slot2", "見積依頼")): os.makedirs(d)
+        shutil.copy(h, os.path.join(s1, "発注の記録")); shutil.copy(q, os.path.join(I.REQ_ROOT, "slot1", "見積依頼")); shutil.copy(q, os.path.join(I.REQ_ROOT, "slot2", "見積依頼"))
+        o1 = I.run_dir(s1, today="2026-12-09")["ir"]
+        assert o1["merged"]["added"] == 6 and o1["store"]["rows"] == 6 and not os.listdir(os.path.join(s1, "発注の記録")), o1["merged"]   # 足したら、元のファイルは消える
+        shutil.copy(h, os.path.join(s1, "発注の記録"))
+        o1 = I.run_dir(s1, today="2026-12-09")["ir"]
+        assert o1["merged"]["added"] == 0 and o1["merged"]["dup"] == 6 and o1["store"]["rows"] == 6, o1["merged"]                       # 同じものを入れ直しても増えない
+        wk = os.path.join(s1, "発注の記録", "week.csv")
+        wcsv(wk, [HIST[0], ["2001", "2026/12/08", "サンプル製作所", "NEW-0001", "新品", "1", "ガンマ", "新顔商会", "900"]])
+        o1 = I.run_dir(s1, today="2026-12-09")["ir"]
+        assert o1["merged"]["added"] == 1 and o1["merged"]["new_sups"] == ["新顔商会"] and o1["merged"]["n_new_models"] == 1, o1["merged"]
+        assert o1["files"][0]["items"][4]["cands"][0]["sup"] == "新顔商会", o1["files"][0]["items"][4]                              # 初めてだった品目が、次から分かる
+        o2 = I.run_dir(s2, today="2026-12-09")
+        assert o2["ir"]["hist"]["rows"] == 7 and not o2["warnings"], o2["warnings"]                                                      # 2つ目の枠も、同じ帳面を使う
+        # 人が選んだ依頼先を覚える(型式ごと)
+        assert I.save_pick(s1, "AB1200-5LZ-01", "", ["西電材", "南産業株式会社"])
+        o1 = I.run_dir(s1, today="2026-12-09")["ir"]["files"][0]["items"]
         assert o1[0]["picked"] == ["西電材", "南産業株式会社"] and "picked" not in o1[1], o1[0]
-        o2 = I.run_dir(os.path.join(base, "slot2"), today="2026-12-09")
-        assert o2["ir"]["hist"]["rows"] == 6 and any("1つ目の枠" in w for w in o2["warnings"]), o2["warnings"]
-        assert I.save_pick(os.path.join(base, "slot1"), "AB1200-5LZ-01", "", [])            # 空にすると忘れる
-        assert "picked" not in I.run_dir(os.path.join(base, "slot1"), today="2026-12-09")["ir"]["files"][0]["items"][0]
+        assert I.save_pick(s1, "AB1200-5LZ-01", "", [])                                                                                 # 空にすると忘れる
+        assert "picked" not in I.run_dir(s1, today="2026-12-09")["ir"]["files"][0]["items"][0]
+        I.clear_store(base)                                                                                                              # 全部消す
+        assert I.store_info(base)["rows"] == 0 and not os.path.exists(os.path.join(s1, "_picks.json"))
+        # 中身が多すぎる zip は、上限までで止める
+        I.ZIP_MAX_FILES = 3
+        zb = os.path.join(td, "many.zip")
+        with zipfile.ZipFile(zb, "w") as zf:
+            for n in range(10): zf.writestr(f"a{n}.csv", "型番,仕入先名\nX-1,甲\n")
+        fs, tm = I._expand([zb]); assert len(fs) == 3, fs
+        for t in tm: shutil.rmtree(t)
+        I.ZIP_MAX_FILES = 2000
+        # 点検(2026-12-09)で見つかった穴の試験: 数字だけの長い行 / とても長い型式 / 長い名前の zip の中身 / 一部しか読めない記録は消さない / 帳面の形が違う
+        import time as _t
+        t0 = _t.time(); I.lines_to_items(["ABC123 " + "1" * 50000]); assert _t.time() - t0 < 2, _t.time() - t0
+        H2 = I.History([dict(no="", cd="", sup="甲", model="A1" * 5000, mmodel="", name="", maker="", date="", qty=None, cost=None)], today="2026-12-09")
+        t0 = _t.time(); H2.suggest("B2" * 20000, "", "", True); H2.suggest("AB1200-5LZ-0Q", "", "", True); assert _t.time() - t0 < 2
+        zl = os.path.join(td, "long.zip")
+        with zipfile.ZipFile(zl, "w") as zf: zf.writestr("x" * 300 + ".csv", "型番,仕入先名\nX-1,甲\n")
+        fs, tm = I._expand([zl]); assert len(fs) == 1 and len(os.path.basename(fs[0])) < 100, fs
+        for t in tm: shutil.rmtree(t)
+        base3 = os.path.join(td, "keep3"); s3 = os.path.join(base3, "slot1"); os.makedirs(os.path.join(s3, "発注の記録"))
+        shutil.copy(h, os.path.join(s3, "発注の記録")); bad = os.path.join(s3, "発注の記録", "bad.csv"); wcsv(bad, [["foo", "bar"], ["1", "2"]])
+        o3 = I.run_dir(s3, today="2026-12-09")
+        assert sorted(os.listdir(os.path.join(s3, "発注の記録"))) == ["bad.csv"] and any("bad.csv" in w for w in o3["warnings"]), (os.listdir(os.path.join(s3, "発注の記録")), o3["warnings"])
+        import gzip
+        with gzip.open(os.path.join(base3, "_store", "hist.csv.gz"), "wt", encoding="utf-8") as f: f.write("a,b\n1,2\n")
+        o3 = I.run_dir(s3, today="2026-12-09")
+        assert any("形が違う" in w for w in o3["warnings"]) and any(x.startswith("hist.csv.gz.bak_") for x in os.listdir(os.path.join(base3, "_store"))), o3["warnings"]
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 

@@ -46,11 +46,11 @@ NAMES = {m: {i: default_name(m, i) for i in range(1, NSLOT + 1)} for m in MODES}
 KEEP_ROLES = ("仕入リスト", "請求書", "受注一覧", "納期回答", "京セラ督促")   # 『仕入リスト ⇔ 請求書』の書類だけは、アプリを閉じても残す(後から届いた請求書を、足していくため)
 
 
-IR_ROLES = ("発注の記録", "見積依頼")   # 見積の依頼先の提案: 過去の発注の記録は、アプリを閉じても残す(毎回入れ直さなくてよい)
+IR_ROLES = ("発注の記録",)   # 見積の依頼先: 発注の記録は、帳面(keep_ir/_store)に足して消す。見積依頼は、作業フォルダ(アプリを閉じると消える)に置く
 
 
 def slot_dir(i, role=None, mode=None):
-    if mode == "ir" or role in IR_ROLES:
+    if role in IR_ROLES or (mode == "ir" and role is None):
         p = os.path.join(WORK_BASE, "keep_ir", f"slot{i}")
         return os.path.join(p, role) if role else p
     keep = mode in ("sh", "nr") or role in KEEP_ROLES
@@ -100,6 +100,10 @@ def state(mode="qo"):
             d[r] = sorted(os.listdir(p)) if os.path.isdir(p) else []
         slots.append(d)
     j = {k: JOB[k] for k in ("status", "done", "total", "msg", "sec")}; j["mode"] = JOB.get("mode")
+    if mode == "ir":
+        try:
+            import irai; j["irstore"] = irai.store_info(os.path.join(WORK_BASE, "keep_ir"))
+        except Exception: j["irstore"] = {"rows": 0}
     if JOB["status"] == "running": j["sec"] = round(time.time() - JOB["t0"])
     return {"version": VERSION, "slots": slots, "job": j}
 
@@ -139,7 +143,8 @@ def save_xlsx_to_desktop(body):
             out = []
             for c, v in enumerate(list(r)[:60]):
                 if isinstance(v, str) and len(v) > 2000: v = v[:2000]
-                if isinstance(v, str) and v[:1] in "=+-@" and not re.fullmatch(r"[-+]?[\d,.]+%?", v): v = "'" + v   # 式として動かさない
+                if isinstance(v, str): v = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", v)   # Excel に書けない制御文字(書類から来ることがある)
+                if isinstance(v, str) and v and v[:1] in "=+-@" and not re.fullmatch(r"[-+]?[\d,.]+%?", v): v = "'" + v   # 式として動かさない
                 out.append(v); width[c] = max(width.get(c, 6), min(60, sum(2 if ord(ch) > 255 else 1 for ch in str(v if v is not None else ""))))
             ws.append(out)
         if rows:
@@ -300,6 +305,8 @@ def run_job(mode="qo", with_qty=False, gen=0, ev=None):
             try: C.cross_hints(vendors)
             except Exception as e: C.log(f"cross_hints失敗: {e!r}")
         res = serialize(vendors)
+        if mode == "ir" and with_qty:                       # 見積の依頼先: 照合が終わったら、入れた見積依頼のファイルを消す(このタブでは with_qty を『消す』の指定に使う)
+            for i in slots: shutil.rmtree(slot_dir(i, "見積依頼"), ignore_errors=True)
         if cur(): JOB["result"] = res; JOB["status"] = "done"
     except C.Cancelled:
         C.log("照合を中止した")
@@ -401,9 +408,17 @@ class H(BaseHTTPRequestHandler):
                 j = json.loads(body.decode("utf-8") or "{}"); i = int(j.get("slot") or 1); _need(1 <= i <= NSLOT)
                 sups = j.get("sups") or []; _need(isinstance(sups, list))
                 return self._send(200, {"ok": irai.save_pick(slot_dir(i, mode="ir"), str(j.get("model") or "")[:200], str(j.get("name") or "")[:200], sups)})
+            if u.path == "/api/irclear":   # 見積の依頼先: 発注の記録の帳面と、覚えた依頼先を、全部消す
+                import irai
+                if JOB["status"] == "running": return self._send(409, {"error": "照合中です"})
+                irai.clear_store(os.path.join(WORK_BASE, "keep_ir"))
+                for i in range(1, NSLOT + 1): shutil.rmtree(slot_dir(i, "発注の記録"), ignore_errors=True)
+                if JOB.get("mode") == "ir": JOB.update(status="idle", result=None)
+                return self._send(200, {"ok": True})
             if u.path == "/api/irtext":   # 見積の依頼先: メールなどの文章を貼り付けて、見積依頼として入れる
                 i = int(q.get("slot", "1")); _need(1 <= i <= NSLOT)
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください"})
+                if os.path.isdir(slot_dir(i, "見積依頼")) and len(os.listdir(slot_dir(i, "見積依頼"))) >= 500: return self._send(400, {"error": "見積依頼のファイルが多すぎます(500まで)。照合してから、リセットしてください"})
                 txt = body.decode("utf-8", "replace").strip()
                 if not txt: return self._send(400, {"error": "文章が空です"})
                 d = slot_dir(i, "見積依頼"); os.makedirs(d, exist_ok=True)
@@ -596,6 +611,7 @@ def start(port=0):
     setup_log()
     clean_old_runs()
     shutil.rmtree(WORK, ignore_errors=True); os.makedirs(WORK, exist_ok=True)   # 起動時にも、前回の書類は消す(覚えない)
+    import irai; irai.REQ_ROOT = WORK                                           # 見積の依頼先: 見積依頼は、この作業フォルダに置く(終了で消える)
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     PORT["n"] = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()

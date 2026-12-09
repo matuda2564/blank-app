@@ -1371,7 +1371,10 @@ def run_vendor(vdir, workers=4, progress=None, name=None, mode="qo", with_qty=Fa
         return o
     if mode == "ir":   # 見積の依頼先の提案: 過去の発注の記録から、部品ごとに依頼先の候補を出す
         import irai
-        t0 = time.time(); o = irai.run_dir(vdir, name, roles); o["seconds"] = time.time() - t0
+        t0 = time.time()
+        try: o = irai.run_dir(vdir, name, roles, cancel=cancel)
+        except irai.Cancelled: raise Cancelled()
+        o["seconds"] = time.time() - t0
         if cancel and cancel(): raise Cancelled()
         return o
     if mode == "sh":   # 仕入リスト ⇔ 請求書(月に1回): 行の照合ではなく、仕入先ごとの合計で比べる
