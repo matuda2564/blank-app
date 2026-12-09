@@ -199,6 +199,21 @@ def main():
         assert os.path.exists(os.path.join(root5, "keep_ir", "_store", "hist.csv.gz"))                     # 退けていない
         for fn, ok in (("scan20261201.pdf", ""), ("IMG_0042.jpg", ""), ("返信.pdf", ""), ("丁商事(株納期回答.pdf", "丁商事"), ("=A1+丁商事納期回答.pdf", "A1+丁商事"), ("丁商事\u200b納期回答.pdf", "丁商事"), ("\u202e丁商事納期.pdf", "丁商事")):
             assert I.name_from_file(fn) == ok, (fn, I.name_from_file(fn))
+        # 確かめ役(2026-12-10)の指摘: 名前の控えが読めないときは、書き込まない(名前を消さない)/ 見えない文字 / 1行だけ当たる回答 / 『(株)』
+        k5 = os.path.join(root5, "keep_ir"); I.set_names(k5, [["88", "庚電機"]]); I.SUPMAP.clear(); I.SUPGUESS.clear()
+        _open = open
+        import builtins
+        def _deny(f, *a, **k):
+            if str(f).endswith("meta.json"): raise PermissionError("locked")
+            return _open(f, *a, **k)
+        wcsv(os.path.join(s5, "発注の記録", "w3.csv"), [["受注No", "型番", "仕入先CD"], ["2001011", "ZZ-3", "88"]])
+        builtins.open = _deny
+        try: o5 = I.run_dir(s5, today="2026-12-09")
+        finally: builtins.open = _open
+        assert any("名前の控え" in w for w in o5["warnings"]) and os.path.exists(os.path.join(s5, "発注の記録", "w3.csv")), o5["warnings"]
+        I.SUPMAP.clear(); I.load_store(k5); assert I.SUPMAP.get("88") == "庚電機", I.SUPMAP        # 名前は消えていない
+        for fn, ok in (("丁商事\xad納期回答.pdf", "丁商事"), ("丁商事\u3164納期回答.pdf", "丁商事"), ("丁商事\U000e0041納期.pdf", "丁商事"), ("(株)丁商事納期回答.pdf", "(株)丁商事"), ("(12.1)丁商事納期回答.pdf", "丁商事")):
+            assert I.name_from_file(fn) == ok, (fn, I.name_from_file(fn))
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 

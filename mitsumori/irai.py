@@ -258,18 +258,25 @@ def name_from_file(fn):
     b = clean_name(os.path.splitext(os.path.basename(fn))[0])
     if not re.search(r"納期|回答", b): return ""          # 『納期』『回答』の入った名前だけ(scan0042・IMG_0001 など、複合機の名前は使わない)
     b = re.split(r"納期|回答|注文|見積", b)[0]
-    b = re.sub(r"^[\d.\-_/\s年月日()]+", "", b).strip(" _-・")
+    b = re.sub(r"^(\(\d[\d./\-]*\)|[\d.\-_/\s年月日])+", "", b).strip(" _-・")     # 頭の日付(『26.12.01』『(12/1)』)を外す。『(株)』は残す
     if b.count("(") > b.count(")"): b = b.rsplit("(", 1)[0].strip(" _-・")      # 閉じていない括弧は外す
     b = b.lstrip("=+-@")
     return b if 2 <= len(b) <= 30 and not re.fullmatch(r"[\d\W_]+", b) and not re.match(r"(?i)(scan|img|image|doc|fax|re_|fw_)", b) else ""
 
 
-_INVIS = re.compile(r"[\x00-\x1f\x7f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+_BLANKLIKE = set("\u034f\u115f\u1160\u3164\uffa0\u2800\u180e")
 
 
 def clean_name(s):
-    """名前に使えない文字(制御文字・幅の無い文字・文字の向きを変える文字)を外す"""
-    return _INVIS.sub("", nf(s)).strip()
+    """名前に使えない文字を外す: 制御文字・書式文字(幅の無い文字・文字の向きを変える文字・ソフトハイフン・タグ文字)・私用/未定義の文字・字形の切り替え・見えない埋め字"""
+    import unicodedata as _u
+    out = []
+    for ch in nf(s):
+        cat = _u.category(ch)
+        if cat in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") or ch in _BLANKLIKE: continue
+        if "\ufe00" <= ch <= "\ufe0f" or "\U000e0100" <= ch <= "\U000e01ef": continue
+        out.append(" " if cat == "Zs" else ch)
+    return re.sub(r"\s+", " ", "".join(out)).strip()
 
 
 def learn_from_answers(paths, rows, cancel=None, limit=40, seen=None):
@@ -305,7 +312,7 @@ def learn_from_answers(paths, rows, cancel=None, limit=40, seen=None):
         if not votes: continue
         cd, v = max(votes.items(), key=lambda kv: kv[1])
         taken = {supkey(x) for k, x in SUPMAP.items() if k != cd}
-        if v >= 0.6 * tot and (v >= 2 or tot == 1) and cd not in SUPMAP and supkey(nm) not in taken:   # 同じ名前が別の CD に付いていれば、付けない
+        if v >= 0.6 * tot and (v >= 2 or len(ans) == 1) and cd not in SUPMAP and supkey(nm) not in taken:     # 2行以上が同じ CD を指す(1行だけの回答書なら1行)   # 同じ名前が別の CD に付いていれば、付けない
             SUPMAP[cd] = nm; SUPGUESS.add(cd); n += 1
     return n
 
@@ -626,10 +633,21 @@ def _rkey(r):
     return ("no", r["no"], mkey(r["model"]), r["qty"]) if r.get("no") else ("x", mkey(r["model"]), supkey(r["sup"]), r.get("date", ""), r["qty"])
 
 
-def store_meta(base):
+def store_meta(base, strict=True):
+    """帳面の控え(名前・足した記録の履歴)。帳面の行には名前が無いので、控えを読めないまま書くと名前が全部消える:
+    strict のときは、控えが無い(帳面はある)・読めない を StoreError にして、書き込ませない"""
+    p = os.path.join(store_dir(base), "meta.json")
+    if not os.path.exists(p):
+        if strict and os.path.exists(os.path.join(store_dir(base), "hist.csv.gz")):
+            raise StoreError("発注の記録の名前の控え(meta.json)が見つかりません。『🗑 記録と覚えた依頼先を全部消す』を押して、受注検索を入れ直してください")
+        return {}
     try:
-        with open(os.path.join(store_dir(base), "meta.json"), encoding="utf-8") as f: return json.load(f)
-    except Exception: return {}
+        with open(p, encoding="utf-8") as f: d = json.load(f)
+        if not isinstance(d, dict): raise ValueError("形が違う")
+        return d
+    except Exception as e:
+        if strict: raise StoreError(f"発注の記録の名前の控えを、いま読めませんでした({type(e).__name__})。少し待って、もう一度「照合する」を押してください")
+        return {}
 
 
 def load_store(base, cancel=None):
@@ -757,7 +775,7 @@ def set_names(base, pairs):
 
 def store_info(base):
     """画面に出す: 帳面の行数・期間・仕入先の数・最後に足した日・大きさ"""
-    m = store_meta(base); p = os.path.join(store_dir(base), "hist.csv.gz")
+    m = store_meta(base, strict=False); p = os.path.join(store_dir(base), "hist.csv.gz")
     if not os.path.exists(p): return {"rows": 0}
     kb = (os.path.getsize(p) + sum(os.path.getsize(os.path.join(base, d, "_picks.json")) for d in os.listdir(base) if os.path.exists(os.path.join(base, d, "_picks.json")))) // 1024
     return {"rows": m.get("rows", 0), "span": m.get("span", ["", ""]), "sups": m.get("sups", 0), "updated": m.get("updated", ""), "kb": kb, "log": (m.get("log") or [])[-5:]}
@@ -863,6 +881,7 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
         d = os.path.join(os.path.dirname(base), "keep_nr", sd, "納期回答")
         if os.path.isdir(d): nr_answers += [os.path.join(d, f) for f in os.listdir(d) if not f.startswith((".", "_"))]
     if nr_answers and any(r["sup"].startswith("#") for r in rows):     # 名前の分からない仕入先CD があれば、納期回答のファイル名からも名前を覚える
+      try:
         seen = set(store_meta(base).get("ans_seen") or [])
         n_seen = len(seen)
         k = learn_from_answers(nr_answers, rows, cancel, seen=seen)
@@ -876,6 +895,7 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
                 os.makedirs(store_dir(base), exist_ok=True); tmp = os.path.join(store_dir(base), "meta.json.tmp")
                 with open(tmp, "w", encoding="utf-8") as f: json.dump(meta, f, ensure_ascii=False)
                 os.replace(tmp, os.path.join(store_dir(base), "meta.json"))
+      except StoreError as e: warn.append(str(e))
     o = run_rows(rows, hn, rp, today, nr_lists, load_picks(vdir), cancel) if rows or rp else {"hist": {"rows": 0, "sups": 0, "span": ("", ""), "notes": hn}, "files": [], "sup_names": []}
     o["merged"] = merged; o["store"] = store_info(base)
     cnt = defaultdict(int)
