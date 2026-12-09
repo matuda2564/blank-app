@@ -40,7 +40,7 @@ jobs:
           PYTHONUTF8: "1"
           PYTHONIOENCODING: "utf-8"
         run: |
-          foreach ($t in "qo_engine_test", "qo_pair_test", "qo_rows_test", "qq_region_test", "ks_rows_test", "ks_template_test", "ks_real_1130_test", "sh_match_test", "nr_match_test", "nr_mail_test") {
+          foreach ($t in "qo_engine_test", "qo_pair_test", "qo_rows_test", "qq_region_test", "ks_rows_test", "ks_template_test", "ks_real_1130_test", "sh_match_test", "nr_match_test", "nr_mail_test", "irai_test") {
             python "mitsumori/tests/$t.py"
             if ($LASTEXITCODE -ne 0) { Write-Host "試験が失敗: $t"; exit 1 }
           }

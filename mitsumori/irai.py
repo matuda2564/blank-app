@@ -69,6 +69,24 @@ def makerkey(s):
     return supkey(s)
 
 
+_OCR = str.maketrans("OQDILZSB", "00011258")   # 画像の読み違いやすい文字(O/0・I/1・Z/2・S/5・B/8)を、同じにする
+
+
+def ckey(model):
+    """読み違い・書き違いに強い形: mkey のあと、紛らわしい英字を数字に寄せる"""
+    return mkey(model).translate(_OCR)
+
+
+def namekey(s):
+    """品名を比べる形(空白・記号・全角半角の違いを無視)"""
+    return re.sub(r"[\s\-‐ー－_/.,()・、。「」『』\[\]]", "", nf(s)).upper()
+
+
+def dels(k):
+    """1文字だけ抜いた形の一覧(1文字違いを、全部と比べずに見つけるため)"""
+    return {k[:i] + k[i + 1:] for i in range(len(k))}
+
+
 def head(model):
     """型式の頭(品番の本体): 'SY5120-5LZD-01' → 'SY5120'、'MSO-T10 2P' → 'MSOT10'(先頭が短い記号なら次とつなぐ)"""
     t = nf(model).upper()
@@ -80,7 +98,7 @@ def head(model):
 
 
 # ---------- 過去の記録 ----------
-def _expand(paths):
+def _expand(paths, exts=(".csv", ".xlsx", ".xlsm")):
     """zip は中の CSV・Excel を取り出す。→ (読むファイル, 片づける一時フォルダ)"""
     out, tmps = [], []
     for p in paths:
@@ -94,7 +112,7 @@ def _expand(paths):
                         if zi.flag_bits & 0x800 == 0: name = zi.filename.encode("cp437").decode("cp932")   # Windows の zip は、日本語名が cp932
                     except Exception: pass
                     base = os.path.basename(name)
-                    if not base.lower().endswith((".csv", ".xlsx", ".xlsm")): continue
+                    if not base.lower().endswith(exts): continue
                     if zi.file_size > 300 * 1024 * 1024: continue
                     dst = os.path.join(td, f"{len(out):03d}_{re.sub(r'[^0-9A-Za-z._一-龥ぁ-んァ-ヶｦ-ﾟー]', '_', base)}")
                     with z.open(zi) as src, open(dst, "wb") as f: shutil.copyfileobj(src, f)
@@ -183,6 +201,12 @@ class History:
         ds = sorted(r["date"] for r in rows if r["date"])
         self.span = (ds[0], ds[-1]) if ds else ("", "")
         self._mrank = {}
+        self.by_ckey, self.by_name, self._del = defaultdict(set), defaultdict(list), None
+        for kk, rs in self.by_key.items():
+            self.by_ckey[ckey(rs[0]["model"])].add(kk)
+        for r in rows:
+            nk = namekey(r.get("name") or "")
+            if len(nk) >= 3: self.by_name[nk].append(r)
         self.keys = sorted(self.by_key)                     # 型式の『頭が同じ』を、二分探索で速く引く
         self.by_tok = defaultdict(set)                      # 型式のかたまり → 型式(似た型式を、全部と比べずに探す)
         for kk, rs in self.by_key.items():
@@ -213,7 +237,7 @@ class History:
         out.sort(key=lambda a: (-a["score"], -a["n"], a["last"] and -int(a["last"].replace("-", "")) or 0, a["sup"]))
         return out
 
-    def suggest(self, model, maker="", name=""):
+    def suggest(self, model, maker="", name="", ocr=False):
         """→ {level, label, cands[], maker_guess, note}"""
         k, h = mkey(model), head(model)
         same = list(self.by_key.get(k, [])) if k else []
@@ -243,7 +267,16 @@ class History:
         mg = maker or _major([r["maker"] for r in sim if r["maker"]])
         if sim:
             if maker: sim = [r for r in sim if not r["maker"] or makerkey(r["maker"]) == makerkey(maker)] or sim
-            return self._out(2, "似た型式", self.rank(sim), mg, len(sim))
+            return self._out(2, "似た型式", self.rank(sim), mg, len(sim), via=sorted({r["model"] for r in sim})[:3])
+        nk, why = self.near(model) if ocr else ([], "")    # 画像から読んだ型式だけ(本物の記録で測ると、文字で打たれた型式では、1文字違いは別の品物だった。全体の当たりが 82.8%→82.1% に下がった)
+        if nk:                                              # 1文字違い・読み違い: 同じ型式かもしれない(人が確かめる)
+            rs = [r for kk in nk for r in self.by_key[kk]]
+            if maker: rs = [r for r in rs if not r["maker"] or makerkey(r["maker"]) == makerkey(maker)] or rs
+            return self._out(2, "似た型式", self.rank(rs), maker or _major([r["maker"] for r in rs if r["maker"]]), len(rs), note="⚠ " + why + "。型式が合っているか確かめてください", via=sorted({r["model"] for r in rs})[:3])
+        nmk = namekey(name)
+        if len(nmk) >= 3 and self.by_name.get(nmk) and (not k or len(k) < 4):     # 型番の無い品目(作業費・汎用品など): 同じ品名を仕入れた先
+            rs = self.by_name[nmk]
+            return self._out(2, "同じ品名", self.rank(rs), maker or _major([r["maker"] for r in rs if r["maker"]]), len(rs), note="型番が無いので、品名で探しました")
         mk = makerkey(maker) if maker else ""
         if mk and self.by_maker.get(mk):
             if mk not in self._mrank: self._mrank[mk] = self.rank(self.by_maker[mk])   # メーカーごとの並べ方は、何度も使うので覚えておく
@@ -253,8 +286,36 @@ class History:
             if hits: return self._out(3, "同じメーカー", self.rank(hits), maker, len(hits))
         return {"level": 4, "label": "履歴なし", "cands": [], "maker_guess": maker, "n": 0}
 
-    def _out(self, lv, lab, ranked, mg, n):
-        return {"level": lv, "label": lab, "cands": ranked[:TOPN], "more": max(0, len(ranked) - TOPN), "maker_guess": mg, "n": n}
+    def _out(self, lv, lab, ranked, mg, n, note="", via=None):
+        return {"level": lv, "label": lab, "cands": ranked[:TOPN], "more": max(0, len(ranked) - TOPN), "maker_guess": mg, "n": n, "note": note, "via": via or []}
+
+    def near(self, model):
+        """型式が、読み違い(O/0・I/1 など)か、1文字だけ違う型式。→ (型式の一覧, 説明)"""
+        k = mkey(model)
+        if len(k) < 6: return [], ""
+        ck = ckey(model)
+        hit = [kk for kk in self.by_ckey.get(ck, ()) if kk != k]
+        if hit: return hit, "読み違いやすい文字(O と 0・I と 1 など)だけが違う型式"
+        if self._del is None:                               # 初めて要るときに作る(1文字抜いた形 → 型式)
+            self._del = defaultdict(set)
+            for kk in self.by_key:
+                if len(kk) >= 6:
+                    self._del[kk].add(kk)
+                    for d in dels(kk): self._del[d].add(kk)
+        cand = set(self._del.get(k, ()))
+        for d in dels(k): cand |= self._del.get(d, set())
+        cand.discard(k)
+        hit = [kk for kk in cand if abs(len(kk) - len(k)) <= 1 and _lev1(kk, k)]
+        return hit[:20], "1文字だけ違う型式(打ち間違い・読み違いかもしれません)"
+
+
+def _lev1(a, b):
+    """編集距離が1以下か(1文字の置き換え・抜け・足し)"""
+    if a == b: return True
+    if abs(len(a) - len(b)) > 1: return False
+    if len(a) == len(b): return sum(x != y for x, y in zip(a, b)) == 1
+    if len(a) > len(b): a, b = b, a
+    return any(b[:i] + b[i + 1:] == a for i in range(len(b)))
 
 
 def _major(xs):
@@ -265,36 +326,128 @@ def _major(xs):
 
 
 # ---------- 見積の依頼(部品のリスト) ----------
+TEXT_EXT = (".txt", ".tsv")
+_QTY_RE = re.compile(r"(?:[x×*＊]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:個|台|本|枚|式|ｾｯﾄ|セット|組|ケ|ヶ|箇|pcs|PCS|EA|ea|m|M|巻|袋|箱|缶|丁|足|対|ペア))(?![A-Za-z0-9])")
+_SKIP_LINE = ("TEL", "FAX", "〒", "見積番号", "見積No", "発行日", "合計", "小計", "消費税", "以下余白", "様", "御中", "株式会社", "有限会社", "http", "@")
+
+
+def _text_lines(path):
+    raw = open(path, "rb").read()
+    for enc in ("utf-8-sig", "cp932", "utf-16"):
+        try: return raw.decode(enc).replace("\r", "").split("\n")
+        except Exception: continue
+    return raw.decode("cp932", "replace").replace("\r", "").split("\n")
+
+
+def lines_to_items(lines, ocr=False, src="行"):
+    """見出しの無い書類・貼り付けた文章: 1行ずつ、型番らしい文字列を拾う(英字と数字が混ざった4文字以上。電話・郵便番号・寸法は拾わない)。
+    型番 = その行でいちばん長いもの / 品名 = 型番を除いた残り / 数量 = 『2個』『x 3』の形"""
+    import mc_core as C
+    out = []
+    for ln in lines:
+        t = nf(ln if isinstance(ln, str) else ln.get("text", ""))
+        if not t.strip(): continue
+        if any(w.upper() in t.upper() for w in _SKIP_LINE) and not re.search(r"(型式|型番|品番)", t): continue
+        toks = C.model_tokens(t)
+        if not toks: continue
+        model = max(toks, key=lambda x: len(re.sub(r"[^A-Za-z0-9]", "", x)))
+        rest = t.replace(model, " ")
+        q = _QTY_RE.search(rest); qty = None
+        if q:
+            qty = N.fnum(q.group(1) or q.group(2)); rest = rest[:q.start()] + " " + rest[q.end():]
+        name = re.sub(r"\s+", " ", re.sub(r"^[\s\d.、,:)）\-・]+", "", rest)).strip(" 　,、:-")
+        out.append({"model": model, "name": name[:60], "maker": "", "qty": qty, "ocr": ocr, "how": src})
+    return out
+
+
+def _kyocera(path):
+    """京セラの見積依頼(Web-EDI の一覧の TSV・画面のスクショ)→ 番号ごとに品名を読み、品名の中から型番を拾う"""
+    try: ks, _ = N.read_tokusoku(path)
+    except Exception: return []
+    out = []
+    for k in ks:
+        its = lines_to_items([k.get("name") or ""], ocr=path.lower().endswith(N.DOC_EXT), src="京セラ")
+        it = its[0] if its else {"model": "", "name": k.get("name") or "", "maker": "", "qty": None, "ocr": False, "how": "京セラ"}
+        it.update(kno=k["kno"], want=k.get("want_s") or "")
+        if it["model"] or it["name"]: out.append(it)
+    return out
+
+
 def read_request(path):
-    """→ (行の一覧, 知らせ)。行 = {model, name, maker, qty}。Excel・CSV は見出しで / PDF・画像は読み取ってから表にして"""
-    grids = []
-    if path.lower().endswith(N.DOC_EXT):
+    """→ (行の一覧, 知らせ)。行 = {model, name, maker, qty, ocr, how, kno?}。
+    読み方を順に試し、いちばん多く品目が取れたものを使う:
+     ①見出し(型番・型式・品番 …)のある表(Excel・CSV・TSV・PDF・画像)
+     ②京セラの見積依頼(11けたの番号の並ぶ一覧・スクショ)
+     ③見出しの無い書類・貼り付けた文章(1行ずつ、型番らしい文字列を拾う)"""
+    ext = os.path.splitext(path)[1].lower()
+    grids, lines = [], []
+    if ext in N.DOC_EXT:
         l1, l2, dn = N.doc_reader(path)
         for ls in (l1, l2):
             ls = [({"text": l} if isinstance(l, str) else l) for l in (ls or [])]
+            if ls and not lines: lines = ls
             for m in ("zone", "edge", "mid"):
                 g = N.grid_from_lines(ls, m) if ls else None
                 if g: grids.append((g, True))
-    else: grids.append((N.grid(path), False))
-    best = None
+    elif ext in TEXT_EXT:
+        tl = _text_lines(path); lines = tl
+        grids.append(([ln.split("\t") if "\t" in ln else re.split(r",|\s{2,}", ln) for ln in tl if ln.strip()], False))
+    else:
+        g = N.grid(path); grids.append((g, False))
+        lines = ["  ".join(str(c) for c in r if c not in (None, "")) for r in g]
+    tries = []
     for g, ocr in grids:
         hi, ix = find_header(g, REQ_COLS, ("model",))
         if hi is None: continue
         rows = []
         for r in g[hi + 1:]:
             def c(k): return r[ix[k]] if k in ix and ix[k] < len(r) else ""
-            model = nf(c("model"))
-            if not model or model in ("合計", "小計"): continue
-            rows.append({"model": model, "name": nf(c("name")), "maker": nf(c("maker")), "qty": N.fnum(c("qty")), "ocr": ocr})
-        if best is None or len(rows) > len(best[0]): best = (rows, ix, g[hi])
-    if not best: return [], ["部品のリストとして読めませんでした(『型番』『型式』『品番』の見出しが、見つかりません)"]
-    rows, ix, hr = best
-    notes = [f"{len(rows)}行を読みました(" + "・".join(f"{k}={nf(hr[v])}" for k, v in ix.items()) + ")"]
+            model, nm = nf(c("model")), nf(c("name"))
+            if (not model and not nm) or model in ("合計", "小計") or nm in ("合計", "小計", "以下余白"): continue      # 型番が空でも、品名があれば読む(品名で探す)
+            rows.append({"model": model, "name": nm, "maker": nf(c("maker")), "qty": N.fnum(c("qty")), "ocr": ocr, "how": "表"})
+        tries.append((rows, "表の見出し(" + "・".join(f"{k}={nf(g[hi][v])}" for k, v in ix.items()) + ")"))
+    ky = _kyocera(path)
+    if ky: tries.append((ky, "京セラの見積依頼(11けたの番号ごと)"))
+    li = lines_to_items(lines, ocr=ext in N.DOC_EXT)
+    if li: tries.append((li, "見出しが無いので、1行ずつ型番らしい文字列を拾いました(拾い漏れ・拾いすぎがあり得ます。目で確かめてください)"))
+    if not tries: return [], ["部品のリストとして読めませんでした(見出し『型番・型式・品番』も、型番らしい文字列も、見つかりません)"]
+    rows, how = max(tries, key=lambda t: (sum(1 for r in t[0] if r["model"] or r["name"]), t[1].startswith("表")))
+    notes = [f"{len(rows)}行を読みました。読み方: {how}"]
     if any(r["ocr"] for r in rows): notes.append("PDF・画像から読みました。型式の読み間違いがあり得るので、候補が出ない行は型式を目で確かめてください")
     return rows, notes
 
 
-def run(hist_paths, req_paths, today=None, name_lists=()):
+import json
+
+
+def pick_key(model, name=""):
+    k = mkey(model)
+    return ("m:" + k) if k else ("n:" + namekey(name))
+
+
+def load_picks(vdir):
+    try:
+        with open(os.path.join(vdir, "_picks.json"), encoding="utf-8") as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception: return {}
+
+
+def save_pick(vdir, model, name, sups):
+    """人が選んだ依頼先を、型式ごとに覚える(次の照合から、最初からその先に入る)。空なら忘れる。そのパソコンの中だけ"""
+    d = load_picks(vdir); k = pick_key(model, name)
+    if k in ("m:", "n:"): return False
+    sups = [str(x)[:100] for x in (sups or []) if str(x).strip()][:10]
+    if sups: d[k] = {"sups": sups, "model": str(model)[:200], "t": datetime.date.today().isoformat()}
+    else: d.pop(k, None)
+    if len(d) > 20000: d = dict(sorted(d.items(), key=lambda kv: kv[1].get("t", ""))[-20000:])
+    os.makedirs(vdir, exist_ok=True)
+    tmp = os.path.join(vdir, "_picks.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False)
+    os.replace(tmp, os.path.join(vdir, "_picks.json"))
+    return True
+
+
+def run(hist_paths, req_paths, today=None, name_lists=(), picks=None):
     rows, hn = read_history(hist_paths)
     if name_lists and any(r["sup"].startswith("#") for r in rows):
         nb = {}
@@ -308,16 +461,31 @@ def run(hist_paths, req_paths, today=None, name_lists=()):
             if r["sup"].startswith("#") and SUPMAP.get(r["sup"][1:]): r["sup"] = SUPMAP[r["sup"][1:]]
         if k: hn.append(f"『納期回答』のタブの受注一覧から、仕入先の名前を {k}社ぶん 付けました")
     H = History(rows, today)
-    out = {"hist": {"rows": len(rows), "sups": len({supkey(r["sup"]) for r in rows}), "span": H.span, "notes": hn}, "files": []}
-    for p in req_paths:
-        items, rn = read_request(p)
+    sc = defaultdict(int)
+    for r in rows: sc[r["sup"]] += 1
+    out = {"hist": {"rows": len(rows), "sups": len(sc), "span": H.span, "notes": hn}, "files": [],
+           "sup_names": [k for k, _ in sorted(sc.items(), key=lambda kv: -kv[1])][:1000]}      # 依頼先を手で足すときの選択肢(多い順)
+    rfiles, rtmps = _expand(req_paths, exts=(".csv", ".xlsx", ".xlsm", ".txt", ".tsv") + N.DOC_EXT)
+    try:
+        reqs = [(p, read_request(p)) for p in rfiles]
+    finally:
+        for t in rtmps: shutil.rmtree(t, ignore_errors=True)
+    mnames = sorted({r["maker"] for r in rows if r["maker"] and len(makerkey(r["maker"])) >= 2}, key=lambda m: -len(m))
+    for p, (items, rn) in reqs:
         res = []
         for it in items:
-            s = H.suggest(it["model"], it["maker"], it["name"])
+            if not it["maker"] and it.get("name"):          # メーカーの列が無いとき: 品名の中に、記録にあるメーカー名があれば使う
+                nk = makerkey(it["name"])
+                it["maker"] = next((m for m in mnames if makerkey(m) in nk), "")
+            s = H.suggest(it["model"], it["maker"], it["name"], it.get("ocr", False))
+            pk = (picks or {}).get(pick_key(it["model"], it["name"]))
+            if pk and pk.get("sups"): s["picked"] = pk["sups"]; s["picked_t"] = pk.get("t", "")      # 前に人が選んだ依頼先
             res.append(dict(it, **s))
         cnt = defaultdict(int)
         for r in res: cnt[r["label"]] += 1
-        out["files"].append({"file": os.path.basename(p), "notes": rn, "items": res, "count": dict(cnt)})
+        fn = os.path.basename(p)
+        if p.startswith(tuple(rtmps)): fn = fn[4:]          # zip から出したファイルは、頭の連番を外して見せる
+        out["files"].append({"file": fn, "notes": rn, "items": res, "count": dict(cnt)})
     return out
 
 
@@ -328,6 +496,12 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
         return [os.path.join(d, f) for f in sorted(os.listdir(d)) if not f.startswith((".", "_"))] if os.path.isdir(d) else []
     hp, rp = files(roles[0]), files(roles[1])
     warn = []
+    if not hp and rp:                                       # 2つ目以降の枠: 発注の記録が無ければ、1つ目の枠の記録を使う(18万行を、枠ごとに入れ直さなくてよい)
+        s1 = os.path.join(os.path.dirname(os.path.abspath(vdir)), "slot1")
+        if os.path.abspath(s1) != os.path.abspath(vdir):
+            d = os.path.join(s1, roles[0])
+            hp = [os.path.join(d, f) for f in sorted(os.listdir(d)) if not f.startswith((".", "_"))] if os.path.isdir(d) else []
+            if hp: warn.append("この枠には発注の記録が無いので、1つ目の枠の記録を使いました")
     if not hp: warn.append("過去の発注の記録(販売管理の『受注検索』の一覧)が入っていません。左の枠に入れてください")
     if not rp: warn.append("見積の依頼(部品のリスト)が入っていません。右の枠に入れてください")
     # 名前の手がかり: 『納期回答』のタブに入れた受注残の一覧(受注No と 仕入先名)。受注検索には仕入先CD しか無いため
@@ -336,7 +510,7 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
     for sd in sorted(os.listdir(os.path.join(base, "keep_nr"))) if os.path.isdir(os.path.join(base, "keep_nr")) else []:
         d = os.path.join(base, "keep_nr", sd, "受注一覧")
         if os.path.isdir(d): nr_lists += [os.path.join(d, f) for f in os.listdir(d) if f.lower().endswith((".csv", ".xlsx", ".xlsm"))]
-    o = run(hp, rp, today, nr_lists) if hp else {"hist": {"rows": 0, "sups": 0, "span": ("", ""), "notes": []}, "files": []}
+    o = run(hp, rp, today, nr_lists, load_picks(vdir)) if hp else {"hist": {"rows": 0, "sups": 0, "span": ("", ""), "notes": []}, "files": []}
     if hp and not o["hist"]["rows"]: warn.append("過去の発注の記録から、1行も読めませんでした(『型番』と『仕入先』の見出しが必要です)")
     cnt = defaultdict(int)
     for f in o["files"]:

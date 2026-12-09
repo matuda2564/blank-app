@@ -378,7 +378,7 @@ class H(BaseHTTPRequestHandler):
                     if not n_in: return self._send(400, {"error": "zip の中に、請求書(PDF・画像)が、見つかりませんでした"})
                     if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
                     return self._send(200, {"ok": True, "n": n_in})
-                if ext not in C.EXTS and not (role == "京セラ督促" and ext in (".tsv", ".txt")) and not (ext == ".zip" and mode == "ir" and role == "発注の記録"): return self._send(400, {"error": unsupported_msg(ext)})
+                if ext not in C.EXTS and not (role == "京セラ督促" and ext in (".tsv", ".txt")) and not (mode == "ir" and (ext == ".zip" or (role == "見積依頼" and ext in (".txt", ".tsv")))): return self._send(400, {"error": unsupported_msg(ext)})
                 if not body: return self._send(400, {"error": "中身が空のファイルです(フォルダを入れていませんか。ファイルを入れてください)"})
                 d = slot_dir(i, role); os.makedirs(d, exist_ok=True)
                 p = os.path.join(d, name); k = 1; mt0 = q.get("mt")
@@ -396,6 +396,22 @@ class H(BaseHTTPRequestHandler):
                 except Exception: pass
                 if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)   # 書類が変わったら、前の結果は消す
                 return self._send(200, {"ok": True})
+            if u.path == "/api/irpick":   # 見積の依頼先: 人が選んだ依頼先を、型式ごとに覚える
+                import irai
+                j = json.loads(body.decode("utf-8") or "{}"); i = int(j.get("slot") or 1); _need(1 <= i <= NSLOT)
+                sups = j.get("sups") or []; _need(isinstance(sups, list))
+                return self._send(200, {"ok": irai.save_pick(slot_dir(i, mode="ir"), str(j.get("model") or "")[:200], str(j.get("name") or "")[:200], sups)})
+            if u.path == "/api/irtext":   # 見積の依頼先: メールなどの文章を貼り付けて、見積依頼として入れる
+                i = int(q.get("slot", "1")); _need(1 <= i <= NSLOT)
+                if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください"})
+                txt = body.decode("utf-8", "replace").strip()
+                if not txt: return self._send(400, {"error": "文章が空です"})
+                d = slot_dir(i, "見積依頼"); os.makedirs(d, exist_ok=True)
+                p = os.path.join(d, time.strftime("貼り付け_%m%d_%H%M%S.txt")); k = 1
+                while os.path.exists(p): p = os.path.join(d, time.strftime("貼り付け_%m%d_%H%M%S") + f"({k}).txt"); k += 1
+                with open(p, "w", encoding="utf-8") as f: f.write(txt[:2_000_000])
+                if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
+                return self._send(200, {"ok": True, "name": os.path.basename(p)})
             if u.path == "/api/remove":
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください"})
                 mode = _mode(q); i, role = int(q["slot"]), q["role"]

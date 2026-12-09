@@ -65,6 +65,46 @@ def main():
         assert out["hist"]["rows"] == 3, out["hist"]                          # 削除の行は数えない
         assert c0[0]["sup"] == "甲商事" and c0[0]["n"] == 2, c0                # CD 12 に名前が付く
         assert c0[0]["last_cost"] == 5000 and c0[1]["sup"] == "#56", c0        # 仕入単価 = 受注単価 − 粗利 ÷ 数量 / 名前の分からない先は #CD
+        # 見出しの無い文章(メールの本文を貼り付けた形)・京セラの見積依頼(TSV)・zip に入れた依頼
+        I.SUPMAP.clear()
+        tx = os.path.join(td, "paste.txt")
+        open(tx, "w", encoding="utf-8").write("お世話になります。下記のお見積りをお願いします。\n1. 電磁弁 AB1200-5LZ-01 2個\n2) XK-T10 電磁接触器 ×3\nTEL 03-0000-0000\n〒000-0000 テスト県\n")
+        ky = os.path.join(td, "kyo.tsv")
+        open(ky, "w", encoding="utf-8").write("見積依頼番号\t依頼日\t品名\t希望納期\n10000000011\t2026/12/01\tAB1200-5LZ-01 電磁弁\t2026/12/20\n10000000012\t2026/12/01\tQQ-900 センサ アルファ電機\t2026/12/25\n")
+        zq = os.path.join(td, "irai.zip")
+        with zipfile.ZipFile(zq, "w") as zf: zf.write(tx, "paste.txt"); zf.write(ky, "kyo.tsv")
+        out = I.run([h], [zq], today="2026-12-09")
+        fs = {f["file"]: f for f in out["files"]}
+        assert set(fs) == {"paste.txt", "kyo.tsv"}, list(fs)
+        p_ = fs["paste.txt"]["items"]
+        assert [(x["model"], x["qty"]) for x in p_] == [("AB1200-5LZ-01", 2), ("XK-T10", 3)], p_
+        assert p_[0]["name"] == "電磁弁" and p_[0]["label"] == "同じ型式" and p_[1]["cands"][0]["sup"] == "東テック", p_
+        k_ = fs["kyo.tsv"]["items"]
+        assert [(x["kno"], x["model"], x["want"]) for x in k_] == [("10000000011", "AB1200-5LZ-01", "2026/12/20"), ("10000000012", "QQ-900", "2026/12/25")], k_
+        assert k_[1]["maker"] == "アルファ電機" and k_[1]["cands"][0]["sup"] == "西電材", k_[1]
+        # 1文字違い・読み違い・型番の無い品目
+        I.SUPMAP.clear()
+        q2 = os.path.join(td, "q2.csv")
+        wcsv(q2, [["型式", "品名", "数量"], ["AB12OO-5LZ-O1", "電磁弁", "1"], ["AV1200-5LZ-01", "電磁弁", "1"], ["", "電磁接触器", "1"], ["ZZZZ-9999", "", "1"]], "utf-8-sig")
+        it = I.run([h], [q2], today="2026-12-09")["files"][0]["items"]
+        assert [x["label"] for x in it][:2] == ["履歴なし", "履歴なし"], it[:2]          # 文字で打たれた型式では、1文字違いを同じ品物とみなさない
+        H = I.History(I.read_history([h])[0], today="2026-12-09")
+        it = [dict(r, **H.suggest(r["model"], "", r["name"], True)) for r in I.read_request(q2)[0][:2]] + it[2:]   # 画像から読んだ型式なら、読み違い・1文字違いを候補にする
+        assert [x["label"] for x in it] == ["似た型式", "似た型式", "同じ品名", "履歴なし"], [(x["label"], x.get("note")) for x in it]
+        assert "読み違い" in it[0]["note"] and "1文字" in it[1]["note"] and it[0]["via"] == ["AB1200-5LZ-01"], it[:2]
+        assert it[2]["cands"][0]["sup"] == "東テック", it[2]
+        # 人が選んだ依頼先を覚える(型式ごと)/ 2つ目の枠は、1つ目の枠の記録を使う
+        base = os.path.join(td, "keep_ir")
+        for sl, files in (("slot1", {"発注の記録": [h], "見積依頼": [q]}), ("slot2", {"見積依頼": [q]})):
+            for role, fs in files.items():
+                os.makedirs(os.path.join(base, sl, role)); [shutil.copy(f, os.path.join(base, sl, role)) for f in fs]
+        assert I.save_pick(os.path.join(base, "slot1"), "AB1200-5LZ-01", "", ["西電材", "南産業株式会社"])
+        o1 = I.run_dir(os.path.join(base, "slot1"), today="2026-12-09")["ir"]["files"][0]["items"]
+        assert o1[0]["picked"] == ["西電材", "南産業株式会社"] and "picked" not in o1[1], o1[0]
+        o2 = I.run_dir(os.path.join(base, "slot2"), today="2026-12-09")
+        assert o2["ir"]["hist"]["rows"] == 6 and any("1つ目の枠" in w for w in o2["warnings"]), o2["warnings"]
+        assert I.save_pick(os.path.join(base, "slot1"), "AB1200-5LZ-01", "", [])            # 空にすると忘れる
+        assert "picked" not in I.run_dir(os.path.join(base, "slot1"), today="2026-12-09")["ir"]["files"][0]["items"][0]
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 
