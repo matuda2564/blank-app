@@ -36,6 +36,7 @@ JOB = {"status": "idle", "done": 0, "total": 0, "msg": "", "result": None, "t0":
 HEALTH = {"state": "checking"}
 def default_name(mode, i):
     if mode == "nr": return "納期の確認" if i == 1 else f"別の担当{i}"
+    if mode == "ir": return "依頼先の提案" if i == 1 else f"別の依頼{i}"
     return (f"{i}つめの月" if i > 1 else "今月分") if mode == "sh" else f"{'ABCD'[i-1]}社"
 
 
@@ -45,7 +46,13 @@ NAMES = {m: {i: default_name(m, i) for i in range(1, NSLOT + 1)} for m in MODES}
 KEEP_ROLES = ("仕入リスト", "請求書", "受注一覧", "納期回答", "京セラ督促")   # 『仕入リスト ⇔ 請求書』の書類だけは、アプリを閉じても残す(後から届いた請求書を、足していくため)
 
 
+IR_ROLES = ("発注の記録",)   # 見積の依頼先: 発注の記録は、帳面(keep_ir/_store)に足して消す。見積依頼は、作業フォルダ(アプリを閉じると消える)に置く
+
+
 def slot_dir(i, role=None, mode=None):
+    if role in IR_ROLES or (mode == "ir" and role is None):
+        p = os.path.join(WORK_BASE, "keep_ir", f"slot{i}")
+        return os.path.join(p, role) if role else p
     keep = mode in ("sh", "nr") or role in KEEP_ROLES
     kd = "keep_nr" if (mode == "nr" or role in KEEP_ROLES[2:]) else "keep_sh"
     p = os.path.join(WORK_BASE, kd, f"slot{i}") if keep else os.path.join(WORK, f"slot{i}")
@@ -93,6 +100,10 @@ def state(mode="qo"):
             d[r] = sorted(os.listdir(p)) if os.path.isdir(p) else []
         slots.append(d)
     j = {k: JOB[k] for k in ("status", "done", "total", "msg", "sec")}; j["mode"] = JOB.get("mode")
+    if mode == "ir":
+        try:
+            import irai; j["irstore"] = irai.store_info(os.path.join(WORK_BASE, "keep_ir"))
+        except Exception: j["irstore"] = {"rows": 0}
     if JOB["status"] == "running": j["sec"] = round(time.time() - JOB["t0"])
     return {"version": VERSION, "slots": slots, "job": j}
 
@@ -132,7 +143,8 @@ def save_xlsx_to_desktop(body):
             out = []
             for c, v in enumerate(list(r)[:60]):
                 if isinstance(v, str) and len(v) > 2000: v = v[:2000]
-                if isinstance(v, str) and v[:1] in "=+-@" and not re.fullmatch(r"[-+]?[\d,.]+%?", v): v = "'" + v   # 式として動かさない
+                if isinstance(v, str): v = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", " ", v)   # Excel に書けない制御文字(書類から来ることがある)
+                if isinstance(v, str) and v and v[:1] in "=+-@" and not re.fullmatch(r"[-+]?[\d,.]+%?", v): v = "'" + v   # 式として動かさない
                 out.append(v); width[c] = max(width.get(c, 6), min(60, sum(2 if ord(ch) > 255 else 1 for ch in str(v if v is not None else ""))))
             ws.append(out)
         if rows:
@@ -222,6 +234,8 @@ def serialize(vendors):
     for v in vendors:
         if v.get("nr") is not None:   # 納期回答: 注文ごとの表を、そのまま渡す
             out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["nr"]["count"], "nr": v["nr"]}); continue
+        if v.get("ir") is not None:   # 見積の依頼先: 部品ごとの候補の表を、そのまま渡す
+            out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["ir"]["count"], "ir": v["ir"]}); continue
         if v.get("sh") is not None:   # 仕入リスト ⇔ 請求書: 仕入先ごとの表を、そのまま渡す
             out.append({"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1), "count": v["sh"]["count"], "sh": v["sh"]}); continue
         sv = {"vendor": v["vendor"], "slot": v.get("slot"), "warnings": v["warnings"], "pairs": [], "seconds": round(v.get("seconds", 0), 1),
@@ -291,6 +305,8 @@ def run_job(mode="qo", with_qty=False, gen=0, ev=None):
             try: C.cross_hints(vendors)
             except Exception as e: C.log(f"cross_hints失敗: {e!r}")
         res = serialize(vendors)
+        if mode == "ir" and with_qty:                       # 見積の依頼先: 照合が終わったら、入れた見積依頼のファイルを消す(このタブでは with_qty を『消す』の指定に使う)
+            for i in slots: shutil.rmtree(slot_dir(i, "見積依頼"), ignore_errors=True)
         if cur(): JOB["result"] = res; JOB["status"] = "done"
     except C.Cancelled:
         C.log("照合を中止した")
@@ -338,6 +354,10 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/shskip": return self._send(200, {"skip": sh_skip()})
         if u.path == "/api/done": return self._send(200, {"keys": list(done_load().keys())})
         if u.path == "/api/kqrates": return self._send(200, {"rates": kq_rates()})
+        if u.path == "/api/ircds":   # 見積の依頼先: 仕入先CD の一覧(名前を付ける画面)
+            import irai
+            try: return self._send(200, irai.cd_list(os.path.join(WORK_BASE, "keep_ir")))
+            except irai.StoreError as e: return self._send(200, {"cds": [], "total": 0, "named": 0, "error": str(e)})
         if u.path == "/api/result": return self._send(200, {"status": JOB["status"], "result": JOB["result"], "msg": JOB["msg"], "sec": JOB["sec"], "mode": JOB.get("mode")})
         self._send(404, {"error": "not found"})
 
@@ -369,7 +389,7 @@ class H(BaseHTTPRequestHandler):
                     if not n_in: return self._send(400, {"error": "zip の中に、請求書(PDF・画像)が、見つかりませんでした"})
                     if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
                     return self._send(200, {"ok": True, "n": n_in})
-                if ext not in C.EXTS and not (role == "京セラ督促" and ext in (".tsv", ".txt")): return self._send(400, {"error": unsupported_msg(ext)})
+                if ext not in C.EXTS and not (role == "京セラ督促" and ext in (".tsv", ".txt")) and not (mode == "ir" and (ext == ".zip" or (role == "見積依頼" and ext in (".txt", ".tsv")))): return self._send(400, {"error": unsupported_msg(ext)})
                 if not body: return self._send(400, {"error": "中身が空のファイルです(フォルダを入れていませんか。ファイルを入れてください)"})
                 d = slot_dir(i, role); os.makedirs(d, exist_ok=True)
                 p = os.path.join(d, name); k = 1; mt0 = q.get("mt")
@@ -387,6 +407,35 @@ class H(BaseHTTPRequestHandler):
                 except Exception: pass
                 if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)   # 書類が変わったら、前の結果は消す
                 return self._send(200, {"ok": True})
+            if u.path == "/api/irname":   # 見積の依頼先: 仕入先CD に、人が名前を付ける
+                import irai
+                j = json.loads(body.decode("utf-8") or "{}"); pairs = j.get("pairs") or []
+                _need(isinstance(pairs, list) and len(pairs) <= 1000 and all(isinstance(x, list) and len(x) == 2 for x in pairs))
+                return self._send(200, {"ok": irai.set_names(os.path.join(WORK_BASE, "keep_ir"), pairs)})
+            if u.path == "/api/irpick":   # 見積の依頼先: 人が選んだ依頼先を、型式ごとに覚える
+                import irai
+                j = json.loads(body.decode("utf-8") or "{}"); i = int(j.get("slot") or 1); _need(1 <= i <= NSLOT)
+                sups = j.get("sups") or []; _need(isinstance(sups, list))
+                return self._send(200, {"ok": irai.save_pick(slot_dir(i, mode="ir"), str(j.get("model") or "")[:200], str(j.get("name") or "")[:200], sups)})
+            if u.path == "/api/irclear":   # 見積の依頼先: 発注の記録の帳面と、覚えた依頼先を、全部消す
+                import irai
+                if JOB["status"] == "running": return self._send(409, {"error": "照合中です"})
+                irai.clear_store(os.path.join(WORK_BASE, "keep_ir"))
+                for i in range(1, NSLOT + 1): shutil.rmtree(slot_dir(i, "発注の記録"), ignore_errors=True)
+                if JOB.get("mode") == "ir": JOB.update(status="idle", result=None)
+                return self._send(200, {"ok": True})
+            if u.path == "/api/irtext":   # 見積の依頼先: メールなどの文章を貼り付けて、見積依頼として入れる
+                i = int(q.get("slot", "1")); _need(1 <= i <= NSLOT)
+                if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください"})
+                if os.path.isdir(slot_dir(i, "見積依頼")) and len(os.listdir(slot_dir(i, "見積依頼"))) >= 500: return self._send(400, {"error": "見積依頼のファイルが多すぎます(500まで)。照合してから、リセットしてください"})
+                txt = body.decode("utf-8", "replace").strip()
+                if not txt: return self._send(400, {"error": "文章が空です"})
+                d = slot_dir(i, "見積依頼"); os.makedirs(d, exist_ok=True)
+                p = os.path.join(d, time.strftime("貼り付け_%m%d_%H%M%S.txt")); k = 1
+                while os.path.exists(p): p = os.path.join(d, time.strftime("貼り付け_%m%d_%H%M%S") + f"({k}).txt"); k += 1
+                with open(p, "w", encoding="utf-8") as f: f.write(txt[:2_000_000])
+                if JOB["status"] in ("done", "error"): JOB.update(status="idle", result=None)
+                return self._send(200, {"ok": True, "name": os.path.basename(p)})
             if u.path == "/api/remove":
                 if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください"})
                 mode = _mode(q); i, role = int(q["slot"]), q["role"]
@@ -571,6 +620,7 @@ def start(port=0):
     setup_log()
     clean_old_runs()
     shutil.rmtree(WORK, ignore_errors=True); os.makedirs(WORK, exist_ok=True)   # 起動時にも、前回の書類は消す(覚えない)
+    import irai; irai.REQ_ROOT = WORK                                           # 見積の依頼先: 見積依頼は、この作業フォルダに置く(終了で消える)
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     PORT["n"] = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
