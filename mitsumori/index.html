@@ -372,12 +372,22 @@ function nrDraw(){
  }
  $('out').innerHTML=h;$('save').style.display=$('savex').style.display='';
 }
-let IRR=null,IRV='all',IRQ='';
+let IRR=null,IRV='bysup',IRQ='';
 const IRL={'同じ型式':['🟢','#1b7a3d'],'似た型式':['🔵','#1f5fbf'],'同じメーカー':['🟡','#a15c00'],'履歴なし':['⚪','#666']};
 function irCand(c){const cd=String(c.sup||'').startsWith('#');return `<div style="margin:2px 0"><b class="cp" onclick="cpText(this)" title="押すとコピー">${cd?'仕入先CD '+esc(c.sup.slice(1)):esc(c.sup)}</b>${cd?'<small class="sub">(名前は未登録)</small>':''} <small>${c.n}回${c.recent?`(半年以内 ${c.recent}回)`:''}${c.last?' / 最後 '+esc(c.last.replace(/-/g,'/')):''}${c.last_cost!=null?' / 前の仕入単価 '+Number(c.last_cost).toLocaleString():''}</small>${c.models&&c.models.length?`<br><small class="sub">例: ${c.models.map(esc).join('・')}</small>`:''}</div>`}
+const IRNONE='(候補なし=新しい依頼先を探す)';
+const irSupName=it=>{const c=(it.cands||[])[0];return c?(String(c.sup).startsWith('#')?'仕入先CD '+c.sup.slice(1):c.sup):''};
+function irBySup(items,q){   // 1番目の候補で仕分けて、会社ごとに『頼む品目』を並べる(1社に1通ずつ見積依頼を出せるように)
+ const g=new Map();for(const it of items){if(q&&![it.model,it.name,it.maker,irSupName(it)].join(' ').toLowerCase().includes(q))continue;const k=irSupName(it)||IRNONE;if(!g.has(k))g.set(k,[]);g.get(k).push(it)}
+ const ks=[...g.keys()].sort((a,b)=>((a===IRNONE)-(b===IRNONE))||g.get(b).length-g.get(a).length);
+ let h='<div class="meta">1番目の候補で、会社ごとに分けました。<b>会社ごとに「📋 この会社の品目をコピー」</b>を押すと、型式・品名・メーカー・数量を、Excelやメールに貼れる形でコピーします。2番目の候補も添えたので、相見積もりの相手を選ぶときに使ってください。</div>';
+ for(const k of ks){const L=g.get(k),gi=window.IRGRP.length;window.IRGRP.push(L);
+  h+=`<details open style="margin:8px 0"><summary><b style="font-size:16px">${esc(k)}</b> — ${L.length}品目 <button class="sm" onclick="event.preventDefault();irCopyGrp(${gi})">📋 この会社の品目をコピー</button></summary><table class="rd"><tr><th>型式</th><th>品名</th><th>メーカー</th><th>数量</th><th>手がかり</th><th>2番目の候補</th></tr>${L.map(it=>{const Lb=IRL[it.label]||['',''],c2=(it.cands||[])[1];return `<tr><td><b class="cp" onclick="cpText(this)" title="押すとコピー">${esc(it.model)}</b></td><td>${esc(it.name)}</td><td>${esc(it.maker||it.maker_guess||'')}</td><td>${it.qty==null?'':it.qty}</td><td style="color:${Lb[1]};white-space:nowrap">${Lb[0]} ${esc(it.label)}</td><td>${c2?esc(String(c2.sup).startsWith('#')?'仕入先CD '+c2.sup.slice(1):c2.sup)+` <small>${c2.n}回</small>`:'<span class="sub">なし</span>'}</td></tr>`}).join('')}</table></details>`}
+ return h||'<div class="meta">ありません</div>'}
+function irCopyGrp(i){const L=window.IRGRP[i]||[];const t=[['型式','品名','メーカー','数量'].join('\t'),...L.map(it=>[it.model,it.name,it.maker||it.maker_guess||'',it.qty==null?'':it.qty].map(x=>String(x).replace(/[\t\n]/g,' ')).join('\t'))].join('\n');navigator.clipboard.writeText(t).then(()=>alert(L.length+'品目をコピーしました'))}
 function irTsv(items){const L=[['型式','品名','メーカー','数量','手がかり','候補1','候補2','候補3'].join('\t')];for(const it of items){const c=it.cands||[];L.push([it.model,it.name,it.maker||it.maker_guess||'',it.qty==null?'':it.qty,it.label,...[0,1,2].map(j=>c[j]?`${String(c[j].sup).startsWith('#')?'仕入先CD '+c[j].sup.slice(1):c[j].sup}(${c[j].n}回)`:'')].map(x=>String(x).replace(/[\t\n]/g,' ')).join('\t'))}return L.join('\n')}
 function irDraw(){
- let h='';window.IRITEMS=[];const q=IRQ.trim().toLowerCase();
+ let h='';window.IRITEMS=[];window.IRGRP=[];const q=IRQ.trim().toLowerCase();
  for(const v of IRR||[]){const s=v.ir;if(!s)continue;
   h+=`<h2>${esc(v.vendor)}</h2>`;(v.warnings||[]).forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
   const hs=s.hist||{};h+=`<div class="meta">発注の記録: <b>${(hs.rows||0).toLocaleString()}行</b>・仕入先 <b>${hs.sups||0}社</b>${hs.span&&hs.span[0]?`(${esc(hs.span[0].replace(/-/g,'/'))} 〜 ${esc(hs.span[1].replace(/-/g,'/'))})`:''}</div>`;
@@ -385,8 +395,9 @@ function irDraw(){
   for(const f of s.files||[]){const c=f.count||{},items=f.items||[],fi=window.IRITEMS.length;
    h+=`<h3>📄 ${esc(f.file)}(${items.length}品目)</h3><div class="meta">${f.notes.map(esc).join(' / ')}</div>`;
    const B=(k,lab,n)=>`<button class="fb ${IRV===k?'on':''}" onclick="IRV='${k}';irDraw()">${lab} <b>${n}</b></button>`;
-   h+=`<div class="fbar">${B('all','全部',items.length)}${Object.keys(IRL).map(k=>B(k,IRL[k][0]+' '+k,c[k]||0)).join('')} <button class="sm" onclick="navigator.clipboard.writeText(irTsv(window.IRITEMS[${fi}]||[])).then(()=>alert('コピーしました(Excelに貼れます)'))">📋 一覧をコピー(Excel用)</button></div>`;
+   h+=`<div class="fbar">${B('bysup','🏢 仕入先ごと',new Set(items.map(irSupName)).size+'社')}${B('all','全部',items.length)}${Object.keys(IRL).map(k=>B(k,IRL[k][0]+' '+k,c[k]||0)).join('')} <button class="sm" onclick="navigator.clipboard.writeText(irTsv(window.IRITEMS[${fi}]||[])).then(()=>alert('コピーしました(Excelに貼れます)'))">📋 一覧をコピー(Excel用)</button></div>`;
    window.IRITEMS[fi]=items;
+   if(IRV==='bysup'){h+=irBySup(items,q);continue}
    const vis=items.filter(it=>(IRV==='all'||it.label===IRV)&&(!q||[it.model,it.name,it.maker,...(it.cands||[]).map(x=>x.sup)].join(' ').toLowerCase().includes(q)));
    h+=vis.length?`<table class="rd"><tr><th>型式</th><th>品名</th><th>メーカー</th><th>数量</th><th>手がかり</th><th>依頼先の候補(多い順)</th></tr>${vis.map(it=>{const L=IRL[it.label]||['',''];return `<tr><td><b class="cp" onclick="cpText(this)" title="押すとコピー">${esc(it.model)}</b>${it.ocr?'<br><small style="color:#a15c00">画像から読んだ型式</small>':''}</td><td>${esc(it.name)}</td><td>${esc(it.maker||'')}${!it.maker&&it.maker_guess?`<small class="sub">(記録では ${esc(it.maker_guess)})</small>`:''}</td><td>${it.qty==null?'':it.qty}</td><td style="color:${L[1]};white-space:nowrap"><b>${L[0]} ${esc(it.label)}</b>${it.n?`<br><small>記録 ${it.n}件</small>`:''}</td><td>${(it.cands||[]).length?it.cands.map(irCand).join('')+(it.more?`<small class="sub">ほかに ${it.more}社</small>`:''):'<span class="sub">記録に手がかりがありません。新しい依頼先を探してください</span>'}</td></tr>`}).join('')}</table>`:'<div class="meta">ありません</div>';
   }
