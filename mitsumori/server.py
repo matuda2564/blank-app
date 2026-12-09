@@ -409,9 +409,11 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True})
             if u.path == "/api/irname":   # 見積の依頼先: 仕入先CD に、人が名前を付ける
                 import irai
+                if JOB["status"] == "running": return self._send(409, {"error": "照合中です。終わってからにしてください"})
                 j = json.loads(body.decode("utf-8") or "{}"); pairs = j.get("pairs") or []
                 _need(isinstance(pairs, list) and len(pairs) <= 1000 and all(isinstance(x, list) and len(x) == 2 for x in pairs))
-                return self._send(200, {"ok": irai.set_names(os.path.join(WORK_BASE, "keep_ir"), pairs)})
+                try: return self._send(200, {"ok": irai.set_names(os.path.join(WORK_BASE, "keep_ir"), pairs)})
+                except irai.StoreError as e: return self._send(409, {"error": str(e)})
             if u.path == "/api/irpick":   # 見積の依頼先: 人が選んだ依頼先を、型式ごとに覚える
                 import irai
                 j = json.loads(body.decode("utf-8") or "{}"); i = int(j.get("slot") or 1); _need(1 <= i <= NSLOT)

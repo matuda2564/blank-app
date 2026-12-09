@@ -12,14 +12,14 @@ def doc(role, name, text, models):
 q1 = doc("見積", "q1.pdf", "見積書No:300000-1", ["B9565AW-T"])
 q2 = doc("見積", "q2.pdf", "見積No. 1200000", ["B9565AW-T"])
 o1 = doc("発注", "o1.pdf", "貴社見積No.300000-1の件です", ["B9565AW-T"])
-o2 = doc("発注", "o2.pdf", "お見積りNO.NO.1251369", ["AE20-133"])
-assert C.quote_no("お見積りNO.NO.1251369") == "1251369"
+o2 = doc("発注", "o2.pdf", "お見積りNO.NO.7000369", ["AE20-133"])
+assert C.quote_no("お見積りNO.NO.7000369") == "7000369"
 pairs = C.pair_docs([q1, q2], [o1, o2])
 got = {(p[0].name if p[0] else None, p[1].name if p[1] else None) for p in pairs}
 assert (("q1.pdf", "o1.pdf")) in got, got                     # 見積番号の書いてある発注書と、組になる
 assert (None, "o2.pdf") in got and ("q2.pdf", None) in got, got   # 対応のないものは、組にしない
 why = [p[2] for p in pairs if p[1] is o2][0]
-assert "1251369" in why and "1200000" in why, why             # 理由に、見積番号が出る
+assert "7000369" in why and "1200000" in why, why             # 理由に、見積番号が出る
 # 別の社の枠に、相手がいるとき、気づかせる
 vA = {"vendor": "A社", "pairs": [{"q": q2, "o": None, "why": "対応する発注書がない"}]}
 o3 = doc("発注", "o3.pdf", "見積No. 1200000", ["B9565AW-T"])

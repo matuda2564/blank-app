@@ -12,6 +12,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }   # 書き込みできる鍵を .git に残さない(あとで入れる部品から読まれないように)
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: 点検の記録があるか(記録に無いアプリは配らない・CLAUDE.md の 1.)
@@ -94,10 +95,12 @@ jobs:
           Copy-Item mitsumori/README.md dist\MitsumoriCheck\README.md
           Compress-Archive -Path dist\MitsumoriCheck -DestinationPath MitsumoriCheck_win.zip
           Get-Item MitsumoriCheck_win.zip | Select-Object Name, Length
-      - name: ダウンロードできる場所に置く
+      - name: ダウンロードできる場所に置く(main からだけ。zip の SHA256 を説明に書く=受け取った人が、すり替えを確かめられる)
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release create "build-${{ github.run_number }}" MitsumoriCheck_win.zip --title "見積照合 build ${{ github.run_number }}" --notes "Windows版(zipを解凍して MitsumoriCheck.exe を起動)"
+          H=$(sha256sum MitsumoriCheck_win.zip | cut -d' ' -f1)
+          gh release create "build-${{ github.run_number }}" MitsumoriCheck_win.zip --target "${{ github.sha }}" --title "見積照合 build ${{ github.run_number }}" --notes "Windows版(zipを解凍して MitsumoriCheck.exe を起動)。SHA256: $H"
       - uses: actions/upload-artifact@v4
         with: { name: MitsumoriCheck_win, path: MitsumoriCheck_win.zip }

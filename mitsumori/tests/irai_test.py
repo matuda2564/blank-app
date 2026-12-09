@@ -179,6 +179,42 @@ def main():
         I.set_names(os.path.join(root5, "keep_ir"), [["99", "戊電機"], ["88", ""]]); I.SUPMAP.clear()
         cl = I.cd_list(os.path.join(root5, "keep_ir"), today="2026-12-09")
         assert {a["cd"]: a["name"] for a in cl["cds"]} == {"88": "", "99": "戊電機"}, cl
+        # 点検(2026-12-09・2回目)の指摘: 名前を消すと番号に戻る(帳面に焼き付けない)/ 一時的に開けないだけでは帳面を退けない / ファイル名の採り方
+        I.set_names(os.path.join(root5, "keep_ir"), [["99", ""]]); I.SUPMAP.clear(); I.SUPGUESS.clear()
+        wcsv(os.path.join(s5, "発注の記録", "w2.csv"), [["受注No", "型番", "仕入先CD"], ["2001010", "ZZ-2", "99"]])
+        I.run_dir(s5, today="2026-12-09")
+        I.set_names(os.path.join(root5, "keep_ir"), [["88", "己工業"]]); I.SUPMAP.clear(); I.SUPGUESS.clear()
+        st5 = I.load_store(os.path.join(root5, "keep_ir"))
+        assert {r["sup"] for r in st5 if r["cd"] == "88"} == {"己工業"} and {r["sup"] for r in st5 if r["cd"] == "99"} == {"#99"}, {(r["cd"], r["sup"]) for r in st5}
+        I.set_names(os.path.join(root5, "keep_ir"), [["88", ""]]); I.SUPMAP.clear()
+        assert {r["sup"] for r in I.load_store(os.path.join(root5, "keep_ir")) if r["cd"] == "88"} == {"#88"}
+        import gzip as _gz
+        _orig = _gz.open
+        def _deny(*a, **k): raise PermissionError("locked")
+        _gz.open = _deny
+        try:
+            try: I.load_store(os.path.join(root5, "keep_ir")); assert False
+            except I.StoreError as e: assert "開けませんでした" in str(e)
+        finally: _gz.open = _orig
+        assert os.path.exists(os.path.join(root5, "keep_ir", "_store", "hist.csv.gz"))                     # 退けていない
+        for fn, ok in (("scan20261201.pdf", ""), ("IMG_0042.jpg", ""), ("返信.pdf", ""), ("丁商事(株納期回答.pdf", "丁商事"), ("=A1+丁商事納期回答.pdf", "A1+丁商事"), ("丁商事\u200b納期回答.pdf", "丁商事"), ("\u202e丁商事納期.pdf", "丁商事")):
+            assert I.name_from_file(fn) == ok, (fn, I.name_from_file(fn))
+        # 確かめ役(2026-12-10)の指摘: 名前の控えが読めないときは、書き込まない(名前を消さない)/ 見えない文字 / 1行だけ当たる回答 / 『(株)』
+        k5 = os.path.join(root5, "keep_ir"); I.set_names(k5, [["88", "庚電機"]]); I.SUPMAP.clear(); I.SUPGUESS.clear()
+        _open = open
+        import builtins
+        def _deny(f, *a, **k):
+            if str(f).endswith("meta.json"): raise PermissionError("locked")
+            return _open(f, *a, **k)
+        wcsv(os.path.join(s5, "発注の記録", "w3.csv"), [["受注No", "型番", "仕入先CD"], ["2001011", "ZZ-3", "88"]])
+        builtins.open = _deny
+        try: o5 = I.run_dir(s5, today="2026-12-09")
+        finally: builtins.open = _open
+        assert any("名前の控え" in w for w in o5["warnings"]) and os.path.exists(os.path.join(s5, "発注の記録", "w3.csv")), o5["warnings"]
+        I.SUPMAP.clear(); I.load_store(k5); assert I.SUPMAP.get("88") == "庚電機", I.SUPMAP        # 名前は消えていない
+        for fn, ok in (("丁商事\xad納期回答.pdf", "丁商事"), ("丁商事\u3164納期回答.pdf", "丁商事"), ("丁商事\U000e0041納期.pdf", "丁商事"), ("(株)丁商事納期回答.pdf", "(株)丁商事"), ("(12.1)丁商事納期回答.pdf", "丁商事")):
+            assert I.name_from_file(fn) == ok, (fn, I.name_from_file(fn))
+        assert I.name_from_file("(株)納期回答.pdf") == "" and I.name_from_file("株式会社納期.pdf") == ""
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 

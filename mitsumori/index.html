@@ -425,6 +425,7 @@ async function irCsv(){const q=s=>{s=String(s==null?'':s);if(/^[=+\-@\t\r]/.test
 function irAutoDel(){try{return localStorage.getItem('ir_autodel')!=='0'}catch(e){return true}}
 function irStoreHtml(running){const st=(ST&&ST.job&&ST.job.irstore)||{rows:0};
  let h=`<div class="meta" style="margin:4px 0 8px;font-size:13px">`;
+ if(st.error)h+=`<div class="warn">⚠ ${esc(st.error)}</div>`;
  if(st.rows){h+=`📚 <b>発注の記録(帳面)</b>: ${Number(st.rows).toLocaleString()}行・仕入先 ${Number(st.sups||0)}社${st.span&&st.span[0]?`(${esc(st.span[0].replace(/-/g,'/'))}〜${esc(st.span[1].replace(/-/g,'/'))})`:''}・最後に足した日 ${esc(st.updated||'')}・大きさ ${Number(st.kb||0).toLocaleString()}KB<br><small>毎週の『受注検索』を入れると、重なりを除いて足します(入れたファイルは、足したら消します)。4つの枠で共通です。</small>`;
   if(st.log&&st.log.length)h+=`<details><summary><small>これまでに足した記録</small></summary><small>${st.log.slice().reverse().map(x=>`${esc(x.on)}: +${Number(x.added).toLocaleString()}行(重なり ${Number(x.dup).toLocaleString()}行)・新しい仕入先 ${Number(x.n_new_sups)}社・新しい型式 ${Number(x.n_new_models).toLocaleString()}件`).join('<br>')}</small></details>`;
   h+=`<button class="mini" onclick="irNames()" ${running?'disabled':''}>🏷 仕入先CD に名前を付ける</button> <button class="mini" onclick="irClear()" ${running?'disabled':''}>🗑 記録と、覚えた依頼先を、全部消す</button>`}
@@ -436,13 +437,13 @@ async function irNames(){let d;try{d=await api('/api/ircds')}catch(e){alert('読
  const named1=L.filter(a=>a.name).reduce((x,a)=>x+Number(a.share||0),0);
  let h=`<div class="note" id="irnames"><h3 style="margin:4px 0">🏷 仕入先CD に名前を付ける</h3><div class="meta">販売管理の『受注検索』には仕入先CD しか無いので、名前はここで付けます(このパソコンの中だけに覚えます)。<b>直近1年によく使った順</b>に並んでいます。上の30社で、注文のおよそ85%です。<br>いま名前が付いているのは <b>${Number(d.named||0)}社 / ${Number(d.total||0)}社</b>(直近1年の注文の ${named1.toFixed(0)}%)。名前を消すと、番号の表示に戻ります。</div>
  <div style="margin:6px 0"><button class="sm pri" onclick="irNamesSave()">この名前で覚える</button> <button class="sm" onclick="$('irnames').remove()">閉じる</button></div>
- <table class="rd"><tr><th>名前</th><th>仕入先CD</th><th>直近1年</th><th>全部</th><th>最後</th><th>よく買うメーカー</th><th>型式の例</th></tr>${L.map((a,i)=>`<tr><td><input data-i="${i}" value="${esc(a.name)}" placeholder="(未登録)" style="width:150px"></td><td>${esc(a.cd)}</td><td>${Number(a.n1)}回 <small class="sub">${Number(a.share)}%</small></td><td>${Number(a.n)}回</td><td>${esc((a.last||'').replace(/-/g,'/'))}</td><td><small>${(a.makers||[]).map(esc).join('・')}</small></td><td><small>${(a.models||[]).map(esc).join('・')}</small></td></tr>`).join('')}</table>
+ <table class="rd"><tr><th>名前</th><th>仕入先CD</th><th>直近1年</th><th>全部</th><th>最後</th><th>よく買うメーカー</th><th>型式の例</th></tr>${L.map((a,i)=>`<tr><td><input data-i="${i}" value="${esc(a.name)}" placeholder="(未登録)" style="width:150px">${a.guess?'<br><small style="color:#a15c00">納期回答のファイル名から推し量った名前(確かめてください)</small>':''}</td><td>${esc(a.cd)}</td><td>${Number(a.n1)}回 <small class="sub">${Number(a.share)}%</small></td><td>${Number(a.n)}回</td><td>${esc((a.last||'').replace(/-/g,'/'))}</td><td><small>${(a.makers||[]).map(esc).join('・')}</small></td><td><small>${(a.models||[]).map(esc).join('・')}</small></td></tr>`).join('')}</table>
  <div style="margin:6px 0"><button class="sm pri" onclick="irNamesSave()">この名前で覚える</button></div></div>`;
  const old=$('irnames');if(old)old.remove();$('out').insertAdjacentHTML('afterbegin',h);$('irnames').scrollIntoView()}
 async function irNamesSave(){const pairs=[];document.querySelectorAll('#irnames input[data-i]').forEach(e=>{const a=window.IRCDS[Number(e.dataset.i)];if(a&&e.value.trim()!==(a.name||''))pairs.push([a.cd,e.value.trim()])});
  if(!pairs.length){alert('変えたところがありません');return}
  try{await api('/api/irname',{method:'POST',body:JSON.stringify({pairs})});alert(pairs.length+'社の名前を覚えました。次の「照合する」から、名前で出ます');$('irnames').remove();await refresh()}catch(e){alert('覚えられませんでした: '+e.message)}}
-async function irClear(){if(!confirm('発注の記録(帳面)と、覚えた依頼先を、全部消します。元に戻せません。よろしいですか?'))return;try{await api('/api/irclear',{method:'POST'});$('out').innerHTML='';await refresh()}catch(e){alert('消せませんでした: '+e.message)}}
+async function irClear(){if(!confirm('発注の記録(帳面)・付けた仕入先の名前・覚えた依頼先・読んだ納期回答ファイルの名前の控えを、全部消します。元に戻せません。よろしいですか?'))return;try{await api('/api/irclear',{method:'POST'});$('out').innerHTML='';await refresh()}catch(e){alert('消せませんでした: '+e.message)}}
 function irReadHtml(){   // 読み漏れの確認: 入れたファイルごとに、読めた品目の数。0品目のファイルは赤で出す
  const F=[],ZN=[];for(const v of IRR||[]){const s=v.ir;if(!s)continue;for(const f of s.files||[])F.push(f);for(const z of s.zip_notes||[])ZN.push(z)}
  if(!F.length)return '';const bad=F.filter(f=>!f.ok),tot=F.reduce((a,f)=>a+(f.items||[]).length,0);
