@@ -4,20 +4,39 @@ on:
   push:
     branches: [main]
     paths: ['nyukin/**', 'security/**', 'tools/audit_gate.py', '.github/workflows/nyukin_exe.yml']
+  pull_request:   # PR の段階でも組み立てと試験を通す(配る場所に置くのは main だけ)
+    paths: ['nyukin/**', 'security/**', 'tools/audit_gate.py', '.github/workflows/nyukin_exe.yml']
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2025   # 「いちばん新しい Windows」ではなく、版を決めて使う
     steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }   # 書き込みできる鍵を .git に残さない
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0(版を名前でなく中身の指紋で固定)
+        with: { persist-credentials: false }   # 書き込みできる鍵を .git に残さない(あとで入れる部品から読まれないように)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with: { python-version: '3.12.10' }   # 小さい版まで固定
       - name: 点検の記録があるか(記録に無いアプリは配らない・CLAUDE.md の 1.)
         run: python tools/audit_gate.py nyukin
-      - run: pip install pyinstaller -r nyukin/requirements.txt
+      - name: 部品を入れる(版と指紋を nyukin/requirements.lock で固定。指紋が違えば止まる)
+        run: python -m pip install --require-hashes -r nyukin/requirements.lock
+      - name: 入った部品が、表のとおりか確かめる
+        shell: python
+        run: |
+          import re, sys
+          from importlib.metadata import version, PackageNotFoundError
+          bad = []
+          for m in re.finditer(r"^([A-Za-z0-9_.-]+)==(\S+)", open("nyukin/requirements.lock", encoding="utf-8").read(), re.M):
+              n, v = m.group(1), m.group(2)
+              try:
+                  got = version(n)
+              except PackageNotFoundError:
+                  got = None
+              print(("OK  " if got == v else "NG  ") + f"{n} 表={v} 入った={got}")
+              if got != v:
+                  bad.append(n)
+          sys.exit(1 if bad else 0)
       - name: ソースのまま自己点検
         shell: pwsh
         run: |
@@ -62,5 +81,5 @@ jobs:
         run: |
           H=$(sha256sum NyukinCheck_win.zip | cut -d' ' -f1)
           gh release create "nyukin-${{ github.run_number }}" NyukinCheck_win.zip --latest=false --target "${{ github.sha }}" --title "入金確認 build ${{ github.run_number }}" --notes "Windows版(zipを解凍して NyukinCheck.exe を起動)。SHA256: $H"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with: { name: NyukinCheck_win, path: NyukinCheck_win.zip }
