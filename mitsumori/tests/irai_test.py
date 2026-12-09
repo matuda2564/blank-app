@@ -48,6 +48,8 @@ def main():
             assert it[2]["cands"][0]["sup"] == "東テック", it[2]
             assert {c["sup"] for c in it[3]["cands"]} >= {"西電材"}, it[3]
             assert it[4]["cands"] == [], it[4]
+        out = I.run([h, z], [q], today="2026-12-09")      # 同じ記録を2回入れても、二重に数えない
+        assert out["hist"]["rows"] == 6, out["hist"]
         print("irai_test OK")
     finally: shutil.rmtree(td, ignore_errors=True)
 

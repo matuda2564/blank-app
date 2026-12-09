@@ -17,6 +17,7 @@ nf, mkey, mtokens, msim, supkey, parse_date = N.nf, N.mkey, N.mtokens, N.msim, N
 
 # 見出しの言葉(左ほど優先)。完全一致を先に探し、無ければ『含む』で探す
 HIST_COLS = {
+    "no": ("受注No", "受注番号", "発注No", "発注番号", "伝票No", "伝票番号"),
     "model": ("型番", "型式", "品番", "商品コード"),
     "name": ("品名", "商品名", "品目"),
     "sup": ("仕入先名", "仕入先", "発注先名", "発注先", "仕入れ先"),
@@ -98,7 +99,7 @@ def _expand(paths):
 def read_history(paths):
     """→ (行の一覧, 知らせ)。行 = {model, name, sup, maker, date, cust, qty, cost, file}"""
     files, tmps = _expand(paths)
-    rows, notes = [], []
+    rows, notes, seen = [], [], set()
     try:
         for p in files:
             try: g = N.grid(p)
@@ -111,6 +112,9 @@ def read_history(paths):
                 def c(k): return r[ix[k]] if k in ix and ix[k] < len(r) else ""
                 model, sup = nf(c("model")), nf(c("sup"))
                 if not model or not sup: continue
+                key = (nf(c("no")), mkey(model), supkey(sup), parse_date(c("date"))[0], nf(c("qty")), nf(c("cust")))
+                if key in seen: continue      # 同じ記録を2回入れても(期間が重なる一覧・入れ直し)、二重に数えない
+                seen.add(key)
                 rows.append({"model": model, "name": nf(c("name")), "sup": sup, "maker": nf(c("maker")), "date": parse_date(c("date"))[0],
                              "cust": nf(c("cust")), "qty": N.fnum(c("qty")), "cost": N.fnum(c("cost")), "file": os.path.basename(p)})
             cols = "・".join(f"{k}={nf(g[hi][v])}" for k, v in ix.items())
