@@ -51,7 +51,14 @@ function stats(tr, cost) {
   // 日ごとの平均で t 値(同じ日の取引は似た動きをするので、1件ずつより控えめな数え方)
   const byDay = new Map(); tr.forEach((x, i) => { const k = Math.floor(x.t / 86400000); byDay.set(k, (byDay.get(k) || 0) + p[i]); });
   const dv = [...byDay.values()], dm = dv.reduce((s, x) => s + x, 0) / dv.length, sd = Math.sqrt(dv.reduce((s, x) => s + (x - dm) ** 2, 0) / Math.max(1, dv.length - 1));
-  return { n, mean: +mean.toFixed(4), win: +win.toFixed(4), sum: +(mean * n).toFixed(2), days: dv.length, t: sd > 0 ? +(dm / sd * Math.sqrt(dv.length)).toFixed(2) : null };
+  // 1回あたり平均のぶれの幅(95%): 日を1かたまりとして5,000回 選び直す(同じ材料なら毎回同じ数字)
+  const dn = new Map(); tr.forEach(x => { const k = Math.floor(x.t / 86400000); dn.set(k, (dn.get(k) || 0) + 1); });
+  const keys = [...byDay.keys()], S = keys.map(k => byDay.get(k)), C = keys.map(k => dn.get(k)), bs = []; let seed = 12345;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let b = 0; b < 5000; b++) { let a = 0, c = 0; for (let i = 0; i < S.length; i++) { const k = Math.floor(rnd() * S.length); a += S[k]; c += C[k]; } bs.push(a / c); }
+  bs.sort((x, y) => x - y);
+  return { n, mean: +mean.toFixed(4), win: +win.toFixed(4), sum: +(mean * n).toFixed(2), days: dv.length, t: sd > 0 ? +(dm / sd * Math.sqrt(dv.length)).toFixed(2) : null,
+    lo: +bs[Math.floor(0.025 * bs.length)].toFixed(4), hi: +bs[Math.floor(0.975 * bs.length)].toFixed(4) };
 }
 
 function run(core, src) {
@@ -59,7 +66,7 @@ function run(core, src) {
   if (bars.length < 2000) return { id: src.id, name: src.name, note: '1分足がまだ足りない(' + bars.length + '本)', bars: bars.length };
   const start = src.start != null ? src.start : bars[0].t + 86400000;   // 画面と同じ源は、ため始めて1日の助走のあとから
   const sigs = core.scSignals(bars).filter(s => s.t >= start);
-  const trades = [], skip = { wide: 0, gap: 0, open: 0 };
+  const trades = [], lates = [], skip = { wide: 0, gap: 0, open: 0 };
   for (const s of sigs) {
     if (s.R > RULE.rmax + 1e-9) { skip.wide++; continue; }
     if (s.j + 1 >= bars.length) { skip.open++; continue; }
@@ -68,10 +75,13 @@ function run(core, src) {
     if (s.sgn > 0 ? nx.o <= s.stop : nx.o >= s.stop) { skip.gap++; continue; }   // 次の足の始値が損切りの外側(画面も見送り)
     const r = core.scSim(bars, s, { delay: true, chkEntry: true, K: RULE.K, cost: 0 });
     if (!r) { skip.open++; continue; }                                      // まだ決着していない(最後の足まで来た)
+    // 入りが1分遅れたら(手で入れるので、遅れることがある): 合図の2本あとの始値で入る
+    const late = s.j + 2 < bars.length ? core.scSim(bars, Object.assign({}, s, { j: s.j + 1 }), { delay: true, chkEntry: true, K: RULE.K, cost: 0 }) : null;
+    if (late) lates.push({ t: s.t, gross: late.gross });
     trades.push({ t: s.t, sgn: s.sgn, ent: +nx.o.toFixed(4), stop: +s.stop.toFixed(4), R: +r.R.toFixed(4), gross: +r.gross.toFixed(4), res: r.res, hour: new Date(s.t + 60000).getUTCHours() });
   }
   const sum = {}, good = trades.filter(x => x.hour < 6);
-  RULE.costs.forEach(c => { sum['c' + c] = { all: stats(trades, c), h0_6: stats(good, c) }; });
+  RULE.costs.forEach(c => { sum['c' + c] = { all: stats(trades, c), h0_6: stats(good, c), buy: stats(trades.filter(x => x.sgn > 0), c), sell: stats(trades.filter(x => x.sgn < 0), c), late1: stats(lates, c) }; });
   const months = {}; trades.forEach(x => { const k = new Date(x.t).toISOString().slice(0, 7); (months[k] = months[k] || []).push(x); });
   const byMonth = Object.fromEntries(Object.entries(months).map(([k, v]) => [k, stats(v, 0.28)]));
   return { id: src.id, name: src.name, from: new Date(start).toISOString().slice(0, 10), to: new Date(bars[bars.length - 1].t).toISOString().slice(0, 16) + 'Z', bars: bars.length, signals: sigs.length, skip, summary: sum, byMonth, trades };

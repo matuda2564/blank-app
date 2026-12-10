@@ -67,7 +67,9 @@ def main():
     while d < today and got < MAX_DAYS:
         r = day(root, d)
         if r.startswith("取った"): got += 1; print(d, r)
-        elif r == "まだ": print(d, "まだ出ていない"); break
+        elif r == "まだ":
+            if d >= today - datetime.timedelta(days=3): print(d, "まだ出ていない"); break
+            print(d, "★置き場に無い日(飛ばして先へ進む。答え合わせの記録にこの日は入らない)")
         d += datetime.timedelta(days=1)
     print("取った日数:", got)
 

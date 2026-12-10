@@ -5506,14 +5506,17 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
   function pick(src, cost, part) {
     const s = src && src.summary && src.summary['c' + cost] && src.summary['c' + cost][part || 'all'];
     if (!s || !(num(s.n) > 0)) return null;
-    return { n: s.n, mean: num(s.mean), win: num(s.win), t: num(s.t), days: num(s.days) };
+    return { n: s.n, mean: num(s.mean), win: num(s.win), t: num(s.t), days: num(s.days), lo: num(s.lo), hi: num(s.hi) };
   }
+  // 見出しの判定。緑(確かめたと言える)にするのは、60日以上たまり、費用を多めに見た 0.48ドルでも『ぶれの幅(95%)』の下の端がプラスのときだけ。
+  // 毎日見直すので、1回たまたま良い日があっただけで緑にならないよう、日数も求める
   function verdict(a, c48) {
     if (!a || a.mean == null) return { cls: 'mid', txt: 'まだ数えられる回数がありません' };
     if (a.n < 100) return { cls: 'mid', txt: 'まだ回数が少ないので、判断できません(100回から)' };
-    if (a.mean > 0 && a.t != null && a.t >= 2 && c48 && c48.mean > 0) return { cls: 'ok', txt: '合図は、決めたあとの期間でも効いています(費用を多めに見てもプラス)' };
+    if (a.days >= 60 && c48 && c48.lo != null && c48.lo > 0) return { cls: 'ok', txt: '合図は、決めたあとの期間でも効いています(' + a.days + '日・費用を多めに見てもプラス)' };
+    if (a.lo != null && a.lo > 0) return { cls: 'mid', txt: 'プラスで推移中。ただし ' + a.days + '日・相場ひとつ分なので、まだ決め手になりません(60日たまり、費用0.48ドルでもプラスなら、確かめたと言えます)' };
     if (a.mean > 0) return { cls: 'mid', txt: 'プラスですが、偶然と区別できるほどではありません' };
-    if (a.t != null && a.t <= -2) return { cls: 'ng', txt: '決めたあとの期間で、はっきりマイナスです。本番で使うのは止めて、原因を調べるべきです' };
+    if ((a.hi != null && a.hi < 0) || (a.t != null && a.t <= -2)) return { cls: 'ng', txt: '決めたあとの期間で、はっきりマイナスです。本番で使うのは止めて、原因を調べるべきです' };
     return { cls: 'mid', txt: 'マイナスですが、偶然と区別できるほどではありません(気をつけて見守る)' };
   }
   function cardHtml(full) {
@@ -5521,17 +5524,22 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
     if (!FW.s || typeof FW.s !== 'object') return `<b>📊 自動の答え合わせ</b> <span class="fwsub">${FW.err || '読み込み中…'}(この画面の合図を、合図を決めたあとの期間で毎日あとから回した成績を出します)</span>`;
     const P = FW.s.sources && FW.s.sources.PAXG, G = FW.s.sources && FW.s.sources.GOLD;
     const a = pick(P, 0.28), b = pick(P, 0.38), c = pick(P, 0.48), h = pick(P, 0.28, 'h0_6'), g = pick(G, 0.28), v = verdict(a, c);
+    const sl = pick(P, 0.28, 'sell'), by = pick(P, 0.28, 'buy'), lt = pick(P, 0.28, 'late1');
+    const toT = P && typeof P.to === 'string' ? Date.parse(P.to) : NaN, stale = isFinite(toT) && Date.now() - toT > 3 * 86400e3;
     let x = `<div class="fwhead ${v.cls}"><b>📊 自動の答え合わせ</b> ${v.txt}</div>`;
     x += `<div class="fwsub">= この画面の1分の合図を、合図を決めたあとの期間(${day(P && P.from)}〜)の金の値動きで、毎日あとから試した成績です。</div>`;
     if (a) x += `<div class="fwline">${day(P.from)}〜${day(P.to)}(${a.days == null ? '?' : a.days}日): <b>${a.n}回・1回あたり ${usd(a.mean)}</b>(売買の費用 0.28ドル込み・勝ち ${pct(a.win)})。費用が 0.38ドルなら ${usd(b && b.mean)}、0.48ドルなら ${usd(c && c.mean)}</div>`;
-    if (!full) return x + `<div class="fwsub">くわしくは下の「答え合わせ」へ ・ 合図を決めたときの成績は +0.12〜0.25ドル/回</div>`;
-    const row = (nm, s) => s ? `<tr><td>${nm}</td><td>${s.n}</td><td>${usd(s.mean)}</td><td>${pct(s.win)}</td><td>${tt(s.t)}</td></tr>` : `<tr><td>${nm}</td><td colspan="4">まだありません</td></tr>`;
-    x += `<table class="fwtab"><tr><th>どの成績</th><th>回数</th><th>1回あたり</th><th>勝ち</th><th>確からしさ(t)</th></tr>`
+    if (stale) x += `<div class="fwhead ng">⚠ 答え合わせのデータが ${day(P.to)} で止まっています(自動の取り込みが動いていない可能性)</div>`;
+    if (sl || by || lt) x += `<div class="fwline">内わけ: 売りだけ ${usd(sl && sl.mean)}・買いだけ ${usd(by && by.mean)}${by && by.lo != null && by.lo < 0 ? '(買いは、ほぼ五分)' : ''} ・ 入りが1分遅れると ${usd(lt && lt.mean)}</div>`;
+    if (!full) return x + `<div class="fwsub">注意: PAXG は XS の金そのものではありません。合図を決めた研究でも、別の期間では「部分的に再現」でした(+0.12〜0.25ドル/回は、その1年の成績)。くわしくは「答え合わせ」へ</div>`;
+    const row = (nm, s) => s ? `<tr><td>${nm}</td><td>${s.n}</td><td>${usd(s.mean)}</td><td>${s.lo == null ? '―' : usd(s.lo) + '〜' + usd(s.hi)}</td><td>${pct(s.win)}</td><td>${tt(s.t)}</td></tr>` : `<tr><td>${nm}</td><td colspan="5">まだありません</td></tr>`;
+    x += `<table class="fwtab"><tr><th>どの成績</th><th>回数</th><th>1回あたり</th><th>ぶれの幅(95%)</th><th>勝ち</th><th>確からしさ(t)</th></tr>`
       + row('費用 0.28ドル', a) + row('費用 0.38ドル', b) + row('費用 0.48ドル', c) + row('日本時間9〜15時に入った回だけ(0.28ドル)', h)
+      + row('売りだけ(0.28ドル)', sl) + row('買いだけ(0.28ドル)', by) + row('入りが1分遅れたら(0.28ドル)', lt)
       + row('画面と同じ値動き(ゴールド)・0.28ドル', g) + `</table>`;
     const bm = P && P.byMonth && typeof P.byMonth === 'object' ? Object.keys(P.byMonth).filter(k => /^\d{4}-\d{2}$/.test(k)).sort() : [];
     if (bm.length) x += `<div class="fwsub">月ごと(PAXG・0.28): ` + bm.map(k => { const s = (P.byMonth[k] && typeof P.byMonth[k] === 'object') ? P.byMonth[k] : {}; return `${k.slice(5)}月 ${num(s.n) || 0}回 ${usd(num(s.mean))}`; }).join(' / ') + `</div>`;
-    x += `<div class="fwsub">・試し方は、画面の自動記録と同じです: 合図の次の1分足の始まりで入る/損切りまでの幅(1R)と同じだけ利益が出たら、そこから1R下に損切りを引き上げて追う/最大40分で手じまい/損切りまでが2.7ドルより遠い合図は見送り。<br>・値動きは PAXG(金と同じ値段で動く暗号資産。合図を決めたときと同じデータ)の1分足です。<br>・確からしさ(t)は、日ごとの成績のばらつきで見た値です。2以上なら、偶然では出にくい差です。<br>・売買の費用は、XS(実際に売買する所)で本当にいくらかかるか、まだ測れていません。0.38ドルを超えるなら、余裕はほとんど残りません。<br>・画面と同じ値動き(ゴールド)は、ため始めたばかりです。</div>`;
+    x += `<div class="fwsub">・試し方は、画面の自動記録と同じです: 合図の次の1分足の始まりで入る/損切りまでの幅(1R)と同じだけ利益が出たら、そこから1R下に損切りを引き上げて追う/最大40分で手じまい/損切りまでが2.7ドルより遠い合図は見送り。<br>・値動きは PAXG(金と同じ値段で動く暗号資産。合図を決めたときと同じデータ)の1分足です。<br>・ぶれの幅(95%)は、日を1かたまりとして選び直して見た、1回あたり平均のありそうな範囲です。下の端がプラスなら、偶然のマイナスでは出にくい成績です。<br>・確からしさ(t)は、日ごとの合計のばらつきで見た値です(合図を決めた研究の基準『日ごとの平均』で見ると、もう少し低く出ます)。<br>・合図を決めた研究は 2025-11〜2026-10 の1年分です。値の刻みが細かい別の期間(2025-05〜10)では『部分的に再現』(プラスだが弱い)でした。<br>・利益は今のところ、ほぼ売りの合図から出ています。手で入るとき、1分遅れると成績は下がります。<br>・売買の費用は、XS(実際に売買する所)で本当にいくらかかるか、まだ測れていません。0.38ドルを超えるなら、余裕はほとんど残りません。<br>・画面と同じ値動き(ゴールド)は、ため始めたばかりです。</div>`;
     return x;
   }
   function safe(full) { try { return cardHtml(full); } catch (e) { return '<b>📊 自動の答え合わせ</b> <span class="fwsub">データの形が読めませんでした(次の読み込みで やり直します)</span>'; } }
