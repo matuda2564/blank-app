@@ -640,14 +640,14 @@ def store_meta(base, strict=True):
     p = os.path.join(store_dir(base), "meta.json")
     if not os.path.exists(p):
         if strict and os.path.exists(os.path.join(store_dir(base), "hist.csv.gz")):
-            raise StoreError("発注の記録の名前の控え(meta.json)が見つかりません。『🗑 記録と覚えた依頼先を全部消す』を押して、受注検索を入れ直してください")
+            raise StoreError("発注の記録の名前の控え(meta.json)が見つかりません。画面の「⚙ 管理」の『全部消す』を押して、受注検索を入れ直してください")
         return {}
     try:
         with open(p, encoding="utf-8") as f: d = json.load(f)
         if not isinstance(d, dict): raise ValueError("形が違う")
         return d
     except Exception as e:
-        if strict: raise StoreError(f"発注の記録の名前の控えを、いま読めませんでした({type(e).__name__})。少し待って、もう一度「照合する」を押してください")
+        if strict: raise StoreError(f"発注の記録の名前の控えを、いま読めませんでした({type(e).__name__})。少し待って、もう一度「依頼先を調べる」を押してください")
         return {}
 
 
@@ -678,7 +678,7 @@ def load_store(base, cancel=None):
     except (gzip.BadGzipFile, EOFError, zlib.error, UnicodeError, csv.Error):     # 帳面が壊れた・途中で切れた
         rows, bad = [], True
     except OSError as e:                                    # 一時的に開けない(ウイルス対策・同期ソフトなど): 壊れたとはみなさない。脇へ退けない
-        raise StoreError(f"発注の記録の帳面を、いま開けませんでした({type(e).__name__})。少し待って、もう一度「照合する」を押してください")
+        raise StoreError(f"発注の記録の帳面を、いま開けませんでした({type(e).__name__})。少し待って、もう一度「依頼先を調べる」を押してください")
     if bad:      # 帳面の形が違う(版が変わった・壊れた): 黙って上書きしない。脇へ退けて、知らせる
         os.replace(p, p + time.strftime(".bak_%Y%m%d_%H%M%S")); raise StoreError("発注の記録の帳面の形が違う(または壊れている)ので、脇へ退けました(…/_store の .bak)。受注検索を入れ直してください")
     return rows
@@ -876,7 +876,7 @@ def run_dir(vdir, name=None, roles=("発注の記録", "見積依頼"), today=No
         with _LOCK: rows = load_store(base, cancel)
     except StoreError as e: rows = []; warn.append(str(e))
     if not rows: warn.append("発注の記録がまだありません。販売管理の『受注検索』の一覧(CSV・Excel・zip)を、『発注の記録』の枠に入れてください")
-    if not rp: warn.append("見積依頼(部品のリスト)が入っていません。『見積依頼』の枠に入れるか、文章を貼り付けてください")
+    if not rp: warn.append("見積依頼(部品のリスト)が入っていません。① の枠に入れるか、文章を貼り付けてください")
     nr_lists, nr_answers = [], []
     for sd in sorted(os.listdir(os.path.join(os.path.dirname(base), "keep_nr"))) if os.path.isdir(os.path.join(os.path.dirname(base), "keep_nr")) else []:
         d = os.path.join(os.path.dirname(base), "keep_nr", sd, "受注一覧")
