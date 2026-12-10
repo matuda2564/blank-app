@@ -85,9 +85,10 @@ button.sm.pri{background:var(--pri);color:#fff}
 .irc .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .irc .btns button{font:inherit;font-size:14px;padding:6px 10px;border-radius:7px;border:1px solid var(--pri);background:#fff;color:var(--pri);cursor:pointer}
 .irc .btns button.pri{background:var(--pri);color:#fff}
-.irc .chg{font-size:12px;border:0;background:none;color:var(--img);cursor:pointer;text-decoration:underline;padding:0}
+.irc .chg{font-size:12px;border:1px solid #9fb0c6;background:#fff;color:var(--pri);cursor:pointer;padding:2px 6px;border-radius:6px;white-space:nowrap}
 .irc .chooser{background:#f6f8fb;border-radius:6px;padding:6px;margin:2px 0 4px;font-size:13px}
-.irwarn{color:#a15c00;font-size:12px;white-space:nowrap}
+.irwarn{color:#a15c00;font-size:12px;display:block;white-space:normal}
+.irc td:first-child{width:100%}.irc td{white-space:normal}
 .irnone{background:#fff7e6;border:2px solid #e0a100;border-radius:10px;padding:10px 14px;margin:14px 0}
 .irnone h3{margin:0 0 6px;font-size:18px}
 .irnone table{width:100%;border-collapse:collapse;font-size:14px}.irnone td{padding:5px 4px;border-top:1px solid #f0dcae;vertical-align:middle}
@@ -496,7 +497,9 @@ function irReadHtml(){   // 読み漏れの確認: 入れたファイルごと�
  h+=`<details ${bad.length?'open':''}><summary><small>ファイルごとの読み取り</small></summary><table class="rd"><tr><th>ファイル</th><th>品目</th><th>表の行</th><th>読み方・知らせ</th></tr>${F.map(f=>`<tr style="${f.ok?'':'color:#b00020;font-weight:700'}"><td>${esc(f.file)}</td><td>${Number((f.items||[]).length)}</td><td>${f.seen==null?'':Number(f.seen)}</td><td><small>${(f.notes||[]).map(esc).join('<br>')}</small></td></tr>`).join('')}</table></details></div>`;return h}
 async function irPaste(slot){const e=$('irpaste'+slot);if(!e||!e.value.trim())return;try{await api('/api/irtext?slot='+slot,{method:'POST',body:e.value});e.value='';$('out').innerHTML='';await refresh()}catch(x){alert('入れられませんでした: '+x.message)}}
 // ── かんたん表示(2026-12-10 松田さん「パッと見て、この会社にこれ、が分かるように」) ──
-function irInputHtml(running){const st=(ST.job&&ST.job.irstore)||{rows:0};const dis=running?'disabled':'';const j=ST.job;
+async function irGo(){const t=$('irpaste1');if(t&&t.value.trim()){await irPaste(1)}if(!$('go').disabled||ST.slots.some(s=>s['見積依頼'].length||s['発注の記録'].length)){$('go').disabled=false;$('go').click()}}
+function irPasteIn(t){const b=$('irgo');if(b&&!(ST.job&&ST.job.status==='running')){if(t.value.trim()){b.disabled=false;const h=$('irgohint');if(h)h.remove()}}}
+function irInputHtml(running){const st=(ST.job&&ST.job.irstore)||{rows:0};const pv0=!!(($('irpaste1')||{}).value||'').trim();const dis=running?'disabled':'';const j=ST.job;
  const all=(ST.slots||[]).flatMap(s=>['見積依頼','発注の記録'].flatMap(r=>(s[r]||[]).map(f=>[s.id,r,f])));
  const req=all.filter(x=>x[1]==='見積依頼'),hf=all.filter(x=>x[1]==='発注の記録');
  const fl=L=>L.length?`<div class="files">${L.map(([sid,r,f])=>`<div><span>📄 ${esc(f)}</span><button title="外す" onclick="event.stopPropagation();rm(${Number(sid)},'${r}',${jsq(f)})">✕ 外す</button></div>`).join('')}</div>`:'';
@@ -505,17 +508,19 @@ function irInputHtml(running){const st=(ST.job&&ST.job.irstore)||{rows:0};const 
  if(!ready){
   h+=`<div class="irstep prep"><h3><span class="num">準備</span>最初の1回だけ: 過去の仕入れの記録を入れる</h3>
   <p class="how">このアプリは「<b>前にどの部品を、どこから仕入れたか</b>」を見て、見積の依頼先を決めます。最初に1回だけ、その記録を入れてください。<br>
-  やり方: 販売管理で『<b>受注検索</b>』を開き、期間を<b>全部</b>にして <b>CSV(またはExcel)で書き出す</b> → そのファイルを下の枠に入れる → 「記録を読み込む」を押す。仕入先名のリスト(CSV)があれば、一緒に入れてOKです。</p>
+  使うのは、販売管理の『<b>受注検索</b>』です(お客さんの注文ごとに、<b>その部品をどの仕入先から買ったか</b>が入っています)。<br>
+  やり方: 販売管理で『受注検索』を開く → 期間の欄を<b>いちばん古い日から今日まで</b>にする → <b>CSV(またはExcel)で書き出す</b> → そのファイルを下の枠に入れる → 「記録を読み込む」を押す。仕入先名のリスト(CSV)があれば、一緒に入れてOKです。<br>
+  <small class="sub">書き出し方が分からないときは、いつも受注検索を使っている人に「受注検索を全期間でCSVに出して」と頼んでください。</small></p>
   ${st.error?`<div class="warn">⚠ 記録を読めませんでした: ${esc(st.error)}<br>もう一度、受注検索のファイルを入れてください。直らないときは、下の「⚙ 管理」の「全部消す」を押してから入れ直してください。</div>`:''}
-  <div class="dz irh" data-slot="1" data-role="発注の記録" style="min-height:90px"><b>📚 受注検索のファイルを、ここに入れる</b><span class="hint">ドラッグ、またはクリックして選ぶ(CSV・Excel・zip)</span>${fl(hf)}</div>
+  <div class="dz irh" data-slot="1" data-role="発注の記録" style="min-height:100px;border:3px dashed #e0a100;background:#fff"><b style="font-size:18px">📚 受注検索のファイルを、ここに入れる</b><span class="hint">ドラッグ、またはクリックして選ぶ(CSV・Excel・zip)</span>${fl(hf)}</div>
   <div class="go2"><button class="big go" onclick="$('go').click()" ${running||!hf.length?'disabled':''}>📚 記録を読み込む</button>${prog}${!hf.length&&!running?'<span class="sub">↑ 先にファイルを入れてください</span>':''}</div></div>`;
   h+=`<div class="irstep" style="opacity:.55"><h3><span class="num">1</span>見積依頼を入れる</h3><p class="how">上の「準備」が終わると、ここに見積依頼を入れられます。</p></div>`;
  }else{
   h+=`<div class="irstep"><h3><span class="num">1</span>見積依頼のファイルを入れる</h3>
   <div class="dz irq" data-slot="1" data-role="見積依頼"><div class="big">📥 ここに入れる</div><span class="hint">お客さんからの見積依頼(Excel・CSV・PDF・FAX・写真・zip)。何枚でもOK。ドラッグ、またはクリックして選ぶ</span>${fl(req)}</div>
-  <details class="paste" id="irpastebox" style="margin:8px 0"><summary style="font-size:15px">✍ メールの文章で来たときは、ここを押して貼り付ける</summary><textarea id="irpaste1" rows="5" style="width:100%;box-sizing:border-box;font-size:15px" placeholder="例: 電磁弁 AB1200-5LZ-01 2個(1行に1品目。型番・品名・数量が並んでいれば読みます)" ${dis}></textarea><button class="sm" onclick="irPaste(1)" ${dis}>この文章を見積依頼として入れる</button></details>
+  <details class="paste" id="irpastebox" style="margin:8px 0"><summary style="font-size:15px">✍ メールの文章で来たときは、ここを押して貼り付ける</summary><textarea id="irpaste1" oninput="irPasteIn(this)" rows="5" style="width:100%;box-sizing:border-box;font-size:15px" placeholder="例: 電磁弁 AB1200-5LZ-01 2個(1行に1品目。型番・品名・数量が並んでいれば読みます)" ${dis}></textarea><button class="sm" onclick="irPaste(1)" ${dis}>この文章を見積依頼として入れる</button> <small class="sub">(押し忘れても、「依頼先を調べる」で一緒に入ります)</small></details>
   ${hf.length?`<div class="sub">📚 記録に足すファイル: ${hf.length}個(調べるときに一緒に足します)</div>${fl(hf)}`:''}</div>
-  <div class="irstep"><h3><span class="num">2</span>依頼先を調べる</h3><div class="go2"><button class="big go" onclick="$('go').click()" ${running||!all.length?'disabled':''}>🔍 依頼先を調べる</button>${prog}${!all.length&&!running?'<span class="sub">↑ 先に見積依頼を入れてください</span>':''}${all.length&&!running?` <button class="sm" onclick="$('reset').click()">入れたファイルを全部外す</button>`:''}</div></div>`;
+  <div class="irstep"><h3><span class="num">2</span>依頼先を調べる</h3><div class="go2"><button class="big go" id="irgo" onclick="irGo()" ${running||!(all.length||pv0)?'disabled':''}>🔍 依頼先を調べる</button>${prog}${!(all.length||pv0)&&!running?'<span class="sub" id="irgohint">↑ 先に見積依頼を入れてください</span>':''}${all.length&&!running?` <button class="sm" onclick="$('reset').click()">入れたファイルを全部外す</button>`:''}</div></div>`;
  }
  h+=`<details class="irmng"><summary>⚙ 管理(週に1回・困ったとき)</summary>
  <div class="row">📚 <b>過去の仕入れの記録</b>: ${ready?`${Number(st.rows).toLocaleString()}行・仕入先 ${Number(st.sups||0)}社${st.span&&st.span[0]?`(${esc(st.span[0].replace(/-/g,'/'))}〜${esc(st.span[1].replace(/-/g,'/'))})`:''}・最後に足した日 ${esc(st.updated||'')}`:'まだありません'}</div>
@@ -532,27 +537,29 @@ function irMarkGrp(gi,on){const [k,L]=window.IRGRP[gi]||[];if(!L)return;const ks
 function irSimple(){const G=irGroups('',true);window.IRGRP=G;const tot=IRF.reduce((a,F)=>a+F.f.items.length,0);
  const NG=G.map((g,gi)=>[g[0],g[1],gi]),named=NG.filter(([k])=>k!==IRNONE),none=NG.find(([k])=>k===IRNONE);
  const F=[];for(const v of IRR||[]){const x=v.ir;if(x)for(const f of x.files||[])F.push(f)}const bad=F.filter(f=>!f.ok);
- let h=`<div class="irstep" style="border:0;padding:0;background:none;margin:18px 0 4px"><h3><span class="num">3</span>会社ごとに、見積を依頼する</h3><p class="how">それぞれの会社のカードで <b>「✉ 依頼文をコピー」</b> → メールに貼り付けて送る → <b>「✔ 依頼した」</b>。いちばん下に、依頼先が決まらない品目があれば、会社を選んでください。</p></div><div class="irsum ${none||bad.length?'ng':''}">📥 見積依頼 <b>${tot}品目</b> → <b>${named.length}社</b>に依頼${none?` ・ <b style="color:#a15c00">依頼先が決まらない ${none[1].length}品目</b>(いちばん下)`:''}<br><small class="sub" style="font-size:13px">入れたファイル ${F.length}個${bad.length?` / <b style="color:#b00020">品目を読めなかったファイル ${bad.length}個</b>(下の「読み取りの確認」を開いてください)`:'(全部のファイルから品目を読めました)'}。依頼書の品目の数と合っているか、見比べてください。</small></div>`;
+ let h=`<div class="irstep" style="border:0;padding:0;background:none;margin:18px 0 4px"><h3><span class="num">3</span>会社ごとに、見積を依頼する</h3><p class="how">それぞれの会社のカードで <b>「✉ 依頼文をコピー」</b> → メールに貼り付けて送る → <b>「✔ 依頼した」</b>。<small class="sub">(✉ 依頼文 = そのまま送れるメールの文面 / 📋 品目 = 型式・数量の表だけ。Excelに貼るとき用)</small></p></div><div class="irsum ${none||bad.length?'ng':''}">📥 見積依頼 <b>${tot}品目</b> → <b>${named.length}社</b>に依頼${none?` ・ <b style="color:#a15c00">依頼先が決まらない ${none[1].length}品目</b>(すぐ下)`:''}<br><small class="sub" style="font-size:13px">入れたファイル ${F.length}個${bad.length?` / <b style="color:#b00020">品目を読めなかったファイル ${bad.length}個</b>(下の「読み取りの確認」を開いてください)`:'(全部のファイルから品目を読めました)'}。依頼書の品目の数と合っているか、見比べてください。</small></div>`;
  if(bad.length)h+=irReadHtml();
  h+=`<div class="irtools"><button class="sm" onclick="irPrint(-1)">🖨 全部の会社を印刷(1社1枚)</button><button class="sm" onclick="irCsv()">💾 CSVで保存</button><button class="sm" onclick="IRV='bysup';irDraw()">🔎 くわしく見る(手がかり・相見積もり)</button>${bad.length?'':`<details style="display:inline-block"><summary><small>読み取りの確認</small></summary>${irReadHtml()}</details>`}</div>`;
  const card=([k,L,gi])=>{const dn=L.every(([fi,ii,it])=>SHDONE.has(irGKey(IRF[fi].f,it,k)));
   const multi=L.some(([fi,ii,it])=>(it._ch||[]).length>1);
-  return `<div class="irc ${dn?'done':''}"><div class="h"><b>${esc(supLab(k))}</b><span>${L.length}品目${dn?' ・ ✔ 依頼済み':''}</span></div>${String(k).startsWith('#')?`<div class="sub" style="font-size:12px">番号だけの仕入先です。<a href="#" onclick="event.preventDefault();irNames()">名前を付ける</a></div>`:''}${multi?'<div class="sub" style="font-size:12px">2社に頼む品目があります(相見積もり)</div>':''}<table>${L.map(([fi,ii,it])=>{const id=`ch${gi}_${fi}_${ii}`,w=(it.label!=='同じ型式'||it.note||it.ocr);
-   return `<tr><td><b class="cp" onclick="cpText(this)" title="押すとコピー">${esc(it.model)}</b>${w?` <span class="irwarn" title="${esc(it.label+(it.note?' '+it.note:''))}">⚠ ${esc(it.label==='同じ型式'?'型式を確認':it.label==='似た型式'?'前の型式と少し違う(確認)':it.label==='初めての品目'?'初めての品目':it.label+'で決めた')}</span>`:''}<br><small class="sub">${esc(it.name||'')}${it.maker?' ・ '+esc(it.maker):''}</small></td><td class="q">${it.qty==null?'':'×'+Number(it.qty)}</td><td style="text-align:right"><button class="chg" onclick="irTog('${id}')">変える</button></td></tr><tr id="${id}" ${IROPEN.has(id)?'':'hidden'}><td colspan="3"><div class="chooser">${irChooser(fi,ii,it)}</div></td></tr>`}).join('')}</table>
+  return `<div class="irc ${dn?'done':''}"><div class="h"><b>${esc(supLab(k))}</b><span>${L.length}品目${dn?' ・ ✔ 依頼済み':''}</span></div>${String(k).startsWith('#')?`<div class="sub" style="font-size:12px">番号だけの仕入先です。 <button class="chg" onclick="irNames()">🏷 名前を付ける</button></div>`:''}${multi?'<div class="sub" style="font-size:12px">2社に頼む品目があります(相見積もり)</div>':''}<table>${L.map(([fi,ii,it])=>{const id=`ch${gi}_${fi}_${ii}`,w=(it.label!=='同じ型式'||it.note||it.ocr);
+   return `<tr><td><b class="cp" onclick="cpText(this)" title="押すとコピー">${esc(it.model)}</b>${w?` <span class="irwarn" title="${esc(it.label+(it.note?' '+it.note:''))}">⚠ ${esc(it.label==='同じ型式'?'型式を確認':it.label==='似た型式'?'前に買った型式と少し違う。型式が合っているか見てください':it.label==='初めての品目'?'初めての品目':it.label+'で決めた')}</span>`:''}${w?'':'<br>'}<small class="sub">${esc(it.name||'')}${it.maker?' ・ '+esc(it.maker):''}</small>${(()=>{const c=(it.cands||[]).find(x=>x.sup===k);const pk=(it.picked||[]).includes(k);return c?`<br><small style="color:#1b7a3d">前にここから ${Number(c.n)}回 買っています${it.via&&it.via.length&&it.label!=='同じ型式'?`(前の型式: ${it.via.slice(0,2).map(esc).join('・')})`:''}</small>`:pk?'<br><small style="color:#1b7a3d">前に、ここに頼むと決めた品目です</small>':''})()}</td><td class="q">${it.qty==null?'':'×'+Number(it.qty)}</td><td style="text-align:right"><button class="chg" onclick="irTog('${id}')">✎ 会社を変える</button></td></tr><tr id="${id}" ${IROPEN.has(id)?'':'hidden'}><td colspan="3"><div class="chooser">${irChooser(fi,ii,it)}</div></td></tr>`}).join('')}</table>
   <div class="btns"><button class="pri" onclick="irCopyLetter(${gi})">✉ 依頼文をコピー</button><button onclick="irCopyGrp(${gi})">📋 品目をコピー</button><button onclick="irPrint(${gi})">🖨 印刷</button><button onclick="irMarkGrp(${gi},${dn?'false':'true'})">${dn?'↩ 依頼済みを外す':'✔ 依頼した'}</button></div></div>`};
+ if(none){const [,L]=none;h+=`<div class="irnone"><h3>❓ まず、ここから: 依頼先が決まらない品目(${L.length}品目) — どこに頼みますか?</h3><div class="sub" style="margin-bottom:6px">前に買ったことがない品目です。頼む会社の名前を入れて「ここに頼む」を押すと、その会社のカードに入ります(次からも覚えます)。分からないときは、上司か担当の人に聞いてください。</div><table>${L.map(([fi,ii,it])=>`<tr><td><b>${esc(it.model)}</b><br><small class="sub">${esc(it.name||'')}${it.maker?' ・ '+esc(it.maker):''}</small></td><td class="q">${it.qty==null?'':'×'+Number(it.qty)}</td><td style="text-align:right;white-space:nowrap"><input list="irsups" placeholder="会社名(クリックで候補)" style="width:230px"> <button onclick="irAddTxt(${fi},${ii},this)">ここに頼む</button></td></tr>`).join('')}</table><div style="margin-top:6px"><button class="sm" onclick="irCopyLetter(${none[2]})">✉ この品目の依頼文をコピー(宛名なし)</button></div></div>`}
  h+=`<div class="ircards">${named.map(card).join('')}</div>`;
- if(none){const [,L]=none;h+=`<div class="irnone"><h3>❓ 依頼先が決まらない品目(${L.length}品目) — どこに頼みますか?</h3><div class="sub" style="margin-bottom:6px">前に発注した記録がない品目です。会社名を入れて「ここに頼む」を押すと、その会社のカードに入ります(次からも覚えます)。</div><table>${L.map(([fi,ii,it])=>`<tr><td><b>${esc(it.model)}</b><br><small class="sub">${esc(it.name||'')}${it.maker?' ・ '+esc(it.maker):''}</small></td><td class="q">${it.qty==null?'':'×'+Number(it.qty)}</td><td style="text-align:right;white-space:nowrap"><input list="irsups" placeholder="会社名を入れる(候補が出ます)"> <button onclick="irAddTxt(${fi},${ii},this)">ここに頼む</button></td></tr>`).join('')}</table><div style="margin-top:6px"><button class="sm" onclick="irCopyLetter(${none[2]})">✉ この品目の依頼文をコピー(宛名なし)</button></div></div>`}
  return h}
 function irDraw(){
  let h='';const q=IRQ.trim().toLowerCase();const n=IRF.reduce((a,F)=>a+F.f.items.length,0);
  for(const v of IRR||[]){const s=v.ir;if(!s)continue;
-  (v.warnings||[]).forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
+  (v.warnings||[]).forEach(w=>{if(IRV==='simple'&&/見積依頼\(部品のリスト\)が入っていません/.test(w))return;h+=`<div class="warn">⚠ ${esc(w)}</div>`});
   const hs=s.hist||{};if(IRV!=='simple')h+=`<div class="meta">発注の記録: <b>${(hs.rows||0).toLocaleString()}行</b>・仕入先 <b>${Number(hs.sups||0)}社</b>${hs.span&&hs.span[0]?`(${esc(hs.span[0].replace(/-/g,'/'))} 〜 ${esc(hs.span[1].replace(/-/g,'/'))})`:''}</div>`;
   if(IRV!=='simple'&&hs.notes&&hs.notes.length)h+=`<details><summary>発注の記録の読み取り</summary><small>${hs.notes.map(esc).join('<br>')}</small></details>`;
-  const m=s.merged;if(m)h+=`<div class="meta" style="background:#eef7ee">📚 今回、発注の記録に足しました: <b>+${Number(m.added).toLocaleString()}行</b>(すでにあった重なり ${Number(m.dup).toLocaleString()}行)・<b>新しい仕入先 ${Number(m.n_new_sups)}社</b>${m.new_sups&&m.new_sups.length?'('+m.new_sups.slice(0,10).map(x=>esc(supLab(x))).join('・')+(m.n_new_sups>10?' ほか':'')+')':''}・<b>新しい型式 ${Number(m.n_new_models).toLocaleString()}件</b>。入れたファイルは消しました。</div>`;
+  const m=s.merged;if(m&&IRV!=='simple')h+=`<div class="meta" style="background:#eef7ee">📚 今回、発注の記録に足しました: <b>+${Number(m.added).toLocaleString()}行</b>(すでにあった重なり ${Number(m.dup).toLocaleString()}行)・<b>新しい仕入先 ${Number(m.n_new_sups)}社</b>${m.new_sups&&m.new_sups.length?'('+m.new_sups.slice(0,10).map(x=>esc(supLab(x))).join('・')+(m.n_new_sups>10?' ほか':'')+')':''}・<b>新しい型式 ${Number(m.n_new_models).toLocaleString()}件</b>。入れたファイルは消しました。</div>`;
  }
  const dl=`<datalist id="irsups">${IRSUPS.map(x=>`<option value="${esc(supLab(x))}">`).join('')}</datalist>`;
- if(IRV==='simple'){h+=IRF.reduce((a,F)=>a+F.f.items.length,0)?irSimple():'<div class="meta">見積依頼の品目はありません(発注の記録だけを足しました)。見積依頼を、上の大きな枠に入れてください。</div>';$('out').innerHTML=dl+h;$('save').style.display=$('savex').style.display='';return}
+ if(IRV==='simple'){if(!IRF.reduce((a,F)=>a+F.f.items.length,0)){const m=(IRR||[]).map(v=>v.ir&&v.ir.merged).find(x=>x);const hs=((IRR||[]).map(v=>v.ir&&v.ir.hist).find(x=>x))||{};
+   h=m?`<div class="irsum">✔ <b>記録を読み込みました</b>(${Number(hs.sups||0)}社・${Number(hs.rows||0).toLocaleString()}行。今回 +${Number(m.added).toLocaleString()}行${m.n_new_sups?`・新しい仕入先 ${Number(m.n_new_sups)}社`:''})。<br><b>次は ① に見積依頼を入れて、② の「依頼先を調べる」を押してください。</b><br><small class="sub" style="font-size:13px">入れた受注検索のファイルは、記録に移したので、このアプリの中からは消しました(販売管理のデータや、書き出した元のファイルはそのままです)。</small></div>`:h+'<div class="meta">見積依頼の品目はありません。① に見積依頼を入れてください。</div>'}
+  else h+=irSimple();$('out').innerHTML=dl+h;$('save').style.display=$('savex').style.display='';return}
  h+=irReadHtml();
  const cnt={};IRF.forEach(F=>F.f.items.forEach(it=>cnt[it.label]=(cnt[it.label]||0)+1));
  const B=(k,lab,m)=>`<button class="fb ${IRV===k?'on':''}" onclick="IRV='${k}';irDraw()">${lab} <b>${m}</b></button>`;
