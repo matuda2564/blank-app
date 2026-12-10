@@ -25,21 +25,26 @@ TFS = {"1m": 60_000, "5m": 300_000, "1h": 3_600_000}
 MAXBARS = 5000            # 取引所が1回で返す本数の上限
 BOOK_SIG = (5, 3)         # 板の細かさ(有効数字の桁)。5=いちばん細かい / 3=粗い(遠くの厚い所まで見える)
 HEAD = "t,o,h,l,c,v,n\n"
-DEADLINE = 240           # 1回の取得にかける上限(秒)。過ぎたら残りは次の回に回す(置く時間を残すため)
+DEADLINE = 150           # 新しい銘柄に取りかかるのは、ここまで(秒)。過ぎたら残りは次の回に回す
+HARD = 180               # 1つ1つの問い合わせも、ここを過ぎたら待たずに諦める(ワークフローは10分。やり直し3周でも置く時間を残すため)
 T0 = time.time()
 
 
 def post(body, tries=4):
     data = json.dumps(body).encode()
+    left = lambda: HARD - (time.time() - T0)
     for k in range(tries):
+        if left() <= 1: raise TimeoutError("時間切れ")
         try:
             req = urllib.request.Request(URL, data=data, headers={"Content-Type": "application/json", "User-Agent": "ita-collect"})
-            return json.loads(urllib.request.urlopen(req, timeout=30).read())
+            return json.loads(urllib.request.urlopen(req, timeout=min(30, left())).read())
         except urllib.error.HTTPError as e:
-            if e.code == 429 and k < tries - 1: time.sleep(10 * (k + 1)); continue   # 取りすぎ → 待って取り直す
+            w = 10 * (k + 1)
+            if e.code == 429 and k < tries - 1 and left() > w + 5: time.sleep(w); continue   # 取りすぎ → 待って取り直す
             raise
         except (urllib.error.URLError, TimeoutError):
-            if k < tries - 1: time.sleep(3 * (k + 1)); continue
+            w = 3 * (k + 1)
+            if k < tries - 1 and left() > w + 5: time.sleep(w); continue
             raise
 
 

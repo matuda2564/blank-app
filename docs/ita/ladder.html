@@ -891,7 +891,7 @@ function scenEV(h, k, yenRisk, costR) {
 // この銘柄の5分足を、同じ時間帯(±10分)から始まる「3時間ぶんのかたまり」で選んでつなぎ、入ったあとの12時間を1万回 作り直す。
 // 利確と損切りのどちらに先に届いたかを数える。線(板・反転ゾーン・山谷)のことは何も知らない計算。
 // ・1本ずつばらばらに選ぶと、実際の値動きの癖(行きすぎた後の戻り・荒い時間が続くこと)が消える。かたまりで選ぶと残る
-//   (実データ10銘柄で、入る時刻をそろえて比べ、実績との差は 1〜4ポイント。1本ずつでは最大6ポイント)。
+//   (実データ10銘柄で、入る時刻をそろえて比べ、実績との差は多くが 0〜6ポイント。傾きを除いているぶん、傾きの大きい銘柄ではもっと開く=SILVER売りで13ポイント)。
 // ・材料の期間の上げ下げの向き(平均の傾き)は除く。17日程度の傾きは偶然の範囲(t値 1前後)で、続くとは限らないため。
 // 考え方の出どころ: day-trader-skill の trader-timemachine(MIT)。コードは持ってきていない(ここで書き直した)。
 const TM = { N: 10000, H: 144, B: 36, W: 2, MIN: 2000 };   // 1万回 / 12時間(5分足144本) / かたまり36本(3時間) / ±2本の時間帯 / 材料2,000本(約7日)から
@@ -942,7 +942,7 @@ function timeMachine(pool, s, rrs, startT, seed) {
 // 判定の1行。決着した回(利確か損切りに届いた回)のうち利確が先だった割合を、五分になる割合(1対2なら33%)と比べる。
 // 半分より多くが12時間で決着しないときは、決着した少ない回だけで言い切らない
 function tmVerdict(m) {
-  if (!isFinite(m.q) || m.pN > 0.5) return { txt: '12時間では決着しにくい置き方です(判定しません)', tone: 0 };
+  if (!isFinite(m.q) || m.pN > 0.5) return { txt: '12時間では決着しにくい置き方です(判定しません)', tone: 0, none: true };
   const g = (m.q - m.be) * 100, a = Math.abs(g);
   if (a < 5) return { txt: 'ほぼ五分(損も得もしにくい)', tone: 0 };
   if (a < 15) return { txt: g > 0 ? 'やや利確寄り' : 'やや損切り寄り', tone: Math.sign(g) };
@@ -980,14 +980,15 @@ async function loadStored5(id) {
     const r0 = await fetch(ITA_DATA + 'index.json', { signal: ac.signal }); if (!r0.ok) throw new Error('HTTP ' + r0.status);
     const ix = await r0.json(), e = ix && ix.syms && ix.syms[id], fl = e && e['5m'] && e['5m'].files;
     const files = (Array.isArray(fl) ? fl : []).filter(f => typeof f === 'string' && /^\d{4}-\d{2}\.csv$/.test(f)).sort().slice(-12);   // 新しい方から12か月分まで
-    const texts = await Promise.all(files.map(f => fetch(ITA_DATA + 'c/' + id + '/5m/' + f, { signal: ac.signal }).then(r => r.ok ? r.text() : '')));
+    const texts = await Promise.all(files.map(f => fetch(ITA_DATA + 'c/' + id + '/5m/' + f, { signal: ac.signal }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })));
     for (const tx of texts) tx.split('\n').forEach(line => { const a = line.split(','); if (a.length !== 7) return; const b = { t: +a[0], o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[5] };
       if (Number.isSafeInteger(b.t) && b.t % 300000 === 0 && b.t > 1577836800000 && b.t + 300000 <= now && [b.o, b.h, b.l, b.c].every(x => isFinite(x) && x > 0) && b.l <= Math.min(b.o, b.c) && b.h >= Math.max(b.o, b.c) && b.h / b.l < 1.5) bars.push(b); });
     ok = true;
-  } catch (e) { bars = []; /* 読めなければ、最近17日分だけで計算する(1分後に もう一度) */ }
+  } catch (e) { bars = stored5.sym === id ? stored5.bars : []; /* 読めなければ、前に読めた分を使い続ける(無ければ最近17日分だけ)。1分後に もう一度 */ }
   finally { clearTimeout(to); }
   const was = stored5.sym === id && stored5.bars.length; Object.assign(stored5, { sym: id, t: Date.now(), bars, ok, busy: false });
-  if (bars.length && !was && SYM.id === id) { scen.t = 0; try { scenUpdate(); } catch (e) {} }   // 読めたら、長い期間で作り直す
+  if (SYM.id !== id) { if (!DEMO) loadStored5(SYM.id); return; }   // 読んでいる間に銘柄が変わった → いまの銘柄を読み始める
+  if (bars.length && !was) { scen.t = 0; try { scenUpdate(); } catch (e) {} }   // 読めたら、長い期間で作り直す
 }
 function mergeBars(a, b) { const m = new Map(); for (const x of a) m.set(x.t, x); for (const x of b) m.set(x.t, x); return [...m.values()].sort((x, y) => x.t - y.t); }
 function trend4h(c4) {
@@ -1846,8 +1847,8 @@ async function scenData() {
   if (DEMO) { const keep = tf; tf = '5m'; const c5 = demoCandles(); tf = keep; const c4 = []; let p = SYM.base * 0.99, seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 120; i > 0; i--) { const o = p; p = o + (rnd() - 0.45) * SYM.base * 0.003; c4.push({ t: Math.floor((now - i * 14400e3) / 14400e3) * 14400e3, o, h: Math.max(o, p) + SYM.base * 0.0008, l: Math.min(o, p) - SYM.base * 0.0008, c: p, v: 1 }); }
     const sh = SYM.base - p; c4.forEach(c => { c.o += sh; c.h += sh; c.l += sh; c.c += sh; }); return { c5, c4 }; }
-  if (now - hist5.t > 4.5 * 60e3 || hist5.sym !== SYM.id) { const d = await fetchHL('5m', 17 * 86400e3); hist5 = { t: now, sym: SYM.id, data: d }; }
-  if (now - c4h.t > 30 * 60e3 || c4h.sym !== SYM.id) { const d = await fetchHL('4h', 60 * 86400e3); c4h = { t: now, sym: SYM.id, data: d }; }
+  if (now - hist5.t > 4.5 * 60e3 || hist5.sym !== SYM.id) { const id = SYM.id, d = await fetchHL('5m', 17 * 86400e3); if (SYM.id === id) hist5 = { t: now, sym: id, data: d }; }   // v52: 取っている間に銘柄が変わったら、覚えない
+  if (now - c4h.t > 30 * 60e3 || c4h.sym !== SYM.id) { const id = SYM.id, d = await fetchHL('4h', 60 * 86400e3); if (SYM.id === id) c4h = { t: now, sym: id, data: d }; }
   return { c5: hist5.data, c4: c4h.data };
 }
 async function scenUpdate() {
@@ -1873,13 +1874,13 @@ async function scenUpdate() {
 function histDays() { return scen.pool && scen.pool.histDays > 0 ? Math.round(scen.pool.histDays) : 17; }
 function tmHtml(s) {
   const P = scen.pool;
-  if (!s.tm) return `<div class="tmb"><b>🕰 タイムマシン</b> <span class="sub">材料の5分足が足りないので出していません(${P ? P.n : 0}本・2,000本から)</span></div>`;
+  if (!s.tm) return `<div class="tmb"><b>🕰 タイムマシン</b> <span class="sub">${P && P.n >= TM.MIN ? '途切れの無い3時間ぶんの足が無い時間帯があるので出していません' : '材料の5分足が足りないので出していません(' + (P ? P.n : 0) + '本・2,000本から)'}</span></div>`;
   const pc = x => Math.round(x * 100) + '%', col = t => t > 0 ? 'var(--buy)' : t < 0 ? 'var(--sell)' : 'var(--ink)';
   // 同じ時間帯の材料は「日数」ぶんしかない(17日なら17通り)。60日たまるまでは、判定は参考にとどめる(17日では、入る時刻しだいで15%と51%のように振れた)
   const enough = P.days >= 60;
   const row = (m, h, b) => { const v = tmVerdict(m), dec = h.wins + h.loss, hq = dec ? h.wins / dec : NaN, pow = isFinite(hq) && isFinite(b.q) ? Math.round((hq - b.q) * 100) : null, ev = m.avgR - (s.costR || 0);
     return `<div class="tmr"><b>1対${m.rr}</b> 利確が先 <b>${pc(m.pT)}</b>・損切りが先 <b>${pc(m.pS)}</b>・12時間で決着せず ${pc(m.pN)}<br>
-      <span class="sub">→ 決着した中で利確が先 ${isFinite(m.q) ? pc(m.q) : '―'}(五分になるのは ${pc(m.be)})= </span><b style="color:${col(enough ? v.tone : 0)}">${v.txt}${enough ? '' : '(参考)'}</b><span class="sub">・1回あたり平均 ${ev >= 0 ? '+' : ''}${ev.toFixed(2)}R(売買の差額込み)</span><br>
+      <span class="sub">→ 決着した中で利確が先 ${isFinite(m.q) ? pc(m.q) : '―'}(五分になるのは ${pc(m.be)})= </span><b style="color:${col(enough ? v.tone : 0)}">${v.txt}${enough || v.none ? '' : '(参考)'}</b><span class="sub">・1回あたり平均 ${ev >= 0 ? '+' : ''}${ev.toFixed(2)}R(売買の差額込み)</span><br>
       <span class="sub">線の力: この線の過去 ${h.wins}勝${h.loss}敗${dec ? '(' + pc(hq) + ')' : ''} − 線なしの実績 ${isFinite(b.q) ? pc(b.q) : '―'} = </span>${pow == null ? '<span class="sub">比べられません(決着した回が0)</span>' : `<b style="color:${col(dec >= 30 ? Math.sign(pow) : 0)}">${pow >= 0 ? '+' : ''}${pow}ポイント</b><span class="sub">${dec < 30 ? '(' + dec + '回だけ=参考。運のぶれが大きい。30回から信用)' : '(線を選んだのと同じ期間で数えているので、甘めに出ます)'}</span>`}</div>`; };
   return `<div class="tmb"><b>🕰 タイムマシン(1万回やり直し)</b> <span class="sub">材料 ${P.days.toFixed(0)}日分${enough ? '' : '(60日たまるまで、判定は参考。いまの時間帯の材料が ' + P.days.toFixed(0) + '日ぶんしかないため)'}。上げ下げの向きは除いて計算(この期間は12時間あたり ${P.drift >= 0 ? '+' : ''}${(P.drift * 100).toFixed(2)}% の向きでしたが、続くとは限らないため)</span>
     ${row(s.tm[0], s.h.res[0], s.base[0])}${row(s.tm[1], s.h.res[1], s.base[1])}</div>`;
