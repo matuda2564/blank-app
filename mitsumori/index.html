@@ -475,7 +475,7 @@ async function irNames(){let d;try{d=await api('/api/ircds')}catch(e){alert('読
  const old=$('irnames');if(old)old.remove();$('out').insertAdjacentHTML('afterbegin',h);$('irnames').scrollIntoView()}
 async function irNamesSave(){const pairs=[];document.querySelectorAll('#irnames input[data-i]').forEach(e=>{const a=window.IRCDS[Number(e.dataset.i)];if(a&&e.value.trim()!==(a.name||''))pairs.push([a.cd,e.value.trim()])});
  if(!pairs.length){alert('変えたところがありません');return}
- try{await api('/api/irname',{method:'POST',body:JSON.stringify({pairs})});alert(pairs.length+'社の名前を覚えました。次の「照合する」から、名前で出ます');$('irnames').remove();await refresh()}catch(e){alert('覚えられませんでした: '+e.message)}}
+ try{await api('/api/irname',{method:'POST',body:JSON.stringify({pairs})});alert(pairs.length+'社の名前を覚えました。次に調べるときから、名前で出ます');$('irnames').remove();await refresh()}catch(e){alert('覚えられませんでした: '+e.message)}}
 async function irClear(){if(!confirm('発注の記録(帳面)・付けた仕入先の名前・覚えた依頼先・読んだ納期回答ファイルの名前の控えを、全部消します。元に戻せません。よろしいですか?'))return;try{await api('/api/irclear',{method:'POST'});$('out').innerHTML='';await refresh()}catch(e){alert('消せませんでした: '+e.message)}}
 function irReadHtml(){   // 読み漏れの確認: 入れたファイルごとに、読めた品目の数。0品目のファイルは赤で出す
  const F=[],ZN=[];for(const v of IRR||[]){const s=v.ir;if(!s)continue;for(const f of s.files||[])F.push(f);for(const z of s.zip_notes||[])ZN.push(z)}
