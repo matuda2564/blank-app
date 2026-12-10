@@ -1,0 +1,63 @@
+name: ita_collect
+# 板ラダーの『検証用のデータ』を、10分ごとに取って ためる(tools/ita_collect.py)。
+# ためる場所は main ではなく、データ専用の枝 ita-data(main の記録を汚さない)。
+# 取引所は 5分足を約17日分・板はその瞬間しか返さないので、自分で ためないと検証に使える長さが伸びない。
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # 10分ごと(GitHub が混んでいると遅れたり飛んだりする。飛んだ足は次の回で取り直す。板の写真だけは その回の分が欠ける)
+  workflow_dispatch:
+permissions:
+  contents: write   # ita-data の枝に書き込むためだけ
+concurrency:
+  group: ita_collect
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0(版を名前でなく中身の指紋で固定)
+        with:
+          ref: main
+          path: src
+          persist-credentials: false   # 道具の側には、書き込みの鍵を残さない
+      - name: 取って、データの枝に置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # 鍵はディスク(.git/config)に書かない。git を呼ぶときだけ、その場で渡す
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          g() { git -c "http.https://github.com/.extraheader=$AUTH" "$@"; }
+          URL="https://github.com/${REPO}.git"
+          git init -q data && cd data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 枝が「無い」ときだけ作る。調べるのに失敗したとき(通信の失敗など)は止める(作り直してデータを捨てないため)
+          set +e; g ls-remote --exit-code --heads "$URL" ita-data >/dev/null; rc=$?; set -e
+          if [ "$rc" = 0 ]; then FRESH=0; elif [ "$rc" = 2 ]; then FRESH=1; else echo "枝を調べられなかった(rc=$rc)"; exit 1; fi
+          base() {   # 相手の先端にそろえる(無ければ空の枝から)
+            if [ "$FRESH" = 1 ]; then
+              git checkout -q --orphan ita-data 2>/dev/null || true; git rm -rq --cached . 2>/dev/null || true; git clean -fdxq
+              printf '%s\n' '# 板ラダーの検証用データ' '' 'tools/ita_collect.py が10分ごとに足していく枝です。手で直さないでください。' '中身の説明は tools/ita_collect.py の先頭にあります。' > README.md
+            else
+              g fetch -q --depth 1 "$URL" ita-data && git checkout -q -B ita-data FETCH_HEAD && git reset -q --hard FETCH_HEAD && git clean -fdxq
+            fi
+          }
+          for i in 1 2 3; do
+            base
+            (cd .. && env -u GH_TOKEN -u AUTH python3 -I src/tools/ita_collect.py data)   # 道具には鍵を渡さない
+            python3 -I -c "import json; json.load(open('index.json', encoding='utf-8'))"     # 壊れた目次は置かない
+            git add -A
+            if git diff --cached --quiet; then echo "変化なし"; exit 0; fi
+            git commit -q -m "データを足した $(date -u +%Y-%m-%dT%H:%MZ)"
+            if g push -q "$URL" HEAD:refs/heads/ita-data; then
+              # 置けたことを、相手の先端で確かめる(「何も送らずに成功」を成功と数えない)
+              [ "$(g ls-remote --heads "$URL" ita-data | cut -f1)" = "$(git rev-parse HEAD)" ] && { echo "置いた"; exit 0; }
+              echo "置いたはずの先端と違う"; exit 1
+            fi
+            # 弾かれた(誰かが先に置いた)→ 相手の先端にそろえて、取り直しから やり直す(足す作りなので、やり直しても重ならない)
+            echo "弾かれたので、やり直す($i)"; FRESH=0; sleep $((i * 5))
+          done
+          exit 1
