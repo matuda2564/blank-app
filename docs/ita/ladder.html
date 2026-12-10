@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>板ラダー v53</title>
+<title>板ラダー v54</title>
 <style>
   :root { --bg:#f2f4f7; --card:#fff; --ink:#1c2733; --sub:#6a7683; --line:#dfe4ea;
           --buy:#2a9d57; --buy-bg:#d9f1e3; --sell:#d64545; --sell-bg:#fbe0e0; --accent:#1b3a5c; --warn:#fff3c4; }
@@ -436,6 +436,17 @@
   .fwcard .fwhead { font-size:14.5px; } .fwcard .fwhead.ok b { color:var(--buy); } .fwcard .fwhead.ng { color:var(--sell); font-weight:700; }
   .fwcard .fwline { margin-top:2px; } .fwcard .fwsub { color:var(--sub); font-size:12px; margin-top:4px; }
   .fwcard .fwtab { border-collapse:collapse; margin-top:6px; font-size:12.5px; width:100%; } .fwcard .fwtab th, .fwcard .fwtab td { border-bottom:1px solid var(--line); padding:3px 6px; text-align:right; } .fwcard .fwtab th:first-child, .fwcard .fwtab td:first-child { text-align:left; }
+  /* v54: 取引ノートの「なぜ入りましたか?」 */
+  #nbAsk { position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; }
+  #nbAsk[hidden] { display:none; }
+  #nbAsk .nbbox { background:var(--card); color:var(--ink); width:100%; max-width:560px; border-radius:14px 14px 0 0; padding:12px 14px calc(14px + env(safe-area-inset-bottom)); max-height:85vh; overflow:auto; }
+  #nbAsk .nbt { font-weight:800; font-size:16px; margin-bottom:6px; } #nbAsk .nbt2 { font-weight:700; font-size:14px; margin:8px 0 4px; }
+  #nbAsk .nbchips { display:flex; flex-wrap:wrap; gap:6px; } #nbAsk .nbchips button { min-height:40px; padding:4px 10px; border:1px solid var(--line); border-radius:99px; background:var(--card); color:var(--ink); font-size:14px; }
+  #nbAsk .nbchips button.on { background:var(--accent); color:var(--card); border-color:var(--accent); }
+  .fwcard .nbtab th { white-space:nowrap; } #nbAsk input { width:100%; box-sizing:border-box; margin-top:8px; font-size:18px; min-height:44px; }
+  #nbAsk textarea { width:100%; box-sizing:border-box; margin-top:8px; font-size:14px; }
+  .nbbtns { display:flex; gap:8px; margin-top:8px; } .nbbtns button { min-height:44px; flex:1; font-size:15px; } #nbAsk .nbsave { background:var(--accent); color:var(--card); font-weight:800; border:0; border-radius:10px; }
+  #nbAsk .nbs { color:var(--sub); font-size:12px; margin-top:6px; }
 </style>
 <script>
 // v51: 殻(index.html)の中に入っているときは、殻と同じ暗い色にそろえる(この画面には色の切り替え設定がないので、端末の設定より殻に合わせる)。単独で開いたときは従来どおり端末の設定に従う。
@@ -464,7 +475,7 @@ async function fetchJ51(url, ms) { const ac = new AbortController(), to = setTim
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>板ラダー <span style="font-size:13px;font-weight:400;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:1px 8px">v53・分析(v42の全機能)</span> <select id="sym" style="width:auto;font-size:16px;padding:4px 8px;vertical-align:middle"></select></h1>
+      <h1>板ラダー <span style="font-size:13px;font-weight:400;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:1px 8px">v54・分析(v42の全機能)</span> <select id="sym" style="width:auto;font-size:16px;padding:4px 8px;vertical-align:middle"></select></h1>
       <div class="sub">取引所の無期限先物に出ている買い注文・売り注文を、細かい値段ごとにまとめて表示します(リアルタイム)。</div>
     </div>
     <div id="status" class="status"><span class="dot"></span><span id="statusTxt">接続中…</span></div>
@@ -4023,11 +4034,13 @@ if (typeof module !== 'undefined') module.exports = { V44_NBARS, V44_FUT, V44_BU
     if (v.state.k === 'enter' && v.state.sig && v.state.side === side) { stop0 = v.state.sig.stop; fromSig = true; }
     if (stop0 == null) stop0 = v43StopFor(side, entry, v.dow, v.cs);
     const R = side * (entry - stop0); if (!(R > 0)) return;
-    ST.hold[i.id] = { side, entry, entryDisp: fmtP(i, v.V(entry)).replace(/,/g, ''), t0: now, tf, stop0, R, K: V43_K, fromSig, sigStop: fromSig }; save(); $('sHold')._k = ''; render(); }
+    ST.hold[i.id] = { side, entry, entryDisp: fmtP(i, v.V(entry)).replace(/,/g, ''), t0: now, tf, stop0, R, K: V43_K, fromSig, sigStop: fromSig };
+    try { if (window.v54) ST.hold[i.id].nid = window.v54.onEnter(v, ST.hold[i.id]); } catch (e) { console.error('v54 enter', e); }   // v54: 入ったときの画面の様子を、取引ノートに残す
+    save(); $('sHold')._k = ''; render(); }
   function fixEntry() { const i = inst(), h = holdOf(i), el = $('sEntry'); if (!h || !el) return; const v = compute(), x = num(el.value); if (!(x > 0)) { el.classList.add('bad'); return; } el.classList.remove('bad');
     const entry = x - v.T; let stop0 = h.sigStop ? h.stop0 : v43StopFor(h.side, entry, v.dow, v.cs); const R = h.side * (entry - stop0); if (!(R > 0)) { el.classList.add('bad'); return; }
-    Object.assign(h, { entry, entryDisp: el.value, stop0, R }); save(); render(); }
-  function endHold() { delete ST.hold[inst().id]; save(); $('sHold')._k = ''; render(); }
+    Object.assign(h, { entry, entryDisp: el.value, stop0, R }); try { if (window.v54) window.v54.onFix(h); } catch (e) {} save(); render(); }
+  function endHold() { const i = inst(); try { if (window.v54 && ST.hold[i.id]) window.v54.onExit(ST.hold[i.id], compute()); } catch (e) { console.error('v54 exit', e); } delete ST.hold[i.id]; save(); $('sHold')._k = ''; render(); }
   function alertText() { const v = ST.view || compute(), i = v.i; const rows = v.priced.map(r => ({ price: v.V(r.price), dir: r.price > (v.raw == null ? r.price : v.raw) ? 'up' : 'down', cond: r.kind ? r.cond : r.label, text: r.text || r.instr, label: r.label }));
     const nop = v.rows.filter(r => r.price == null).map(r => ({ price: null, cond: r.label, text: r.text + (r.time ? ' ' + tBoth(r.time) : '') }));
     return v43AlertText({ name: i.name, tfLabel: (v.hold ? V43_TF[v.hold.h.tf || v.tf].label : v.tfi.label) + '足', venue: i.venue, calOk: v.cal.ok || v.manualIn, when: new Date(v.now).toLocaleString('ja-JP'), rows: rows.concat(nop), dp: i.dp }); }
@@ -5567,6 +5580,122 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
     let n = 0; const iv = setInterval(() => { let ok = false; try { ok = place(); } catch (e) {} if (ok || ++n > 60) clearInterval(iv); }, 500);
     load(); setInterval(() => { if (!document.hidden) load(); }, 30 * 60e3);
   }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+<script>
+// ================= v54: 自分の取引ノート(松田さんの入り方を学ぶ記録) =================
+// 「入った」を押した瞬間の画面の様子(各時間足の流れ・合図の有無・節目までの距離・時間帯)と、入った理由(選ぶだけ)を残す。
+// 「手じまった」を押したら、その時の値段で結果(何R)を残す。この端末の中にだけ保存する(書き出して、ダイヤに渡すと分析できる)。
+// 目的: 松田さんが「どんな形がそろったときに入っているか」「どの入り方が勝っているか」を数え、画面が真似できるようにする。
+(function () {
+  'use strict';
+  const KEY = 'ita_v54_note', CAP = 3000, $ = id => document.getElementById(id);
+  const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const REASONS = [['sig', '画面の合図が出た'], ['pull', '押し目・戻りが終わった'], ['bounce', '節目(山・谷)で跳ね返った'], ['break', '節目を抜けた'], ['board', '板(注文の厚さ)を見て'],
+    ['trend', '大きい足の流れに乗った'], ['mom', '勢いよく動いた'], ['news', '指標・ニュース'], ['gut', 'なんとなく(勘)']];
+  const TFS = [['1m', '1分'], ['5m', '5分'], ['15m', '15分'], ['1h', '1時間'], ['4h', '4時間']];
+  const RJ = Object.fromEntries(REASONS), TJ = Object.fromEntries(TFS);
+  const arr = x => Array.isArray(x) ? x.filter(y => typeof y === 'string') : [];
+  function load() {
+    try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!o || !Array.isArray(o.list)) return { v: 1, list: [] };
+      o.list = o.list.filter(x => x && typeof x === 'object' && typeof x.id === 'string').map(x => Object.assign(x, { reasons: arr(x.reasons), tfs: arr(x.tfs), dirs: Array.isArray(x.dirs) ? x.dirs.filter(d => d && typeof d === 'object') : [], memo: typeof x.memo === 'string' ? x.memo : '' }));
+      return o; } catch (e) { return { v: 1, list: [] }; } }
+  let saveFail = false;
+  function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); saveFail = false; return true; } catch (e) { saveFail = true; return false; } }
+  const nb = load();
+  const fin = x => typeof x === 'number' && isFinite(x);
+  const r4 = x => fin(x) ? +x.toFixed(4) : null;
+  function find(id) { return nb.list.find(x => x.id === id); }
+  // ---- 入った瞬間の様子 ----
+  function onEnter(v, h) {
+    const A = v.dow && fin(v.dow.atr) && v.dow.atr > 0 ? v.dow.atr : null, raw = h.entry, d = new Date(h.t0);
+    const near = arr => { const r = (arr || []).find(x => fin(x.price)); return r ? { label: String(r.label || r.cond || '').slice(0, 40), dA: A ? r4(Math.abs(r.price - raw) / A) : null } : null; };
+    const rec = { id: 'n' + h.t0 + '_' + v.i.id, t: h.t0, jst: (d.getUTCHours() + 9) % 24, inst: v.i.id, tf: v.tf, side: h.side, entry: r4(raw), entryDisp: r4(v.V(raw)), stop: r4(h.stop0), R: r4(h.R), fromSig: !!h.fromSig,
+      state: v.state ? v.state.k : null, sig: v.sg && v.sg.sgn === h.side ? { ageMin: r4((h.t0 - v.sg.t) / 60000), R: r4(v.sg.R), why: (v.sgWhy || []).slice(0, 5) } : null, sigOther: !!(v.sg && v.sg.sgn === -h.side),
+      dirs: (v.dirs || []).map(x => ({ tf: x.tf, s: x.state })), dow: v.dow ? { s: v.dow.state, dH2: A ? r4((v.dow.H2 - raw) / A) : null, dL2: A ? r4((raw - v.dow.L2) / A) : null, atr: r4(A) } : null,
+      up: near(v.lines && v.lines.ups), down: near(v.lines && v.lines.downs), cal: !!(v.cal && v.cal.ok), reasons: [], tfs: [], memo: '', exit: null };
+    nb.list.push(rec); if (nb.list.length > CAP) nb.list.splice(0, nb.list.length - CAP); save(nb);
+    ask(rec.id); paint(); return rec.id;
+  }
+  function onFix(h) { const r = h && find(h.nid); if (!r) return; r.entry = r4(h.entry); r.stop = r4(h.stop0); r.R = r4(h.R); r.fixed = 1; save(nb); paint(); }
+  function onExit(h, v) {
+    const r = h && find(h.nid); if (!r) return; const px = v && fin(v.raw) ? v.raw : null;
+    r.exit = { t: Date.now(), px: r4(px), T: v && fin(v.T) ? r4(v.T) : 0, side: h.side, ent: r4(h.entry), R: r4(h.R), res: px != null && fin(h.R) && h.R > 0 ? r4(h.side * (px - h.entry) / h.R) : null, min: r4((Date.now() - h.t0) / 60000) }; save(nb); paint();
+    askExit(r.id);
+  }
+  // 手じまいの値段(XS の画面の値段)を直せるようにする。最初は画面の値段が入っている
+  function askExit(id) {
+    const r = find(id); if (!r || !r.exit) return; const e = r.exit, disp = fin(e.px) ? +(e.px + (e.T || 0)).toFixed(5) : '';
+    const el = sheet(id, 'exit');
+    el.innerHTML = `<div class="nbbox" role="document"><div class="nbt">📝 いくらで手じまいましたか?</div>
+      <div class="nbs">XS の画面の約定値に直すと、結果(何R)が正確になります。そのままでよければ「これで残す」。</div>
+      <input id="nbExitPx" type="text" inputmode="decimal" value="${esc(disp)}" aria-label="手じまいの値段">
+      <div class="nbbtns"><button type="button" data-a="saveexit" class="nbsave">これで残す</button><button type="button" data-a="later">あとで</button></div></div>`;
+  }
+  function sheet(id, mode) {
+    let el = $('nbAsk');
+    if (!el) { el = document.createElement('div'); el.id = 'nbAsk'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.appendChild(el); }
+    el.setAttribute('aria-label', mode === 'exit' ? '手じまいの値段' : '入った理由'); el.dataset.id = id; el.dataset.mode = mode; el.hidden = false;
+    setTimeout(() => { try { const f = el.querySelector('button, input, textarea'); if (f) f.focus(); } catch (e) {} }, 0);
+    return el;
+  }
+  function closeSheet() {   // 閉じるときは、それまでに選んだ物・書いた物を残す(「あとで」でも消さない)
+    const el = $('nbAsk'); if (!el || el.hidden) return; const r = find(el.dataset.id);
+    if (r && el.dataset.mode === 'ask') { const m = $('nbMemo'); if (m) r.memo = m.value.slice(0, 300); save(nb); }
+    el.hidden = true; paint();
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+  // ---- 理由を聞く(選ぶだけ。あとでも答えられる) ----
+  function ask(id) {
+    const r = find(id); if (!r) return; const el = sheet(id, 'ask');
+    el.innerHTML = `<div class="nbbox" role="document"><div class="nbt">📝 なぜ入りましたか?(いくつでも)</div>
+      <div class="nbchips" data-k="reasons">${REASONS.map(([k, t]) => `<button type="button" data-v="${k}" class="${r.reasons.includes(k) ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="nbt2">見ていた足(いくつでも)</div>
+      <div class="nbchips" data-k="tfs">${TFS.map(([k, t]) => `<button type="button" data-v="${k}" class="${r.tfs.includes(k) ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <textarea id="nbMemo" rows="2" maxlength="300" placeholder="ひとこと(任意): 例『4時間足が上向きで、1分の押し目が終わったから』">${esc(r.memo)}</textarea>
+      <div class="nbbtns"><button type="button" data-a="save" class="nbsave">これで残す</button><button type="button" data-a="later">あとで答える</button></div>
+      <div class="nbs">入った瞬間の画面の様子(各時間足の流れ・合図・節目までの距離・時間)は、もう自動で残しました。理由を足すと、「どの入り方が勝っているか」を数えられます。</div></div>`;
+  }
+  document.addEventListener('click', e => {
+    const box = e.target.closest && e.target.closest('#nbAsk'); if (!box) { const b = e.target.closest && e.target.closest('[data-nbask]'); if (b) ask(b.dataset.nbask); return; }
+    if (e.target === box) { closeSheet(); return; }   // 背景を押したら閉じる(選んだ物は残す)
+    const r = find(box.dataset.id), b = e.target.closest('button'); if (!r || !b) return;
+    const grp = b.parentNode && b.parentNode.dataset ? b.parentNode.dataset.k : null;
+    if (grp && b.dataset.v) { const a = r[grp], k = b.dataset.v, i = a.indexOf(k); if (i >= 0) a.splice(i, 1); else a.push(k); b.classList.toggle('on', i < 0); save(nb); return; }
+    if (b.dataset.a === 'save' || b.dataset.a === 'later') { closeSheet(); return; }
+    if (b.dataset.a === 'saveexit') {
+      const x = parseFloat(String(($('nbExitPx') || {}).value || '').replace(/,/g, '')), ex = r.exit;
+      if (ex && isFinite(x) && x > 0 && fin(ex.R) && ex.R > 0 && fin(ex.ent)) { ex.px = r4(x - (ex.T || 0)); ex.res = r4(ex.side * (ex.px - ex.ent) / ex.R); ex.byHand = 1; save(nb); }
+      closeSheet();
+    }
+  });
+  // ---- 答え合わせのタブ: 理由ごとの成績・書き出し ----
+  function stat(arr) { const d = arr.filter(x => x.exit && fin(x.exit.res)); if (!d.length) return null; const m = d.reduce((s, x) => s + x.exit.res, 0) / d.length; return { n: d.length, mean: m, win: d.filter(x => x.exit.res > 0).length / d.length }; }
+  function rowH(nm, arr, keep) { if (!arr.length && !keep) return ''; const s = stat(arr); return `<tr><td>${nm}</td><td>${arr.length}</td><td>${s ? s.n : 0}</td><td>${s ? (s.mean >= 0 ? '+' : '−') + Math.abs(s.mean).toFixed(2) + 'R' : '―'}</td><td>${s ? Math.round(s.win * 100) + '%' : '―'}</td></tr>`; }
+  function html() {
+    const L = nb.list, done = L.filter(x => x.exit && fin(x.exit.res)), noReason = L.filter(x => !x.reasons.length);
+    let h = (saveFail ? `<div class="fwhead ng">⚠ この端末に保存できていません(保存の容量がいっぱい・または保存が止められています)</div>` : '') + `<b>📝 自分の取引ノート</b> <span class="fwsub">(「入った」を押すと、その瞬間の画面の様子を自動で残します。松田さんの入り方を学ぶための記録)</span>`;
+    if (!L.length) return h + `<div class="fwsub">まだ記録はありません。次に「本番の合図」で「入った(買い)/入った(売り)」を押すと、ここに残ります。</div>`;
+    h += `<div class="fwline">${L.length}回 入った記録(うち手じまいまで残っている ${done.length}回)${noReason.length ? ` ・ <b>理由が未入力 ${noReason.length}回</b> <button type="button" data-nbask="${esc(noReason[noReason.length - 1].id)}">最新の理由を入れる</button>` : ''}</div>`;
+    h += `<table class="fwtab nbtab"><tr><th>どんなとき</th><th>入った</th><th>結果</th><th>1回<br>あたり</th><th>勝ち</th></tr>` + rowH('全部', L, true)
+      + REASONS.map(([k, t]) => rowH('理由: ' + t, L.filter(x => x.reasons.includes(k)))).join('')
+      + rowH('画面の合図が同じ向きに出ていた', L.filter(x => x.sig)) + rowH('合図は出ていなかった', L.filter(x => !x.sig && !x.sigOther)) + rowH('合図と逆向きに入った', L.filter(x => x.sigOther))
+      + rowH('4時間足と同じ向きに入った', L.filter(x => x.dirs.some(d => d.tf === '4h' && d.s === x.side))) + rowH('4時間足と逆向きに入った', L.filter(x => x.dirs.some(d => d.tf === '4h' && d.s === -x.side)))
+      + rowH('日本時間 9〜15時', L.filter(x => x.jst >= 9 && x.jst < 15)) + rowH('日本時間 15〜24時', L.filter(x => x.jst >= 15)) + rowH('日本時間 0〜9時', L.filter(x => x.jst < 9)) + `</table>`;
+    h += `<div class="fwsub">・結果(R)は、手じまいを押したときの画面の値段で数えています(実際の約定とは少しずれます)。1R = 入った値段から損切りまでの幅。<br>・回数が少ないうちは、運のぶれが大きいので参考です(30回から目安)。<br>・結果は、手じまいのとき出る欄に XS の約定値を入れると正確になります。<br>・<b>「書き出す」でできたファイルをダイヤに渡すと</b>(このチャットかドライブへ。公開の場所には置かないでください)、XS(実際に売買している所)の取引履歴と合わせて、どんな形のときに入って勝っているかを調べ、画面が同じ形を知らせられるようにします。</div>
+      <div class="nbbtns"><button type="button" id="nbExport">書き出す(ファイル)</button></div>`;
+    return h;
+  }
+  function paint() { const b = $('nbBox'); if (!b) return; let h; try { h = html(); } catch (e) { h = '<b>📝 自分の取引ノート</b> <span class="fwsub">表示できませんでした</span>'; } if (b._v !== h) { b._v = h; b.innerHTML = h; } }
+  function exportFile() {
+    const blob = new Blob([JSON.stringify({ kind: 'ita_trade_note', v: 1, made: new Date().toISOString(), list: nb.list }, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'torihiki_note_' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  document.addEventListener('click', e => { if (e.target && e.target.id === 'nbExport') exportFile(); });
+  function place() { const f = $('fwFull'); if (f && !$('nbBox')) { const d = document.createElement('div'); d.id = 'nbBox'; d.className = 'fwcard'; f.parentNode.insertBefore(d, f.nextSibling); } paint(); return !!$('nbBox'); }
+  window.v54 = { onEnter, onFix, onExit, ask, list: () => nb.list.slice() };
+  function init() { let n = 0; const iv = setInterval(() => { let ok = false; try { ok = place(); } catch (e) {} if (ok || ++n > 80) clearInterval(iv); }, 500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>
