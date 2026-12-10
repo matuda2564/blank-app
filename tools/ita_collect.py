@@ -10,7 +10,8 @@
   → 自分で取って ためておかないと、検証に使える長さが いつまでも17日のまま。
 
 ためる物(全部 Hyperliquid の公開データ。鍵も個人の情報も使わない):
-  c/<銘柄>/<足>/<年-月>.csv     ローソク足(1分・5分・1時間)。確定した足だけ。t は足の始まり(UTCのミリ秒)
+  c/<銘柄>/<足>/<年-月>.csv     ローソク足(5分・1時間)。確定した足だけ。t は足の始まり(UTCのミリ秒)
+  c/<銘柄>/1m/<年-月-日>.csv     1分足は量が多いので1日ごとのファイル(毎回 書き直すのが その日の分だけで済む)
   book/<銘柄>/<年-月-日>.jsonl   板の写真(細かい板 20段×両側 と、粗い板 20段×両側)を、取るたびに1行
   index.json                     銘柄ごとに、どこからどこまで たまっているか(板ラダーの画面が読む)
 """
@@ -24,6 +25,8 @@ TFS = {"1m": 60_000, "5m": 300_000, "1h": 3_600_000}
 MAXBARS = 5000            # 取引所が1回で返す本数の上限
 BOOK_SIG = (5, 3)         # 板の細かさ(有効数字の桁)。5=いちばん細かい / 3=粗い(遠くの厚い所まで見える)
 HEAD = "t,o,h,l,c,v,n\n"
+DEADLINE = 240           # 1回の取得にかける上限(秒)。過ぎたら残りは次の回に回す(置く時間を残すため)
+T0 = time.time()
 
 
 def post(body, tries=4):
@@ -51,8 +54,12 @@ def fmt(v):
     return s[:-2] if s.endswith(".0") else s
 
 
-def month_of(t):
-    return datetime.datetime.fromtimestamp(t / 1000, datetime.timezone.utc).strftime("%Y-%m")
+def file_of(t, tf):
+    """足のファイル名(1分足は日ごと・ほかは月ごと)"""
+    return datetime.datetime.fromtimestamp(t / 1000, datetime.timezone.utc).strftime("%Y-%m-%d" if tf == "1m" else "%Y-%m")
+
+
+DROPPED = []
 
 
 def read_csv(p):
@@ -63,6 +70,7 @@ def read_csv(p):
         for line in f:
             a = line.rstrip("\n").split(",")
             if len(a) == 7 and a[0].isdigit(): rows[int(a[0])] = line if line.endswith("\n") else line + "\n"
+            elif line.strip(): DROPPED.append(p)   # 読めない行(手で壊した など)。次の書き直しで消えるので、数をログに出す
     return rows
 
 
@@ -89,9 +97,12 @@ def candles(root, sid, coin, tf, now, bad):
         except (KeyError, ValueError, TypeError):
             bad.append(f"{sid} {tf} 読めない足"); continue
         if T >= now: continue                                   # まだ確定していない足は入れない
-        if not (0 < l <= min(o, c) and h >= max(o, c) and v >= 0 and t % ms == 0):
+        # 時刻の確かめ: 足の終わりが始まり+幅−1 で、2020年より後・いまより前(未来の時刻が1本でも入ると、次からの取得が止まるため)
+        if not (T == t + ms - 1 and 1_577_836_800_000 <= t < now and t % ms == 0):
+            bad.append(f"{sid} {tf} 時刻のおかしい足"); continue
+        if not (0 < l <= min(o, c) and h >= max(o, c) and v >= 0):
             bad.append(f"{sid} {tf} {t} 形のおかしい足"); continue
-        by_m.setdefault(month_of(t), {})[t] = f"{t},{fmt(o)},{fmt(h)},{fmt(l)},{fmt(c)},{fmt(v)},{n}\n"
+        by_m.setdefault(file_of(t, tf), {})[t] = f"{t},{fmt(o)},{fmt(h)},{fmt(l)},{fmt(c)},{fmt(v)},{n}\n"
     added = 0
     for m, new in by_m.items():
         p = os.path.join(d, m + ".csv"); rows = read_csv(p); before = len(rows)
@@ -128,7 +139,7 @@ def book(root, sid, coin, now):
 
 
 def index(root):
-    out = {"made": int(time.time() * 1000), "src": "Hyperliquid の公開データ", "syms": {}}
+    out = {"src": "Hyperliquid の公開データ", "syms": {}}   # 毎回かわる時刻は入れない(変化が無い回に置き直さないため)
     for sid, coin in SYMS:
         e = {"coin": coin}
         for tf in TFS:
@@ -157,6 +168,7 @@ def main():
     root = sys.argv[1]; os.makedirs(root, exist_ok=True)
     now = int(time.time() * 1000); bad = []; fails = []; added = {}
     for sid, coin in SYMS:
+        if time.time() - T0 > DEADLINE: fails.append(f"{sid} 以降: 時間切れ(次の回に回す)"); break
         try: book(root, sid, coin, now)
         except Exception as e: fails.append(f"{sid} 板: {type(e).__name__}")
         for tf in TFS:
@@ -168,6 +180,7 @@ def main():
     for sid, e in ix["syms"].items():
         print(sid, "5分足", e["5m"]["rows"], "本 / 板", e["book"]["snaps"], "枚")
     if bad: print("落とした足:", len(bad), bad[:5])
+    if DROPPED: print("読めない行を捨てた:", len(DROPPED), sorted(set(DROPPED))[:5])
     if fails: print("取れなかった:", fails)
     if len(fails) >= len(SYMS) * (len(TFS) + 1): sys.exit("1つも取れなかった")   # 全部だめなら失敗にする(一部なら次の回で取り直す)
 
