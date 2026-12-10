@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>板ラダー v52</title>
+<title>板ラダー v53</title>
 <style>
   :root { --bg:#f2f4f7; --card:#fff; --ink:#1c2733; --sub:#6a7683; --line:#dfe4ea;
           --buy:#2a9d57; --buy-bg:#d9f1e3; --sell:#d64545; --sell-bg:#fbe0e0; --accent:#1b3a5c; --warn:#fff3c4; }
@@ -429,6 +429,13 @@
     #v50Top { padding:4px 8px 4px; } #v50Top .v50seg button { min-height:40px; padding:2px 4px; font-size:14.5px; } #v50Top .v50seg button small { display:none; }
     #v50Top:not([data-mode="orig"]) .v50note { display:none; }
   }
+  /* v53: 重なっていた上の切り替え(新しい画面/元の画面)は出さない(下のタブの「元の板」と同じ)。自動の答え合わせの札 */
+  #v50Top { display:none !important; }
+  #tabScalp > .fwcard { grid-column:1 / -1; grid-row:auto; }
+  .fwcard { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin:0 0 8px; font-size:13.5px; line-height:1.55; }
+  .fwcard .fwhead { font-size:14.5px; } .fwcard .fwhead.ok b { color:var(--buy); } .fwcard .fwhead.ng { color:var(--sell); font-weight:700; }
+  .fwcard .fwline { margin-top:2px; } .fwcard .fwsub { color:var(--sub); font-size:12px; margin-top:4px; }
+  .fwcard .fwtab { border-collapse:collapse; margin-top:6px; font-size:12.5px; width:100%; } .fwcard .fwtab th, .fwcard .fwtab td { border-bottom:1px solid var(--line); padding:3px 6px; text-align:right; } .fwcard .fwtab th:first-child, .fwcard .fwtab td:first-child { text-align:left; }
 </style>
 <script>
 // v51: 殻(index.html)の中に入っているときは、殻と同じ暗い色にそろえる(この画面には色の切り替え設定がないので、端末の設定より殻に合わせる)。単独で開いたときは従来どおり端末の設定に従う。
@@ -457,7 +464,7 @@ async function fetchJ51(url, ms) { const ac = new AbortController(), to = setTim
 <div class="wrap">
   <div class="top">
     <div>
-      <h1>板ラダー <span style="font-size:13px;font-weight:400;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:1px 8px">v52・分析(v42の全機能)</span> <select id="sym" style="width:auto;font-size:16px;padding:4px 8px;vertical-align:middle"></select></h1>
+      <h1>板ラダー <span style="font-size:13px;font-weight:400;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:1px 8px">v53・分析(v42の全機能)</span> <select id="sym" style="width:auto;font-size:16px;padding:4px 8px;vertical-align:middle"></select></h1>
       <div class="sub">取引所の無期限先物に出ている買い注文・売り注文を、細かい値段ごとにまとめて表示します(リアルタイム)。</div>
     </div>
     <div id="status" class="status"><span class="dot"></span><span id="statusTxt">接続中…</span></div>
@@ -5471,6 +5478,81 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
     try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure); } catch (e) {}
   }
   window.v50 = { st, sync, choose, initTab, measure, KEY };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+<script>
+// ================= v53: 最初の画面に『自動の答え合わせ』の成績を出す / 重なっていた切り替えを1つにまとめる =================
+// 自動の答え合わせ = 本番の合図(1分足の押し目終了)を、研究で見ていない期間の公開データで、毎日あとから回した成績。
+// GitHub の ita_collect が10分ごとに作り直して ita-data の枝の forward/summary.json に置く(tools/ita_forward.js)。
+// 合図と出口の計算は、この画面の部品(scSignals・scSim)をそのまま使っている(書き写していない)。
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const FW = { t: 0, s: null, err: '' };
+  const num = x => (typeof x === 'number' && isFinite(x)) ? x : null;
+  const day = s => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s)) ? s.slice(5, 10).replace('-', '/') : '?';
+  const usd = x => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(2) + 'ドル';
+  async function load() {
+    if (DEMO) return;
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 10000);
+    try { const r = await fetch(ITA_DATA + 'forward/summary.json', { signal: ac.signal, cache: 'no-cache' }); if (!r.ok) throw new Error('HTTP ' + r.status); FW.s = await r.json(); FW.err = ''; }
+    catch (e) { FW.err = 'まだ読めません'; }
+    finally { clearTimeout(to); FW.t = Date.now(); paint(); }
+  }
+  // 1つの源の、コストごとの成績(数だけを取り出す。文字はこちらで決めた物だけを使う)
+  function pick(src, cost, part) {
+    const s = src && src.summary && src.summary['c' + cost] && src.summary['c' + cost][part || 'all'];
+    if (!s || !(num(s.n) > 0)) return null;
+    return { n: s.n, mean: num(s.mean), win: num(s.win), t: num(s.t), days: num(s.days) };
+  }
+  function verdict(a, c48) {
+    if (!a || a.mean == null) return { cls: 'mid', txt: 'まだ数えられる回数がありません' };
+    if (a.n < 100) return { cls: 'mid', txt: 'まだ回数が少ないので、判断できません(100回から)' };
+    if (a.mean > 0 && a.t != null && a.t >= 2 && c48 && c48.mean > 0) return { cls: 'ok', txt: '合図は、研究のあとの期間でも効いています(コストを厚く見ても+)' };
+    if (a.mean > 0) return { cls: 'mid', txt: 'プラスですが、偶然と区別できるほどではありません' };
+    return { cls: 'ng', txt: '研究のあとの期間ではマイナスです。本番で使うのは止めて、原因を調べるべきです' };
+  }
+  function cardHtml(full) {
+    if (!FW.s) return `<b>📊 自動の答え合わせ</b> <span class="fwsub">${FW.err || '読み込み中…'}(毎日、研究のあとの期間で合図を回した成績を出します)</span>`;
+    const P = FW.s.sources && FW.s.sources.PAXG, G = FW.s.sources && FW.s.sources.GOLD;
+    const a = pick(P, 0.28), b = pick(P, 0.38), c = pick(P, 0.48), h = pick(P, 0.28, 'h0_6'), g = pick(G, 0.28), v = verdict(a, c);
+    let x = `<div class="fwhead ${v.cls}"><b>📊 自動の答え合わせ</b> ${v.txt}</div>`;
+    if (a) x += `<div class="fwline">研究で見ていない ${day(P.from)}〜${day(P.to)}(PAXG・${a.days}日): <b>${a.n}回・1回あたり ${usd(a.mean)}</b>(コスト0.28込み・勝ち ${Math.round(a.win * 100)}%)。コスト0.38なら ${usd(b.mean)}、0.48なら ${usd(c.mean)}</div>`;
+    if (!full) return x + `<div class="fwsub">くわしくは下の「答え合わせ」へ ・ 研究のときは +0.12〜0.25ドル/回</div>`;
+    const row = (nm, s) => s ? `<tr><td>${nm}</td><td>${s.n}</td><td>${usd(s.mean)}</td><td>${Math.round(s.win * 100)}%</td><td>${s.t == null ? '―' : s.t.toFixed(1)}</td></tr>` : `<tr><td>${nm}</td><td colspan="4">まだありません</td></tr>`;
+    x += `<table class="fwtab"><tr><th>どの成績</th><th>回数</th><th>1回あたり</th><th>勝ち</th><th>確からしさ(t)</th></tr>`
+      + row('PAXG・コスト0.28', a) + row('PAXG・コスト0.38', b) + row('PAXG・コスト0.48', c) + row('PAXG・日本時間9〜15時に入った回(0.28)', h)
+      + row('画面と同じデータ(ゴールド)・0.28', g) + `</table>`;
+    const bm = P && P.byMonth && typeof P.byMonth === 'object' ? Object.keys(P.byMonth).filter(k => /^\d{4}-\d{2}$/.test(k)).sort() : [];
+    if (bm.length) x += `<div class="fwsub">月ごと(PAXG・0.28): ` + bm.map(k => { const s = P.byMonth[k]; return `${k.slice(5)}月 ${num(s.n) || 0}回 ${num(s.mean) == null ? '―' : usd(s.mean)}`; }).join(' / ') + `</div>`;
+    x += `<div class="fwsub">・置き方は画面の自動記録と同じです(合図の次の足の始値で入る・+1Rから1R幅で追う・最大40本・損切り幅2.7ドルより広い合図は見送り)。<br>・確からしさ(t)は、日ごとの成績のばらつきで見た値です。2以上なら、偶然では出にくい差です。<br>・XS で実際にかかるコスト(スプレッド+ずれ)は、まだ測れていません。0.38を超えるなら、余裕はほとんど残りません。<br>・画面と同じデータ(ゴールド)は、ため始めたばかりです。</div>`;
+    return x;
+  }
+  function paint() {
+    const a = $('fwCard'), b = $('fwFull');
+    if (a) { const h = cardHtml(false); if (a._v !== h) { a._v = h; a.innerHTML = h; } }
+    if (b) { const h = cardHtml(true); if (b._v !== h) { b._v = h; b.innerHTML = h; } }
+  }
+  // 下のタブ: 名前と並びを、初めての人に分かる形に(本番 → 答え合わせ → 研究 → 元の板)
+  function tabs() {
+    const nav = $('v43Tabs'); if (!nav) return;
+    const nm = { scalp: '本番の合図', kiroku: '答え合わせ', analysis: '研究(未検証)', orig: '元の板' };
+    ['scalp', 'kiroku', 'analysis', 'orig'].forEach(k => { const b = nav.querySelector('button[data-tab="' + k + '"]'); if (b) { b.textContent = nm[k]; nav.appendChild(b); } });
+  }
+  function place() {
+    const sc = $('tabScalp'), first = $('sInst');
+    if (sc && first && !$('fwCard')) { const d = document.createElement('div'); d.id = 'fwCard'; d.className = 'fwcard'; sc.insertBefore(d, sc.firstChild); }
+    const k = document.querySelector('#tabKiroku .k47title');
+    if (k && !$('fwFull')) { const d = document.createElement('div'); d.id = 'fwFull'; d.className = 'fwcard'; k.parentNode.insertBefore(d, k.nextSibling); }
+    paint();
+    return !!($('fwCard') && $('fwFull'));
+  }
+  function init() {
+    tabs();
+    let n = 0; const iv = setInterval(() => { if (place() || ++n > 60) clearInterval(iv); }, 500);
+    load(); setInterval(() => { if (!document.hidden) load(); }, 30 * 60e3);
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>

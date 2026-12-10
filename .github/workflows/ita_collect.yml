@@ -1,5 +1,6 @@
 name: ita_collect
 # 板ラダーの『検証用のデータ』を、10分ごとに取って ためる(tools/ita_collect.py)。
+# あわせて、本番の合図の『自動の答え合わせ』を作り直す(tools/ita_paxg_fetch.py・tools/ita_forward.js)。
 # ためる場所は main ではなく、データ専用の枝 ita-data(main の記録を汚さない)。
 # 取引所は 5分足を約17日分・板はその瞬間しか返さないので、自分で ためないと検証に使える長さが伸びない。
 on:
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0(版を名前でなく中身の指紋で固定)
         with:
@@ -48,6 +49,15 @@ jobs:
           for i in 1 2 3; do
             base
             (cd .. && env -u GH_TOKEN -u AUTH python3 -I src/tools/ita_collect.py data)   # 道具には鍵を渡さない
+            # 自動の答え合わせ: PAXG の1分足(前の日の分)を足し、本番の合図をあとから回す。1周目だけ(やり直しの周は収集だけ)。
+            # 失敗しても収集は置く(次の回に作り直す)。壊れた答え合わせは置かない(前の版に戻す)
+            if [ "$i" = 1 ]; then
+              (cd .. && env -u GH_TOKEN -u AUTH timeout 120 python3 -I src/tools/ita_paxg_fetch.py data) || echo "PAXG は取れなかった(次の回に取り直す)"
+              if ! (cd .. && env -u GH_TOKEN -u AUTH timeout 60 node src/tools/ita_forward.js data) \
+                 || ! python3 -I -c "import json; json.load(open('forward/summary.json', encoding='utf-8'))"; then
+                echo "答え合わせは作れなかった(前の版のまま)"; git checkout -q -- forward 2>/dev/null || rm -rf forward
+              fi
+            fi
             python3 -I -c "import json; json.load(open('index.json', encoding='utf-8'))"     # 壊れた目次は置かない
             git add -A
             if git diff --cached --quiet; then echo "変化なし"; exit 0; fi
