@@ -443,6 +443,7 @@
   #nbAsk .nbt { font-weight:800; font-size:16px; margin-bottom:6px; } #nbAsk .nbt2 { font-weight:700; font-size:14px; margin:8px 0 4px; }
   #nbAsk .nbchips { display:flex; flex-wrap:wrap; gap:6px; } #nbAsk .nbchips button { min-height:40px; padding:4px 10px; border:1px solid var(--line); border-radius:99px; background:var(--card); color:var(--ink); font-size:14px; }
   #nbAsk .nbchips button.on { background:var(--accent); color:var(--card); border-color:var(--accent); }
+  .fwcard .nbtab th { white-space:nowrap; } #nbAsk input { width:100%; box-sizing:border-box; margin-top:8px; font-size:18px; min-height:44px; }
   #nbAsk textarea { width:100%; box-sizing:border-box; margin-top:8px; font-size:14px; }
   .nbbtns { display:flex; gap:8px; margin-top:8px; } .nbbtns button { min-height:44px; flex:1; font-size:15px; } #nbAsk .nbsave { background:var(--accent); color:var(--card); font-weight:800; border:0; border-radius:10px; }
   #nbAsk .nbs { color:var(--sub); font-size:12px; margin-top:6px; }
@@ -5595,8 +5596,13 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
     ['trend', '大きい足の流れに乗った'], ['mom', '勢いよく動いた'], ['news', '指標・ニュース'], ['gut', 'なんとなく(勘)']];
   const TFS = [['1m', '1分'], ['5m', '5分'], ['15m', '15分'], ['1h', '1時間'], ['4h', '4時間']];
   const RJ = Object.fromEntries(REASONS), TJ = Object.fromEntries(TFS);
-  function load() { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); return o && Array.isArray(o.list) ? o : { v: 1, list: [] }; } catch (e) { return { v: 1, list: [] }; } }
-  function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); return true; } catch (e) { return false; } }
+  const arr = x => Array.isArray(x) ? x.filter(y => typeof y === 'string') : [];
+  function load() {
+    try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!o || !Array.isArray(o.list)) return { v: 1, list: [] };
+      o.list = o.list.filter(x => x && typeof x === 'object' && typeof x.id === 'string').map(x => Object.assign(x, { reasons: arr(x.reasons), tfs: arr(x.tfs), dirs: Array.isArray(x.dirs) ? x.dirs.filter(d => d && typeof d === 'object') : [], memo: typeof x.memo === 'string' ? x.memo : '' }));
+      return o; } catch (e) { return { v: 1, list: [] }; } }
+  let saveFail = false;
+  function save(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); saveFail = false; return true; } catch (e) { saveFail = true; return false; } }
   const nb = load();
   const fin = x => typeof x === 'number' && isFinite(x);
   const r4 = x => fin(x) ? +x.toFixed(4) : null;
@@ -5606,7 +5612,7 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
     const A = v.dow && fin(v.dow.atr) && v.dow.atr > 0 ? v.dow.atr : null, raw = h.entry, d = new Date(h.t0);
     const near = arr => { const r = (arr || []).find(x => fin(x.price)); return r ? { label: String(r.label || r.cond || '').slice(0, 40), dA: A ? r4(Math.abs(r.price - raw) / A) : null } : null; };
     const rec = { id: 'n' + h.t0 + '_' + v.i.id, t: h.t0, jst: (d.getUTCHours() + 9) % 24, inst: v.i.id, tf: v.tf, side: h.side, entry: r4(raw), entryDisp: r4(v.V(raw)), stop: r4(h.stop0), R: r4(h.R), fromSig: !!h.fromSig,
-      state: v.state ? v.state.k : null, sig: v.sg ? { ageMin: r4((h.t0 - v.sg.t) / 60000), R: r4(v.sg.R), why: (v.sgWhy || []).slice(0, 5) } : null,
+      state: v.state ? v.state.k : null, sig: v.sg && v.sg.sgn === h.side ? { ageMin: r4((h.t0 - v.sg.t) / 60000), R: r4(v.sg.R), why: (v.sgWhy || []).slice(0, 5) } : null, sigOther: !!(v.sg && v.sg.sgn === -h.side),
       dirs: (v.dirs || []).map(x => ({ tf: x.tf, s: x.state })), dow: v.dow ? { s: v.dow.state, dH2: A ? r4((v.dow.H2 - raw) / A) : null, dL2: A ? r4((raw - v.dow.L2) / A) : null, atr: r4(A) } : null,
       up: near(v.lines && v.lines.ups), down: near(v.lines && v.lines.downs), cal: !!(v.cal && v.cal.ok), reasons: [], tfs: [], memo: '', exit: null };
     nb.list.push(rec); if (nb.list.length > CAP) nb.list.splice(0, nb.list.length - CAP); save(nb);
@@ -5615,44 +5621,69 @@ if (typeof module !== 'undefined') module.exports = { K49, K49_JA, K49_BANDJA, k
   function onFix(h) { const r = h && find(h.nid); if (!r) return; r.entry = r4(h.entry); r.stop = r4(h.stop0); r.R = r4(h.R); r.fixed = 1; save(nb); paint(); }
   function onExit(h, v) {
     const r = h && find(h.nid); if (!r) return; const px = v && fin(v.raw) ? v.raw : null;
-    r.exit = { t: Date.now(), px: r4(px), res: px != null && fin(h.R) && h.R > 0 ? r4(h.side * (px - h.entry) / h.R) : null, min: r4((Date.now() - h.t0) / 60000) }; save(nb); paint();
+    r.exit = { t: Date.now(), px: r4(px), T: v && fin(v.T) ? r4(v.T) : 0, side: h.side, ent: r4(h.entry), R: r4(h.R), res: px != null && fin(h.R) && h.R > 0 ? r4(h.side * (px - h.entry) / h.R) : null, min: r4((Date.now() - h.t0) / 60000) }; save(nb); paint();
+    askExit(r.id);
   }
+  // 手じまいの値段(XS の画面の値段)を直せるようにする。最初は画面の値段が入っている
+  function askExit(id) {
+    const r = find(id); if (!r || !r.exit) return; const e = r.exit, disp = fin(e.px) ? +(e.px + (e.T || 0)).toFixed(5) : '';
+    const el = sheet(id, 'exit');
+    el.innerHTML = `<div class="nbbox" role="document"><div class="nbt">📝 いくらで手じまいましたか?</div>
+      <div class="nbs">XS の画面の約定値に直すと、結果(何R)が正確になります。そのままでよければ「これで残す」。</div>
+      <input id="nbExitPx" type="text" inputmode="decimal" value="${esc(disp)}" aria-label="手じまいの値段">
+      <div class="nbbtns"><button type="button" data-a="saveexit" class="nbsave">これで残す</button><button type="button" data-a="later">あとで</button></div></div>`;
+  }
+  function sheet(id, mode) {
+    let el = $('nbAsk');
+    if (!el) { el = document.createElement('div'); el.id = 'nbAsk'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.appendChild(el); }
+    el.setAttribute('aria-label', mode === 'exit' ? '手じまいの値段' : '入った理由'); el.dataset.id = id; el.dataset.mode = mode; el.hidden = false;
+    setTimeout(() => { try { const f = el.querySelector('button, input, textarea'); if (f) f.focus(); } catch (e) {} }, 0);
+    return el;
+  }
+  function closeSheet() {   // 閉じるときは、それまでに選んだ物・書いた物を残す(「あとで」でも消さない)
+    const el = $('nbAsk'); if (!el || el.hidden) return; const r = find(el.dataset.id);
+    if (r && el.dataset.mode === 'ask') { const m = $('nbMemo'); if (m) r.memo = m.value.slice(0, 300); save(nb); }
+    el.hidden = true; paint();
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
   // ---- 理由を聞く(選ぶだけ。あとでも答えられる) ----
   function ask(id) {
-    const r = find(id); if (!r) return; let el = $('nbAsk');
-    if (!el) { el = document.createElement('div'); el.id = 'nbAsk'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.appendChild(el); }
-    el.dataset.id = id;
-    el.innerHTML = `<div class="nbbox"><div class="nbt">📝 なぜ入りましたか?(いくつでも)</div>
+    const r = find(id); if (!r) return; const el = sheet(id, 'ask');
+    el.innerHTML = `<div class="nbbox" role="document"><div class="nbt">📝 なぜ入りましたか?(いくつでも)</div>
       <div class="nbchips" data-k="reasons">${REASONS.map(([k, t]) => `<button type="button" data-v="${k}" class="${r.reasons.includes(k) ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="nbt2">見ていた足(いくつでも)</div>
       <div class="nbchips" data-k="tfs">${TFS.map(([k, t]) => `<button type="button" data-v="${k}" class="${r.tfs.includes(k) ? 'on' : ''}">${t}</button>`).join('')}</div>
       <textarea id="nbMemo" rows="2" maxlength="300" placeholder="ひとこと(任意): 例『4時間足が上向きで、1分の押し目が終わったから』">${esc(r.memo)}</textarea>
       <div class="nbbtns"><button type="button" data-a="save" class="nbsave">これで残す</button><button type="button" data-a="later">あとで答える</button></div>
       <div class="nbs">入った瞬間の画面の様子(各時間足の流れ・合図・節目までの距離・時間)は、もう自動で残しました。理由を足すと、「どの入り方が勝っているか」を数えられます。</div></div>`;
-    el.hidden = false;
   }
   document.addEventListener('click', e => {
     const box = e.target.closest && e.target.closest('#nbAsk'); if (!box) { const b = e.target.closest && e.target.closest('[data-nbask]'); if (b) ask(b.dataset.nbask); return; }
+    if (e.target === box) { closeSheet(); return; }   // 背景を押したら閉じる(選んだ物は残す)
     const r = find(box.dataset.id), b = e.target.closest('button'); if (!r || !b) return;
     const grp = b.parentNode && b.parentNode.dataset ? b.parentNode.dataset.k : null;
-    if (grp && b.dataset.v) { const a = r[grp], k = b.dataset.v, i = a.indexOf(k); if (i >= 0) a.splice(i, 1); else a.push(k); b.classList.toggle('on', i < 0); return; }
-    if (b.dataset.a === 'save') { const m = $('nbMemo'); r.memo = m ? m.value.slice(0, 300) : r.memo; save(nb); box.hidden = true; paint(); }
-    if (b.dataset.a === 'later') { box.hidden = true; paint(); }
+    if (grp && b.dataset.v) { const a = r[grp], k = b.dataset.v, i = a.indexOf(k); if (i >= 0) a.splice(i, 1); else a.push(k); b.classList.toggle('on', i < 0); save(nb); return; }
+    if (b.dataset.a === 'save' || b.dataset.a === 'later') { closeSheet(); return; }
+    if (b.dataset.a === 'saveexit') {
+      const x = parseFloat(String(($('nbExitPx') || {}).value || '').replace(/,/g, '')), ex = r.exit;
+      if (ex && isFinite(x) && x > 0 && fin(ex.R) && ex.R > 0 && fin(ex.ent)) { ex.px = r4(x - (ex.T || 0)); ex.res = r4(ex.side * (ex.px - ex.ent) / ex.R); ex.byHand = 1; save(nb); }
+      closeSheet();
+    }
   });
   // ---- 答え合わせのタブ: 理由ごとの成績・書き出し ----
   function stat(arr) { const d = arr.filter(x => x.exit && fin(x.exit.res)); if (!d.length) return null; const m = d.reduce((s, x) => s + x.exit.res, 0) / d.length; return { n: d.length, mean: m, win: d.filter(x => x.exit.res > 0).length / d.length }; }
-  function rowH(nm, arr) { const s = stat(arr); return `<tr><td>${nm}</td><td>${arr.length}</td><td>${s ? s.n : 0}</td><td>${s ? (s.mean >= 0 ? '+' : '−') + Math.abs(s.mean).toFixed(2) + 'R' : '―'}</td><td>${s ? Math.round(s.win * 100) + '%' : '―'}</td></tr>`; }
+  function rowH(nm, arr, keep) { if (!arr.length && !keep) return ''; const s = stat(arr); return `<tr><td>${nm}</td><td>${arr.length}</td><td>${s ? s.n : 0}</td><td>${s ? (s.mean >= 0 ? '+' : '−') + Math.abs(s.mean).toFixed(2) + 'R' : '―'}</td><td>${s ? Math.round(s.win * 100) + '%' : '―'}</td></tr>`; }
   function html() {
     const L = nb.list, done = L.filter(x => x.exit && fin(x.exit.res)), noReason = L.filter(x => !x.reasons.length);
-    let h = `<b>📝 自分の取引ノート</b> <span class="fwsub">(「入った」を押すと、その瞬間の画面の様子を自動で残します。松田さんの入り方を学ぶための記録)</span>`;
+    let h = (saveFail ? `<div class="fwhead ng">⚠ この端末に保存できていません(保存の容量がいっぱい・または保存が止められています)</div>` : '') + `<b>📝 自分の取引ノート</b> <span class="fwsub">(「入った」を押すと、その瞬間の画面の様子を自動で残します。松田さんの入り方を学ぶための記録)</span>`;
     if (!L.length) return h + `<div class="fwsub">まだ記録はありません。次に「本番の合図」で「入った(買い)/入った(売り)」を押すと、ここに残ります。</div>`;
     h += `<div class="fwline">${L.length}回 入った記録(うち手じまいまで残っている ${done.length}回)${noReason.length ? ` ・ <b>理由が未入力 ${noReason.length}回</b> <button type="button" data-nbask="${esc(noReason[noReason.length - 1].id)}">最新の理由を入れる</button>` : ''}</div>`;
-    h += `<table class="fwtab"><tr><th>どんなとき</th><th>入った</th><th>結果あり</th><th>1回あたり</th><th>勝ち</th></tr>` + rowH('全部', L)
-      + REASONS.map(([k, t]) => { const a = L.filter(x => x.reasons.includes(k)); return a.length ? rowH('理由: ' + t, a) : ''; }).join('')
-      + rowH('画面の合図が出ていた', L.filter(x => x.sig)) + rowH('合図は出ていなかった', L.filter(x => !x.sig))
+    h += `<table class="fwtab nbtab"><tr><th>どんなとき</th><th>入った</th><th>結果</th><th>1回<br>あたり</th><th>勝ち</th></tr>` + rowH('全部', L, true)
+      + REASONS.map(([k, t]) => rowH('理由: ' + t, L.filter(x => x.reasons.includes(k)))).join('')
+      + rowH('画面の合図が同じ向きに出ていた', L.filter(x => x.sig)) + rowH('合図は出ていなかった', L.filter(x => !x.sig && !x.sigOther)) + rowH('合図と逆向きに入った', L.filter(x => x.sigOther))
       + rowH('4時間足と同じ向きに入った', L.filter(x => x.dirs.some(d => d.tf === '4h' && d.s === x.side))) + rowH('4時間足と逆向きに入った', L.filter(x => x.dirs.some(d => d.tf === '4h' && d.s === -x.side)))
       + rowH('日本時間 9〜15時', L.filter(x => x.jst >= 9 && x.jst < 15)) + rowH('日本時間 15〜24時', L.filter(x => x.jst >= 15)) + rowH('日本時間 0〜9時', L.filter(x => x.jst < 9)) + `</table>`;
-    h += `<div class="fwsub">・結果(R)は、手じまいを押したときの画面の値段で数えています(実際の約定とは少しずれます)。1R = 入った値段から損切りまでの幅。<br>・回数が少ないうちは、運のぶれが大きいので参考です(30回から目安)。<br>・<b>「書き出す」でできたファイルをダイヤに渡すと</b>、XS の取引履歴と合わせて、どんな形のときに入って勝っているかを調べ、画面が同じ形を知らせられるようにします。</div>
+    h += `<div class="fwsub">・結果(R)は、手じまいを押したときの画面の値段で数えています(実際の約定とは少しずれます)。1R = 入った値段から損切りまでの幅。<br>・回数が少ないうちは、運のぶれが大きいので参考です(30回から目安)。<br>・結果は、手じまいのとき出る欄に XS の約定値を入れると正確になります。<br>・<b>「書き出す」でできたファイルをダイヤに渡すと</b>(このチャットかドライブへ。公開の場所には置かないでください)、XS(実際に売買している所)の取引履歴と合わせて、どんな形のときに入って勝っているかを調べ、画面が同じ形を知らせられるようにします。</div>
       <div class="nbbtns"><button type="button" id="nbExport">書き出す(ファイル)</button></div>`;
     return h;
   }
