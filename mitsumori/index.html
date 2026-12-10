@@ -63,8 +63,7 @@ button.sm.pri{background:var(--pri);color:#fff}
 .bn{margin:8px 20px 0;padding:10px 14px;border-radius:8px;font-size:14px;line-height:1.6}.bn.ng{background:var(--ngbg);color:#7a1f1f;border:1px solid var(--ng)}.bn.rv{background:var(--rvbg);color:#5c4300;border:1px solid var(--rv)}
 .pg.selmode{cursor:crosshair}.pg.cpok{cursor:copy}.hov{position:absolute;background:rgba(31,111,67,.22);outline:1.5px solid #1f6f43;pointer-events:none;z-index:5}#cptip{position:fixed;display:none;background:#1f6f43;color:#fff;padding:4px 9px;border-radius:6px;font-size:12px;pointer-events:none;z-index:99998;box-shadow:0 1px 6px #0004}.selbox{position:absolute;border:2px dashed #1f6f43;background:rgba(31,111,67,.18);pointer-events:none;z-index:6}#rsel.on{background:#1f6f43;color:#fff;border-color:#1f6f43}.cpc{cursor:copy}.cpc:hover{background:#e8f1ff}.rd{border-collapse:collapse;font-size:12px;margin:4px 0}.rd td,.rd th{border:1px solid var(--line);padding:2px 8px;text-align:left}.rdp{margin:6px 0;font-size:13px}.rdp summary{cursor:pointer;color:var(--pri)}
 .opt{margin:8px 0;font-size:14px}.opt small{color:var(--sub)}
-.irin{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;margin:14px 0;align-items:start}
-@media (max-width:900px){.irin{grid-template-columns:1fr}}
+.irin{margin:6px 0}
 .irfirst{grid-column:1/-1;background:#fff7e6;border:2px solid #e0a100;border-radius:10px;padding:12px 14px}
 .irfirst h3{margin:0 0 6px;font-size:18px}
 .dz.irq{min-height:170px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border-width:3px;border-color:var(--pri);background:#f3f7ff}
@@ -94,6 +93,17 @@ button.sm.pri{background:var(--pri);color:#fff}
 .irnone table{width:100%;border-collapse:collapse;font-size:14px}.irnone td{padding:5px 4px;border-top:1px solid #f0dcae;vertical-align:middle}
 .irnone input{font:inherit;font-size:14px;padding:5px 8px;width:190px}
 .irnone button{font:inherit;font-size:14px;padding:5px 10px;border-radius:7px;border:1px solid var(--pri);background:var(--pri);color:#fff;cursor:pointer}
+.irstep{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:12px 0}
+.irstep h3{margin:0 0 8px;font-size:20px;display:flex;align-items:center;gap:10px}
+.irstep h3 .num{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:34px;padding:0 8px;border-radius:17px;background:var(--pri);color:#fff;font-size:18px}
+.irstep.prep{background:#fff7e6;border:2px solid #e0a100}.irstep.prep h3 .num{background:#e0a100}
+.irstep .how{font-size:15px;margin:0 0 8px;line-height:1.7}
+.irstep .go2{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.irstep .go2 button.big{font-size:22px;padding:14px 34px}
+.irmng{margin:12px 0;background:#f6f8fb;border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:14px}
+.irmng summary{cursor:pointer;font-size:15px}
+.irmng .row{margin:8px 0}
+body.irmode .bar{display:none}
 .irtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 @media print{header,.slots,.irin,.bar,.note,.tabs,.opt{display:none}}
 </style></head><body>
@@ -170,7 +180,8 @@ function render(){
  const j=ST.job,running=j.status==='running';
  let h='';
  $('slots').className=MODE==='ir'?'irin':'slots';
- if(MODE==='ir'){h=irInputHtml(running);ST.slots.slice(1).forEach(s=>{});}
+ const pv=$('irpaste1')?$('irpaste1').value:'',po=$('irpastebox')?$('irpastebox').open:false,pf=document.activeElement&&document.activeElement.id==='irpaste1',mo=document.querySelector('.irmng')?document.querySelector('.irmng').open:false;
+ if(MODE==='ir'){h=irInputHtml(running)}
  else for(const s of ST.slots){
   h+=`<div class="slot"><input class="nm" value="${esc(s.name)}" onchange="rename(${s.id},this.value)" ${running?'disabled':''}> <button class="sm" onclick="resetSlot(${s.id})" ${running?'disabled':''}>${MODE==='sh'||MODE==='nr'?'この枠をリセット':'この社をリセット'}</button>`;
   for(const r of ROLES){
@@ -182,6 +193,7 @@ function render(){
   h+=`</div>`;
  }
  $('slots').innerHTML=h;
+ if(MODE==='ir'){const t=$('irpaste1');if(t&&pv){t.value=pv}if($('irpastebox')&&(pv||po))$('irpastebox').open=true;if(t&&pf)t.focus();const m=document.querySelector('.irmng');if(m&&mo)m.open=true}
  document.querySelectorAll('.dz').forEach(z=>{
   z.onclick=()=>{if(ST.job.status==='running')return;const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';i.accept=(MODE==='ir'?'.txt,.tsv,':'')+'.zip,.pdf,.xlsx,.xlsm,.csv,.tsv,.txt,.png,.jpg,.jpeg,.jfif,.webp,.tif,.tiff,.bmp';document.body.appendChild(i);i.onchange=()=>{up(z.dataset.slot,z.dataset.role,[...i.files]).then(()=>i.remove())};i.click()};
   z.ondragover=e=>{e.preventDefault();z.classList.add('over')};z.ondragleave=()=>z.classList.remove('over');
@@ -484,31 +496,49 @@ function irReadHtml(){   // 読み漏れの確認: 入れたファイルごと�
  h+=`<details ${bad.length?'open':''}><summary><small>ファイルごとの読み取り</small></summary><table class="rd"><tr><th>ファイル</th><th>品目</th><th>表の行</th><th>読み方・知らせ</th></tr>${F.map(f=>`<tr style="${f.ok?'':'color:#b00020;font-weight:700'}"><td>${esc(f.file)}</td><td>${Number((f.items||[]).length)}</td><td>${f.seen==null?'':Number(f.seen)}</td><td><small>${(f.notes||[]).map(esc).join('<br>')}</small></td></tr>`).join('')}</table></details></div>`;return h}
 async function irPaste(slot){const e=$('irpaste'+slot);if(!e||!e.value.trim())return;try{await api('/api/irtext?slot='+slot,{method:'POST',body:e.value});e.value='';$('out').innerHTML='';await refresh()}catch(x){alert('入れられませんでした: '+x.message)}}
 // ── かんたん表示(2026-12-10 松田さん「パッと見て、この会社にこれ、が分かるように」) ──
-function irInputHtml(running){const s=(ST.slots||[])[0]||{'見積依頼':[],'発注の記録':[]};const st=(ST.job&&ST.job.irstore)||{rows:0};const dis=running?'disabled':'';
- const req=s['見積依頼']||[],hf=s['発注の記録']||[];
- const fl=(r,L)=>L.length?`<div class="files">${L.map(f=>`<div><span>${esc(f)}</span><button title="外す" onclick="event.stopPropagation();rm(1,'${r}',${jsq(f)})">✕</button></div>`).join('')}</div>`:'';
- const histDz=(lab,hint)=>`<div class="dz irh" data-slot="1" data-role="発注の記録"><b>${lab}</b><span class="hint">${hint}</span>${fl('発注の記録',hf)}</div>`;
- let h='';
- if(!st.rows&&!st.error)h+=`<div class="irfirst"><h3>はじめに1回だけ: 発注の記録を入れてください</h3><div>販売管理の『<b>受注検索</b>』を書き出したファイル(CSV・Excel・zip)を、下の枠に入れてから「依頼先を調べる」を押します。<b>一度入れれば、アプリを閉じても残ります。</b>次からは、見積依頼を入れるだけです。</div>${histDz('📚 『受注検索』のファイルをここに入れる','ドラッグ、またはクリックして選ぶ(仕入先名のリストも一緒に入れてOK)')}</div>`;
- h+=`<div class="irmain"><div class="dz irq" data-slot="1" data-role="見積依頼"><div class="big">📥 見積依頼をここに入れる</div><span class="hint">Excel・CSV・PDF・FAX・写真・zip。何枚でも、まとめて入れてOK。ドラッグ、またはクリックして選ぶ</span>${fl('見積依頼',req)}</div>
- <details class="paste" style="margin:6px 0"><summary>✍ メールの文章で来たときは、ここに貼り付け</summary><textarea id="irpaste1" rows="5" style="width:100%;box-sizing:border-box" placeholder="例: 電磁弁 AB1200-5LZ-01 2個(1行に1品目。型番・品名・数量が並んでいれば読みます)" ${dis}></textarea><button class="sm" onclick="irPaste(1)" ${dis}>この文章を見積依頼として入れる</button></details></div>`;
- h+=`<div class="irside"><h4>📚 発注の記録</h4>`;
- if(st.error)h+=`<div class="warn">⚠ ${esc(st.error)}</div>`;
- if(st.rows){h+=`<div><b>${Number(st.rows).toLocaleString()}行</b>・仕入先 <b>${Number(st.sups||0)}社</b><br><small class="sub">${st.span&&st.span[0]?`${esc(st.span[0].replace(/-/g,'/'))}〜${esc(st.span[1].replace(/-/g,'/'))}・`:''}最後に足した日 ${esc(st.updated||'')}</small></div>`+histDz('＋ 新しい『受注検索』を足す(週に1回)','ここに入れて「依頼先を調べる」。重なりは自動で除きます')+`<button class="mini" onclick="irNames()" ${dis}>🏷 仕入先に名前を付ける</button>`;
-  if(st.log&&st.log.length)h+=`<details><summary><small>これまでに足した記録</small></summary><small>${st.log.slice().reverse().map(x=>`${esc(x.on)}: +${Number(x.added).toLocaleString()}行・新しい仕入先 ${Number(x.n_new_sups)}社・新しい型式 ${Number(x.n_new_models).toLocaleString()}件`).join('<br>')}</small></details>`}
- else h+=`<div class="sub">まだありません(左上の枠から入れてください)</div>`;
- h+=`<details style="margin-top:6px"><summary><small>設定・片付け</small></summary><label class="chk" style="float:none"><input type="checkbox" ${irAutoDel()?'checked':''} onchange="try{localStorage.setItem('ir_autodel',this.checked?'1':'0')}catch(e){}"> 調べ終わったら、入れた見積依頼のファイルを消す(おすすめ)</label>${st.rows?`<br><button class="mini" onclick="irClear()" ${dis}>🗑 発注の記録と、覚えた依頼先を、全部消す</button>`:''}</details></div>`;
+function irInputHtml(running){const st=(ST.job&&ST.job.irstore)||{rows:0};const dis=running?'disabled':'';const j=ST.job;
+ const all=(ST.slots||[]).flatMap(s=>['見積依頼','発注の記録'].flatMap(r=>(s[r]||[]).map(f=>[s.id,r,f])));
+ const req=all.filter(x=>x[1]==='見積依頼'),hf=all.filter(x=>x[1]==='発注の記録');
+ const fl=L=>L.length?`<div class="files">${L.map(([sid,r,f])=>`<div><span>📄 ${esc(f)}</span><button title="外す" onclick="event.stopPropagation();rm(${Number(sid)},'${r}',${jsq(f)})">✕ 外す</button></div>`).join('')}</div>`:'';
+ const prog=running?`<span class="sub" style="font-size:15px">調べています… ${Number(j.done)}/${Number(j.total)}枚(${Number(j.sec)}秒)</span> <button class="sm" onclick="$('cancel').click()">中止</button>`:'';
+ const ready=!!st.rows;let h='';
+ if(!ready){
+  h+=`<div class="irstep prep"><h3><span class="num">準備</span>最初の1回だけ: 過去の仕入れの記録を入れる</h3>
+  <p class="how">このアプリは「<b>前にどの部品を、どこから仕入れたか</b>」を見て、見積の依頼先を決めます。最初に1回だけ、その記録を入れてください。<br>
+  やり方: 販売管理で『<b>受注検索</b>』を開き、期間を<b>全部</b>にして <b>CSV(またはExcel)で書き出す</b> → そのファイルを下の枠に入れる → 「記録を読み込む」を押す。仕入先名のリスト(CSV)があれば、一緒に入れてOKです。</p>
+  ${st.error?`<div class="warn">⚠ 記録を読めませんでした: ${esc(st.error)}<br>もう一度、受注検索のファイルを入れてください。直らないときは、下の「⚙ 管理」の「全部消す」を押してから入れ直してください。</div>`:''}
+  <div class="dz irh" data-slot="1" data-role="発注の記録" style="min-height:90px"><b>📚 受注検索のファイルを、ここに入れる</b><span class="hint">ドラッグ、またはクリックして選ぶ(CSV・Excel・zip)</span>${fl(hf)}</div>
+  <div class="go2"><button class="big go" onclick="$('go').click()" ${running||!hf.length?'disabled':''}>📚 記録を読み込む</button>${prog}${!hf.length&&!running?'<span class="sub">↑ 先にファイルを入れてください</span>':''}</div></div>`;
+  h+=`<div class="irstep" style="opacity:.55"><h3><span class="num">1</span>見積依頼を入れる</h3><p class="how">上の「準備」が終わると、ここに見積依頼を入れられます。</p></div>`;
+ }else{
+  h+=`<div class="irstep"><h3><span class="num">1</span>見積依頼のファイルを入れる</h3>
+  <div class="dz irq" data-slot="1" data-role="見積依頼"><div class="big">📥 ここに入れる</div><span class="hint">お客さんからの見積依頼(Excel・CSV・PDF・FAX・写真・zip)。何枚でもOK。ドラッグ、またはクリックして選ぶ</span>${fl(req)}</div>
+  <details class="paste" id="irpastebox" style="margin:8px 0"><summary style="font-size:15px">✍ メールの文章で来たときは、ここを押して貼り付ける</summary><textarea id="irpaste1" rows="5" style="width:100%;box-sizing:border-box;font-size:15px" placeholder="例: 電磁弁 AB1200-5LZ-01 2個(1行に1品目。型番・品名・数量が並んでいれば読みます)" ${dis}></textarea><button class="sm" onclick="irPaste(1)" ${dis}>この文章を見積依頼として入れる</button></details>
+  ${hf.length?`<div class="sub">📚 記録に足すファイル: ${hf.length}個(調べるときに一緒に足します)</div>${fl(hf)}`:''}</div>
+  <div class="irstep"><h3><span class="num">2</span>依頼先を調べる</h3><div class="go2"><button class="big go" onclick="$('go').click()" ${running||!all.length?'disabled':''}>🔍 依頼先を調べる</button>${prog}${!all.length&&!running?'<span class="sub">↑ 先に見積依頼を入れてください</span>':''}${all.length&&!running?` <button class="sm" onclick="$('reset').click()">入れたファイルを全部外す</button>`:''}</div></div>`;
+ }
+ h+=`<details class="irmng"><summary>⚙ 管理(週に1回・困ったとき)</summary>
+ <div class="row">📚 <b>過去の仕入れの記録</b>: ${ready?`${Number(st.rows).toLocaleString()}行・仕入先 ${Number(st.sups||0)}社${st.span&&st.span[0]?`(${esc(st.span[0].replace(/-/g,'/'))}〜${esc(st.span[1].replace(/-/g,'/'))})`:''}・最後に足した日 ${esc(st.updated||'')}`:'まだありません'}</div>
+ ${ready?`<div class="row"><b>週に1回</b>: 販売管理の新しい『受注検索』を書き出して、この枠に入れて「依頼先を調べる」。重なりは自動で除いて足します。<div class="dz irh" data-slot="1" data-role="発注の記録" style="min-height:0"><b>＋ 新しい受注検索を足す</b><span class="hint">ドラッグ、またはクリックして選ぶ</span></div></div>
+ <div class="row"><button class="sm" onclick="irNames()" ${dis}>🏷 番号だけの仕入先に、名前を付ける</button></div>`:''}
+ ${st.log&&st.log.length?`<details class="row"><summary><small>これまでに足した記録</small></summary><small>${st.log.slice().reverse().map(x=>`${esc(x.on)}: +${Number(x.added).toLocaleString()}行・新しい仕入先 ${Number(x.n_new_sups)}社・新しい型式 ${Number(x.n_new_models).toLocaleString()}件`).join('<br>')}</small></details>`:''}
+ <div class="row"><label class="chk" style="float:none"><input type="checkbox" ${irAutoDel()?'checked':''} onchange="try{localStorage.setItem('ir_autodel',this.checked?'1':'0')}catch(e){}"> 調べ終わったら、入れた見積依頼のファイルを消す(おすすめ。パソコンに残しません)</label></div>
+ ${ready||st.error?`<div class="row"><button class="sm" onclick="irClear()" ${dis}>🗑 記録・名前・覚えた依頼先を全部消す(元に戻せません)</button></div>`:''}
+ <div class="row"><button class="sm" onclick="$('savex').click()">結果をExcelで保存</button> <button class="sm" onclick="$('save').click()">結果をHTMLで保存</button></div></details>`;
  return h}
-function irMarkGrp(gi,on){const [k,L]=window.IRGRP[gi]||[];if(!L)return;const ks=L.map(([fi,ii,it])=>irKey(IRF[fi].f,it));ks.forEach(x=>on?SHDONE.add(x):SHDONE.delete(x));saveDone(ks,on);irDraw()}
+const irGKey=(f,it,k)=>dkey('irg',f.file,it.model,it.name,it.kno||'',String(k));   // 会社ごとの『依頼した』(2社に頼む品目は、会社ごとに別)
+const IROPEN=new Set();function irTog(id){const e=document.getElementById(id);if(!e)return;e.hidden=!e.hidden;e.hidden?IROPEN.delete(id):IROPEN.add(id)}
+function irMarkGrp(gi,on){const [k,L]=window.IRGRP[gi]||[];if(!L)return;const ks=L.map(([fi,ii,it])=>irGKey(IRF[fi].f,it,k));ks.forEach(x=>on?SHDONE.add(x):SHDONE.delete(x));saveDone(ks,on);irDraw()}
 function irSimple(){const G=irGroups('',true);window.IRGRP=G;const tot=IRF.reduce((a,F)=>a+F.f.items.length,0);
  const NG=G.map((g,gi)=>[g[0],g[1],gi]),named=NG.filter(([k])=>k!==IRNONE),none=NG.find(([k])=>k===IRNONE);
  const F=[];for(const v of IRR||[]){const x=v.ir;if(x)for(const f of x.files||[])F.push(f)}const bad=F.filter(f=>!f.ok);
- let h=`<div class="irsum ${none||bad.length?'ng':''}">📥 見積依頼 <b>${tot}品目</b> → <b>${named.length}社</b>に依頼${none?` ・ <b style="color:#a15c00">依頼先が決まらない ${none[1].length}品目</b>(いちばん下)`:''}<br><small class="sub" style="font-size:13px">入れたファイル ${F.length}個${bad.length?` / <b style="color:#b00020">品目を読めなかったファイル ${bad.length}個</b>(下の「読み取りの確認」を開いてください)`:'(全部のファイルから品目を読めました)'}。依頼書の品目の数と合っているか、見比べてください。</small></div>`;
+ let h=`<div class="irstep" style="border:0;padding:0;background:none;margin:18px 0 4px"><h3><span class="num">3</span>会社ごとに、見積を依頼する</h3><p class="how">それぞれの会社のカードで <b>「✉ 依頼文をコピー」</b> → メールに貼り付けて送る → <b>「✔ 依頼した」</b>。いちばん下に、依頼先が決まらない品目があれば、会社を選んでください。</p></div><div class="irsum ${none||bad.length?'ng':''}">📥 見積依頼 <b>${tot}品目</b> → <b>${named.length}社</b>に依頼${none?` ・ <b style="color:#a15c00">依頼先が決まらない ${none[1].length}品目</b>(いちばん下)`:''}<br><small class="sub" style="font-size:13px">入れたファイル ${F.length}個${bad.length?` / <b style="color:#b00020">品目を読めなかったファイル ${bad.length}個</b>(下の「読み取りの確認」を開いてください)`:'(全部のファイルから品目を読めました)'}。依頼書の品目の数と合っているか、見比べてください。</small></div>`;
  if(bad.length)h+=irReadHtml();
  h+=`<div class="irtools"><button class="sm" onclick="irPrint(-1)">🖨 全部の会社を印刷(1社1枚)</button><button class="sm" onclick="irCsv()">💾 CSVで保存</button><button class="sm" onclick="IRV='bysup';irDraw()">🔎 くわしく見る(手がかり・相見積もり)</button>${bad.length?'':`<details style="display:inline-block"><summary><small>読み取りの確認</small></summary>${irReadHtml()}</details>`}</div>`;
- const card=([k,L,gi])=>{const dn=L.every(([fi,ii,it])=>SHDONE.has(irKey(IRF[fi].f,it)));
-  return `<div class="irc ${dn?'done':''}"><div class="h"><b>${esc(supLab(k))}</b><span>${L.length}品目${dn?' ・ ✔ 依頼済み':''}</span></div><table>${L.map(([fi,ii,it])=>{const id=`ch${gi}_${fi}_${ii}`,w=(it.label!=='同じ型式'||it.note||it.ocr);
-   return `<tr><td><b class="cp" onclick="cpText(this)" title="押すとコピー">${esc(it.model)}</b>${w?` <span class="irwarn" title="${esc(it.label+(it.note?' '+it.note:''))}">⚠ ${esc(it.label==='同じ型式'?'型式を確認':it.label)}</span>`:''}<br><small class="sub">${esc(it.name||'')}${it.maker?' ・ '+esc(it.maker):''}</small></td><td class="q">${it.qty==null?'':'×'+Number(it.qty)}</td><td style="text-align:right"><button class="chg" onclick="const e=document.getElementById('${id}');e.hidden=!e.hidden">変える</button></td></tr><tr id="${id}" hidden><td colspan="3"><div class="chooser">${irChooser(fi,ii,it)}</div></td></tr>`}).join('')}</table>
+ const card=([k,L,gi])=>{const dn=L.every(([fi,ii,it])=>SHDONE.has(irGKey(IRF[fi].f,it,k)));
+  const multi=L.some(([fi,ii,it])=>(it._ch||[]).length>1);
+  return `<div class="irc ${dn?'done':''}"><div class="h"><b>${esc(supLab(k))}</b><span>${L.length}品目${dn?' ・ ✔ 依頼済み':''}</span></div>${String(k).startsWith('#')?`<div class="sub" style="font-size:12px">番号だけの仕入先です。<a href="#" onclick="event.preventDefault();irNames()">名前を付ける</a></div>`:''}${multi?'<div class="sub" style="font-size:12px">2社に頼む品目があります(相見積もり)</div>':''}<table>${L.map(([fi,ii,it])=>{const id=`ch${gi}_${fi}_${ii}`,w=(it.label!=='同じ型式'||it.note||it.ocr);
+   return `<tr><td><b class="cp" onclick="cpText(this)" title="押すとコピー">${esc(it.model)}</b>${w?` <span class="irwarn" title="${esc(it.label+(it.note?' '+it.note:''))}">⚠ ${esc(it.label==='同じ型式'?'型式を確認':it.label==='似た型式'?'前の型式と少し違う(確認)':it.label==='初めての品目'?'初めての品目':it.label+'で決めた')}</span>`:''}<br><small class="sub">${esc(it.name||'')}${it.maker?' ・ '+esc(it.maker):''}</small></td><td class="q">${it.qty==null?'':'×'+Number(it.qty)}</td><td style="text-align:right"><button class="chg" onclick="irTog('${id}')">変える</button></td></tr><tr id="${id}" ${IROPEN.has(id)?'':'hidden'}><td colspan="3"><div class="chooser">${irChooser(fi,ii,it)}</div></td></tr>`}).join('')}</table>
   <div class="btns"><button class="pri" onclick="irCopyLetter(${gi})">✉ 依頼文をコピー</button><button onclick="irCopyGrp(${gi})">📋 品目をコピー</button><button onclick="irPrint(${gi})">🖨 印刷</button><button onclick="irMarkGrp(${gi},${dn?'false':'true'})">${dn?'↩ 依頼済みを外す':'✔ 依頼した'}</button></div></div>`};
  h+=`<div class="ircards">${named.map(card).join('')}</div>`;
  if(none){const [,L]=none;h+=`<div class="irnone"><h3>❓ 依頼先が決まらない品目(${L.length}品目) — どこに頼みますか?</h3><div class="sub" style="margin-bottom:6px">前に発注した記録がない品目です。会社名を入れて「ここに頼む」を押すと、その会社のカードに入ります(次からも覚えます)。</div><table>${L.map(([fi,ii,it])=>`<tr><td><b>${esc(it.model)}</b><br><small class="sub">${esc(it.name||'')}${it.maker?' ・ '+esc(it.maker):''}</small></td><td class="q">${it.qty==null?'':'×'+Number(it.qty)}</td><td style="text-align:right;white-space:nowrap"><input list="irsups" placeholder="会社名を入れる(候補が出ます)"> <button onclick="irAddTxt(${fi},${ii},this)">ここに頼む</button></td></tr>`).join('')}</table><div style="margin-top:6px"><button class="sm" onclick="irCopyLetter(${none[2]})">✉ この品目の依頼文をコピー(宛名なし)</button></div></div>`}
@@ -539,7 +569,7 @@ async function showResult(){
  if(r.status!=='done')return;
  const R=r.result.vendors;window.LASTR=R;PAGES=r.result.pages||{};WORDS=r.result.words||{};ITEMS=[];
  if(MODE==='nr'){NRR=R;SHDONE=await loadDone();nrDraw();return}
- if(MODE==='ir'){IRR=R;SHDONE=await loadDone();irInit();irDraw();return}
+ if(MODE==='ir'){IRR=R;SHDONE=await loadDone();irInit();irDraw();{const b=$('irpastebox');if(b&&!($('irpaste1')||{}).value)b.open=false}try{if(IRF.length)$('out').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}return}
  if(MODE==='sh'){SHR=R;try{SHSKIP=(await api('/api/shskip')).skip||[]}catch(e){}SHDONE=await loadDone();shDraw();return}
  const tot={OK:0,OK_IMG:0,DIFF:0,REVIEW:0,NOORDER:0,NOPAIR:0};R.forEach(v=>{for(const k in tot)tot[k]+=(v.count[k]||0)});
  window.CPROWS=[];
@@ -734,11 +764,11 @@ async function health(n){try{const h=await api('/api/health');if(h.state==='chec
 function setMode(m){
  MODE=m;ROLES=MODES[m].roles;
  $('tab-qo').classList.toggle('on',m==='qo');$('tab-qq').classList.toggle('on',m==='qq');$('tab-ks').classList.toggle('on',m==='ks');$('tab-sh').classList.toggle('on',m==='sh');$('tab-nr').classList.toggle('on',m==='nr');$('tab-ir').classList.toggle('on',m==='ir');
- $('ttl').textContent=MODES[m].title;$('note-qo').hidden=m!=='qo';$('note-qq').hidden=m!=='qq';$('note-ks').hidden=m!=='ks';$('note-sh').hidden=m!=='sh';$('note-nr').hidden=m!=='nr';$('note-ir').hidden=m!=='ir';$('qtyrow').hidden=true;$('criteria').hidden=m==='ir';
+ $('ttl').textContent=MODES[m].title;$('note-qo').hidden=m!=='qo';$('note-qq').hidden=m!=='qq';$('note-ks').hidden=m!=='ks';$('note-sh').hidden=m!=='sh';$('note-nr').hidden=m!=='nr';$('note-ir').hidden=m!=='ir';$('qtyrow').hidden=true;$('criteria').hidden=m==='ir';$('note-ir').hidden=true;document.body.classList.toggle('irmode',m==='ir');try{localStorage.setItem('mc_tab',m)}catch(e){}
  $('out').innerHTML='';$('save').style.display=$('savex').style.display='none';$('vw').hidden=true;ITEMS=[];
  try{history.replaceState(null,'','#'+m)}catch(e){}
  refresh().then(()=>{if(!ST)return;if(ST.job.status==='running')poll();else if(ST.job.status==='done'&&ST.job.mode===MODE)showResult()});
 }
 $('tab-qo').onclick=()=>setMode('qo');$('tab-qq').onclick=()=>setMode('qq');$('tab-ks').onclick=()=>setMode('ks');$('tab-sh').onclick=()=>setMode('sh');$('tab-nr').onclick=()=>setMode('nr');$('tab-ir').onclick=()=>setMode('ir');
-setMode(['qq','ks','sh','nr','ir'].includes(location.hash.slice(1))?location.hash.slice(1):'qo');health(0);
+setMode((()=>{const T=['qo','qq','ks','sh','nr','ir'];const h=location.hash.slice(1);if(T.includes(h))return h;let l='';try{l=localStorage.getItem('mc_tab')||''}catch(e){}return T.includes(l)?l:'qo'})());health(0);
 </script></body></html>
