@@ -48,7 +48,15 @@ function fold(f) { const p = $('panel'); p.classList.toggle('folded', f); $('fol
 $('fold').onclick = () => fold(!$('panel').classList.contains('folded'));
 let loaded = false;
 // スマホでメニューを開いている間は、操作の丸を隠す(メニューの下に重なって押せないため)
-function showJoy() { $('joy').style.display = loaded && coarse && $('panel').classList.contains('folded') ? 'block' : 'none'; }
+function showJoy() {
+  const j = $('joy');
+  if (!loaded || !coarse) { j.style.display = 'none'; return; }
+  j.style.display = 'block';
+  // 開いたメニューと重なるとき(背の低い画面)だけ隠す。タブレットのように重ならない画面では出したまま
+  const a = $('panel').getBoundingClientRect(), b = j.getBoundingClientRect();
+  if (!$('panel').classList.contains('folded') && a.bottom > b.top && a.left < b.right) j.style.display = 'none';
+}
+addEventListener('resize', () => showJoy());
 function walkReady(on) { loaded = on; $('s2').classList.toggle('off', !on); $('s2why').style.display = on ? 'none' : 'block'; $('setup').style.display = on ? 'none' : 'block'; showJoy(); }
 
 $('pick').onclick = () => { if (!busy) $('file').click(); };
