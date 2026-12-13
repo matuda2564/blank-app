@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-sXWZtfJ6C/B218NLPOnZ87YR9LdJFaOkMqQquqsH2jU=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1/ 'sha256-sXWZtfJ6C/B218NLPOnZ87YR9LdJFaOkMqQquqsH2jU=' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1/ https://huggingface.co https://*.huggingface.co https://*.hf.co blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>写真を立体にする</title>
 <link rel="icon" href="data:,">
@@ -30,7 +30,7 @@
   #drop { border:2px dashed var(--line); border-radius:10px; padding:12px; text-align:center; font-size:13px; color:var(--sub); }
   #drop.over { border-color:var(--accent); color:var(--text); }
   #thumb { max-width:100%; max-height:120px; display:none; margin:6px auto 0; border-radius:6px; }
-  input[type=file] { display:none; }
+  input[type=file] { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
   input[type=range] { width:150px; }
   .bar { height:8px; background:#1b2538; border-radius:6px; overflow:hidden; margin-top:6px; display:none; }
   .bar i { display:block; height:100%; width:0; background:var(--accent); }
@@ -62,11 +62,11 @@
 
     <div class="step" id="s1"><b>① 写真を入れる</b>
       <div id="drop">
-        <label class="filebtn big" for="file">📷 写真を選ぶ</label>
+        <button type="button" id="pick" class="filebtn big">📷 写真を選ぶ</button>
         <div style="margin-top:6px">ここに写真をドラッグしても入ります</div>
         <img id="thumb" alt="">
       </div>
-      <input type="file" id="file" accept="image/*">
+      <input type="file" id="file" accept="image/*" tabindex="-1" aria-hidden="true">
       <div class="row" style="margin-top:6px"><span style="font-size:12px;color:var(--sub)">試しに使う:</span><button id="sample">見本の写真(新宿の空から)</button></div>
     </div>
 

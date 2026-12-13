@@ -37,17 +37,33 @@ const orbit = new OrbitControls(camera, canvas); orbit.enabled = false; orbit.en
 let view = 'walk';
 
 // ---------- ① 写真を入れる ----------
-let srcImage = null; // ImageBitmap または HTMLImageElement
+let srcImage = null; // ImageBitmap(縮めたもの)
+let busy = false;      // ②を処理している間は写真を入れ替えない
+let thumbUrl = null;
+const MAX_SIDE = 2048, MAX_PIXELS = 60e6, MIN_SIDE = 32;
 async function setImageFromBlob(blob) {
+  if (busy) { toast('いま立体にしています。終わってから入れてください'); return; }
   if (!blob || !/^image\//.test(blob.type || 'image/')) { toast('画像のファイルを選んでください'); return; }
   if (blob.size > 40e6) { toast('写真が大きすぎます(40MBまで)'); return; }
+  let bmp = null;
   try {
-    const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-    srcImage = bmp;
-    const url = URL.createObjectURL(blob); const th = $('thumb'); th.onload = () => URL.revokeObjectURL(url); th.src = url; th.style.display = 'block';
-    $('s2').classList.remove('off'); $('make').disabled = false; $('makeWhy').textContent = '';
-    status('写真を入れました(' + bmp.width + '×' + bmp.height + ')。②の「立体にする」を押してください。');
-  } catch (e) { toast('この写真は読めませんでした'); }
+    // まず大きさだけ調べる(縦横の画素数が極端な画像は断る)
+    const dims = await new Promise((res, rej) => { const u = URL.createObjectURL(blob); const im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res([im.naturalWidth, im.naturalHeight]); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad')); }; im.src = u; });
+    const [w, h] = dims;
+    if (!w || !h) throw new Error('bad');
+    if (w * h > MAX_PIXELS) { toast('写真の画素数が多すぎます(6000万画素まで)。小さくしてから入れてください', 5000); return; }
+    if (Math.min(w, h) < MIN_SIDE) { toast('写真が小さすぎるか、細長すぎます(短い辺が32画素以上の写真にしてください)', 5000); return; }
+    // 展開するときに長い辺 2048 画素まで縮める(メモリを使いすぎない)
+    const s = Math.min(1, MAX_SIDE / Math.max(w, h));
+    bmp = await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: Math.max(1, Math.round(w * s)), resizeHeight: Math.max(1, Math.round(h * s)), resizeQuality: 'high' });
+  } catch (e) { toast('この写真は読めませんでした'); return; }
+  if (srcImage && srcImage.close) srcImage.close();
+  srcImage = bmp;
+  if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+  thumbUrl = URL.createObjectURL(blob);
+  const th = $('thumb'); th.src = thumbUrl; th.style.display = 'block';
+  $('s2').classList.remove('off'); $('make').disabled = false; $('makeWhy').textContent = '';
+  status('写真を入れました。②の「立体にする」を押してください。');
 }
 $('file').onchange = e => { const f = e.target.files && e.target.files[0]; if (f) setImageFromBlob(f); e.target.value = ''; };
 const drop = $('drop');
@@ -55,6 +71,7 @@ const drop = $('drop');
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) setImageFromBlob(f); });
 addEventListener('paste', e => { const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/')); if (it) setImageFromBlob(it.getAsFile()); });
+$('pick').onclick = () => $('file').click();
 $('sample').onclick = async () => { const r = await fetch('sample_sky.jpg'); setImageFromBlob(await r.blob()); };
 
 // ---------- ② 立体にする(奥行きをAIで読む) ----------
@@ -90,8 +107,8 @@ function imageToCanvas(img, maxSide) {
 
 let mesh = null, backdrop = null, depthData = null, texCanvas = null;
 $('make').onclick = async () => {
-  if (!srcImage) return;
-  $('make').disabled = true;
+  if (!srcImage || busy) return;
+  busy = true; $('make').disabled = true; $('sample').disabled = true; $('pick').disabled = true;
   try {
     const pipe = await getPipe();
     status('奥行きを読み取っています…(数秒〜30秒)');
@@ -112,7 +129,7 @@ $('make').onclick = async () => {
     console.error(e);
     status('うまくいきませんでした: ' + (e && e.message ? e.message : e));
     toast('うまくいきませんでした。通信を確かめて、もう一度押してください。', 5000);
-  } finally { $('make').disabled = false; $('bar').style.display = 'none'; }
+  } finally { busy = false; $('make').disabled = false; $('sample').disabled = false; $('pick').disabled = false; $('bar').style.display = 'none'; }
 };
 
 // ---------- 立体を組み立てる ----------
@@ -125,7 +142,7 @@ function buildMesh() {
   let mn = Infinity, mx = -Infinity; for (const v of data) { if (v < mn) mn = v; if (v > mx) mx = v; }
   const strength = +$('depth').value;
   const aspect = texCanvas.width / texCanvas.height;
-  const GW = Math.min(w, 320), GH = Math.max(2, Math.round(GW / aspect));
+  const GW = Math.max(2, Math.min(w, 320)), GH = Math.max(2, Math.round(GW / aspect));
   const tanY = Math.tan(FOV / 2 * Math.PI / 180), tanX = tanY * aspect;
   const sample = (u, v) => { const x = Math.min(w - 1, Math.max(0, u * (w - 1))), y = Math.min(h - 1, Math.max(0, v * (h - 1))); const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, i1 = Math.min(w - 1, i + 1), j1 = Math.min(h - 1, j + 1);
     return (1 - fx) * (1 - fy) * data[j * w + i] + fx * (1 - fy) * data[j * w + i1] + (1 - fx) * fy * data[j1 * w + i] + fx * fy * data[j1 * w + i1]; };

@@ -22,6 +22,11 @@ async function gunzip(u8) {
   return new Uint8Array(await new Response(ds).arrayBuffer());
 }
 
+// 読み込みの途中で何か起きたら、読み込み画面に理由を出す(固まったままにしない)
+const showLoadError = msg => { if (window.__ready) return; const t = $('loadText'); if (t) t.textContent = '読み込めませんでした: ' + msg + '。ページを開き直してください。'; };
+addEventListener('error', e => showLoadError(e.message || 'エラー'));
+addEventListener('unhandledrejection', e => showLoadError((e.reason && e.reason.message) || 'エラー'));
+
 let D;
 try {
   const gz = await fetchProgress('shinjuku.dat', p => { $('loadBar').style.width = (p * 80).toFixed(0) + '%'; });
@@ -36,7 +41,14 @@ try {
   const T = new Uint32Array(buf.buffer, o, head.nt * 3); o += head.nt * 12;
   const GN = head.ground.n;
   const H = new Int16Array(buf.buffer, o, GN * GN);
-  if (!Array.isArray(head.bh) || head.bh.length !== head.nb) throw new Error('データの形が違います');
+  // 中身の形を確かめる(壊れたデータで固まらないように)
+  const okInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  const g = head.ground || {};
+  if (!okInt(head.nv, 3, 5e6) || !okInt(head.nt, 1, 1e7) || !okInt(head.nb, 1, 1e6) || !Array.isArray(head.bh) || head.bh.length !== head.nb || !Array.isArray(head.names)
+      || !(g.half > 0 && g.half <= 5000) || !(g.step > 0) || !okInt(g.n, 2, 4000) || Math.abs((g.n - 1) * g.step - g.half * 2) > 1e-6 || !(head.q > 0) || !(g.q > 0)
+      || buf.length !== o + GN * GN * 2) throw new Error('データの形が違います');
+  for (let k = 0; k < T.length; k++) if (T[k] >= head.nv) throw new Error('データの形が違います');
+  for (let k = 0; k < B16.length; k++) if (B16[k] >= head.nb) throw new Error('データの形が違います');
   D = { head, P16, B16, T, H, GN };
 } catch (e) {
   $('loadText').textContent = '読み込めませんでした: ' + e.message;

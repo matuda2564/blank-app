@@ -35,7 +35,8 @@ export class WalkControls {
 
   _bind() {
     const el = this.el;
-    const isTyping = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA');
+    // 文字を入れる所では何も受け取らない。ボタンの上のスペース・Enter は「押す」に使う(歩く操作に取らない)
+    const isTyping = e => { const t = e.target && e.target.tagName; if (['INPUT', 'SELECT', 'TEXTAREA'].includes(t)) return true; return ['BUTTON', 'SUMMARY', 'A', 'LABEL'].includes(t) && (e.key === ' ' || e.key === 'Enter'); };
     this._kd = e => { if (!this.enabled || isTyping(e)) return; const k = e.key.toLowerCase(); if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'q', 'e', ' '].includes(k)) { this.keys.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); } };
     this._ku = e => this.keys.delete(e.key.toLowerCase());
     window.addEventListener('keydown', this._kd);
