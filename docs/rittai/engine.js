@@ -39,7 +39,9 @@ function validate(h, a) {
   for (const e of R.edges || []) for (const p of e[2]) if (!okP(p)) bad();
   if (h.credit !== undefined && (!Array.isArray(h.credit) || h.credit.some(c => typeof c !== 'string'))) bad();
   for (const k of ['light', 'signal', 'sign', 'subway', 'bus']) { const L = (h.props || {})[k]; if (L !== undefined && (!Array.isArray(L) || L.some(p => !okP(p)))) bad(); }
-  if (h.trees !== undefined && (!Array.isArray(h.trees) || h.trees.some(p => !okP(p)))) bad();
+  const okZ = v => v === undefined || (Number.isFinite(v) && Math.abs(v) < 5000);
+  if (h.trees !== undefined && (!Array.isArray(h.trees) || h.trees.some(p => !okP(p) || !okZ(p[2]) || !okZ(p[3])))) bad();
+  if (h.places !== undefined && (!Array.isArray(h.places) || h.places.some(p => !p || typeof p.n !== 'string' || !okP([p.x, p.y])))) bad();
 }
 
 // ---------- 高さと升目 ----------

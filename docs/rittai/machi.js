@@ -286,6 +286,7 @@ function updateGame(dt) {
   const [cx, cy] = bCenter(b); const ang = Math.atan2(-(cx - px), (cy - py)) - walk.yaw; // 画面の上 = 進む向き
   $('arrow').querySelector('i').style.transform = `rotate(${(-ang * 180 / Math.PI).toFixed(1)}deg)`;
   $('arrow').style.display = (mode === 'walk' || mode === 'fly') ? 'block' : 'none'; // 空から・ぐるっとでは向きの基準が違うので出さない
+  $('arrow').style.top = ($('hud').getBoundingClientRect().bottom + 42).toFixed(0) + 'px'; // ゲームの表示の下に置く(表示が何行になっても重ならない)
   const m = Math.floor(game.left / 60), s = Math.floor(game.left % 60);
   $('hudTo').textContent = '📦 届け先: ' + game.name;
   $('hudSub').textContent = 'あと ' + Math.round(Math.hypot(cx - px, cy - py)) + 'm ・ 残り ' + m + ':' + String(s).padStart(2, '0') + ' ・ 届けた ' + game.score + '件' + (mode === 'fly' ? ' ・ 届けるときは「歩く」で' : '');
@@ -314,6 +315,8 @@ let frameErr = false;
 function frame() {
   requestAnimationFrame(frame); // 途中で失敗しても、次の画面は描き続ける
   try { step(); } catch (e) { if (!frameErr) { frameErr = true; console.error(e); toast('一部の表示でうまくいかない所がありました。おかしいときはページを開き直してください。', 6000); } }
+  renderer.render(scene, camera); // 途中の処理が失敗しても、画面は描く
+  if (rec) rec.frame();
 }
 function step() {
   const dt = Math.min(0.1, clock.getDelta());
@@ -331,8 +334,6 @@ function step() {
   updateGame(dt);
   updateLabels();
   if ((tMap += dt) > 0.1) { tMap = 0; drawMap(); }
-  renderer.render(scene, camera);
-  if (rec) rec.frame();
 }
 $('loadBar').style.width = '100%';
 $('loading').style.display = 'none';
