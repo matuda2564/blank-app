@@ -11,7 +11,8 @@ const toast = (msg, ms = 3000) => { const t = $('toast'); t.textContent = msg; t
 const status = (msg, ms) => { const s = $('status'); if (!msg) { s.style.display = 'none'; return; } s.textContent = msg; s.style.display = 'block'; clearTimeout(status._t); if (ms) status._t = setTimeout(() => s.style.display = 'none', ms); };
 const coarse = matchMedia('(pointer:coarse)').matches;
 const KEY_NAME = 'rittai_gkey';
-const store = { get: () => { try { return localStorage.getItem(KEY_NAME) || ''; } catch (_) { return ''; } }, set: v => { try { localStorage.setItem(KEY_NAME, v); return true; } catch (_) { return false; } }, del: () => { try { localStorage.removeItem(KEY_NAME); } catch (_) {} } };
+// 鍵は「覚えておく」ならこの端末(localStorage)、外せばこのページを開いている間だけ(sessionStorage)
+const store = { get: () => { try { return sessionStorage.getItem(KEY_NAME) || localStorage.getItem(KEY_NAME) || ''; } catch (_) { return ''; } }, set: (v, keep) => { try { (keep ? localStorage : sessionStorage).setItem(KEY_NAME, v); (keep ? sessionStorage : localStorage).removeItem(KEY_NAME); return true; } catch (_) { return false; } }, del: () => { try { localStorage.removeItem(KEY_NAME); sessionStorage.removeItem(KEY_NAME); } catch (_) {} } };
 
 // ---------- 画面 ----------
 const canvas = $('view');
@@ -56,7 +57,8 @@ function openTiles(lat, lon) {
     loadFails++;
     const msg = String((e && (e.error && e.error.message)) || '');
     if (/40[03]|API key|INVALID|PERMISSION|forbidden/i.test(msg)) { badKey(); }
-    else if (loadFails === 3) status('読み込めない部分があります。通信を確かめてください。', 5000);
+    else if (/429|quota|RESOURCE_EXHAUSTED/i.test(msg)) status('Google の1日に使える量を超えました。明日また開くか、Google Cloud の「割り当て」を見直してください。', 10000);
+    else if (loadFails === 1 || loadFails === 3) status('読み込めませんでした。通信を確かめて、もう一度行き先を選んでください。', 7000);
   });
   tiles.addEventListener('load-tileset', () => { status('読み込み中…近くから細かくなります', 3000); $('empty').style.display = 'none'; });
   scene.add(tiles.group);
@@ -125,7 +127,7 @@ $('keySave').onclick = () => {
   const v = String($('keyIn').value || '').trim();
   if (!/^[A-Za-z0-9_\-]{20,80}$/.test(v)) { toast('鍵の形が違うようです。Google Cloud の「認証情報」に出ている鍵をそのまま入れてください', 5000); return; }
   apiKey = v; $('keyIn').value = '';
-  if (!store.set(v)) toast('この端末に鍵を残せませんでした。次に開いたときも、もう一度入れてください', 5000);
+  if (!store.set(v, $('keyKeep').checked)) toast('この端末に鍵を残せませんでした。次に開いたときも、もう一度入れてください', 5000);
   ready(true); status('① で行き先を選ぶと、読み込みが始まります', 5000);
 };
 function badKey() {

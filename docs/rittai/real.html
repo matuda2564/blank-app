@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.28/ 'wasm-unsafe-eval' 'sha256-swpY/rO77zhG8Jd+W/kzUbaeL25jDam0G/sHAd8JQUY='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.googleapis.com; connect-src 'self' https://tile.googleapis.com https://cdn.jsdelivr.net/npm/three@0.170.0/; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.4.28/ 'wasm-unsafe-eval' 'sha256-swpY/rO77zhG8Jd+W/kzUbaeL25jDam0G/sHAd8JQUY='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://tile.googleapis.com; connect-src 'self' blob: data: https://tile.googleapis.com https://cdn.jsdelivr.net/npm/three@0.170.0/; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <!-- 鍵を「このサイトだけで使える」に制限できるよう、送り元のサイト名(だけ)を Google に伝える -->
 <meta name="referrer" content="strict-origin">
 <title>本物の街を歩く</title>
@@ -55,6 +55,7 @@
 
     <div class="step" id="setup"><b>準備(最初の1回だけ): Google の鍵を入れる</b>
       <input type="password" id="keyIn" placeholder="ここに Google の鍵(API キー)を入れる" autocomplete="off" spellcheck="false">
+      <label class="help" style="display:block;margin-top:6px"><input type="checkbox" id="keyKeep" checked> この端末に鍵を覚えておく(外すと、ページを閉じたら忘れます)</label>
       <div class="row" style="margin-top:6px"><button id="keySave" class="go">鍵を入れて始める</button></div>
       <div class="help">鍵はこの端末の中だけに残り、Google 以外へは送りません。作り方は説明書の「鍵を作りたい」を見てください。</div>
     </div>
