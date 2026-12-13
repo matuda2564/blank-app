@@ -34,7 +34,7 @@
   window.gm_authFailure = function () {
     dead = true; seq++;
     if (pano) pano.setVisible(false);
-    walkReady(false); $('empty').style.display = 'flex'; $('pano').style.visibility = 'hidden'; // Google の英語まじりのエラー画面より、こちらの説明を見せる
+    autoStop(); walkReady(false); $('empty').style.display = 'flex'; $('pano').style.visibility = 'hidden'; // Google の英語まじりのエラー画面より、こちらの説明を見せる
     // 「本物の街を歩く」から来た鍵は消さない(あちらでは使えている鍵で、Maps JavaScript API だけ有効になっていないことが多い)
     if (enteredHere) { store.del(); apiKey = ''; ready(false); fold(false); status('Google の鍵が使えませんでした。鍵の字・「Maps JavaScript API」が有効か・お支払いの設定・鍵のサイト制限を確かめて、もう一度入れてください。', 15000); return; }
     fold(false);
@@ -58,10 +58,11 @@
 
   let seq = 0; // 続けて押したときは、最後に押した行き先だけを出す
   async function go(lat, lon, name) {
-    if (!apiKey || dead) return;
-    const my = ++seq;
+    if (dead) { status('この鍵では写真が出せません。Google Cloud で「Maps JavaScript API」を有効にしてから、ページを開き直してください。', 10000); return; }
+    if (!apiKey) return;
+    const my = ++seq; autoStop();
     status((name || 'その場所') + ' の写真を探しています…', 0, true);
-    try { await loadMaps(); } catch (e) { status(e && e.message === 'timeout' ? '読み込みが途中で止まりました。通信を確かめて、ページを開き直してください。' : '読み込めませんでした。通信を確かめて、もう一度行き先を選んでください。', 10000); return; }
+    try { await loadMaps(); } catch (e) { if (my !== seq) return; status(e && e.message === 'timeout' ? '読み込みが途中で止まりました。通信を確かめて、ページを開き直してください。' : '読み込めませんでした。通信を確かめて、もう一度行き先を選んでください。', 10000); return; }
     if (dead || my !== seq) return;
     const g = window.google && window.google.maps;
     if (!g) { status('読み込めませんでした。ページを開き直してください。', 7000); return; }
@@ -83,7 +84,7 @@
         const r = await sv.getPanorama({ location: where, radius, preference: g.StreetViewPreference.NEAREST, sources: [g.StreetViewSource.DEFAULT] });
         if (r && r.data && r.data.location && r.data.location.pano) { found = r.data; break; }
       } catch (e) {
-        if (dead) return;
+        if (dead || my !== seq) return;
         // 見つからないときは「ZERO_RESULTS」。それ以外(使いすぎ・通信)は知らせて止める
         const m = String((e && (e.code || e.message)) || '');
         if (/OVER_QUERY_LIMIT|RESOURCE_EXHAUSTED|429/i.test(m)) { status('Google の1日に使える量を超えました。明日また開くか、Google Cloud の「割り当て」を見直してください。', 10000); return; }
@@ -99,6 +100,25 @@
     status((found.location.description ? found.location.description + ' ' : '') + 'に着きました。道の矢印を押すと進めます', 5000, true);
     if (innerWidth < 700 || innerHeight < 600) fold(true);
   }
+
+  // ---------- 自動で歩く・走る(向いている方に一番近い道へ、決まった間隔で進む) ----------
+  let autoT = null;
+  function autoStop(msg) { if (autoT) { clearInterval(autoT); autoT = null; } $('autoWalk').classList.remove('on'); $('autoRun').classList.remove('on'); if (msg) status(msg, 5000, true); }
+  function step() {
+    if (!pano || !pano.getVisible() || dead) { autoStop(); return; }
+    const links = pano.getLinks() || [], h = pano.getPov().heading;
+    let best = null, bd = 999;
+    for (const l of links) { if (!l || !l.pano) continue; const d = Math.abs(((l.heading - h) % 360 + 540) % 360 - 180); if (d < bd) { bd = d; best = l; } }
+    if (!best || bd > 70) { autoStop('行き止まりか曲がり角です。画面をなぞって向きを変えてから、もう一度押してください'); return; }
+    pano.setPano(best.pano);
+    // 道の向きに少しずつ合わせる(なぞって向けた方を大きくは変えない)
+    pano.setPov({ heading: h + (((best.heading - h) % 360 + 540) % 360 - 180) * 0.5, pitch: pano.getPov().pitch });
+  }
+  function autoStart(ms, btn) { autoStop(); $(btn).classList.add('on'); step(); autoT = setInterval(step, ms); if (innerWidth < 700 || innerHeight < 600) fold(true); }
+  $('autoWalk').onclick = () => autoStart(1600, 'autoWalk');
+  $('autoRun').onclick = () => autoStart(650, 'autoRun');
+  $('autoStop').onclick = () => autoStop();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autoStop(); });
 
   PLACES.forEach((p, i) => {
     const b = document.createElement('button'); b.textContent = p.n;
@@ -123,7 +143,7 @@
     ready(true); status('① で行き先を選ぶと、写真が出ます', 5000, true);
   };
   $('keyDel').onclick = () => {
-    store.del(); apiKey = ''; ready(false); seq++;
+    store.del(); apiKey = ''; ready(false); seq++; autoStop();
     // 読み込んだ Google の部品は前の鍵のまま動くので、出ている写真を消し、ページも開き直して部品ごと捨てる
     if (pano) pano.setVisible(false);
     walkReady(false);
