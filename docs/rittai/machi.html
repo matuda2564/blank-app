@@ -8,19 +8,20 @@
 <title>新宿の街を歩く</title>
 <link rel="icon" href="data:,">
 <style>
-  :root { --bg:#0b0f17; --panel:rgba(14,20,32,.88); --line:#2a3550; --text:#e8eef9; --sub:#9fb0cc; --accent:#4fb3ff; --accent2:#ffcc4d; }
+  :root { --bg:#0b0f17; --panel:rgba(14,20,32,.88); --line:#2a3550; --text:#e8eef9; --sub:#9fb0cc; --accent:#4fb3ff; --gold:#ffcc4d; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; overflow:hidden; }
   canvas#view { position:fixed; inset:0; width:100%; height:100%; display:block; }
-  #panel { position:fixed; top:10px; left:10px; width:min(330px, calc(100% - 20px)); background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; box-sizing:border-box; max-height:calc(100% - 20px); overflow:auto; z-index:5; }
+  #panel { position:fixed; top:10px; left:10px; width:min(340px, calc(100% - 20px)); background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; box-sizing:border-box; max-height:calc(100% - 20px); overflow:auto; z-index:7; }
   #panel h1 { font-size:17px; margin:0 0 2px; padding-right:70px; white-space:nowrap; }
-  #panel .lead { font-size:12px; color:var(--sub); margin:0 0 8px; }
+  #panel .lead { font-size:12px; color:var(--sub); margin:0 0 6px; }
   .step { margin:8px 0 0; }
   .step > b { display:block; font-size:13px; margin-bottom:5px; }
   .row { display:flex; flex-wrap:wrap; gap:6px; }
   button { font:inherit; font-size:13px; color:var(--text); background:#1b2538; border:1px solid var(--line); border-radius:8px; padding:7px 10px; cursor:pointer; }
   button:hover { border-color:var(--accent); }
   button.on { background:var(--accent); color:#04111f; border-color:var(--accent); font-weight:700; }
-  button.big { font-size:15px; padding:9px 14px; }
+  button.game { background:#3a2c08; border-color:#a77d12; }
+  button.game.on { background:var(--gold); color:#1a1200; border-color:var(--gold); }
   button.rec { background:#5a1a1a; border-color:#a33; }
   button.rec.on { background:#e23; color:#fff; }
   #fold { position:absolute; top:8px; right:8px; padding:3px 8px; font-size:12px; }
@@ -28,20 +29,33 @@
   #panel.folded { width:auto; }
   .help { font-size:12px; color:var(--sub); line-height:1.6; margin-top:8px; border-top:1px solid var(--line); padding-top:6px; }
   .help b { color:var(--text); }
+  a { color:var(--accent); }
+  details { font-size:12px; color:var(--sub); margin-top:8px; }
+  details summary { cursor:pointer; color:var(--text); }
   #credit { position:fixed; right:8px; bottom:6px; font-size:10px; color:#c8d3e6; text-shadow:0 0 3px #000; text-align:right; z-index:4; pointer-events:none; }
-  #info { position:fixed; left:50%; top:12px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 12px; font-size:13px; z-index:6; display:none; max-width:80%; text-align:center; }
+  #info { position:fixed; left:50%; bottom:110px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 12px; font-size:13px; z-index:6; display:none; max-width:80%; text-align:center; }
   #loading { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:var(--bg); z-index:20; text-align:center; padding:20px; }
   #loading .bar { width:min(320px, 80%); height:8px; background:#1b2538; border-radius:6px; overflow:hidden; }
   #loading .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
   #joy { position:fixed; left:22px; bottom:28px; width:120px; height:120px; border-radius:50%; background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.35); z-index:6; display:none; }
   #joy i { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px; border-radius:50%; background:rgba(79,179,255,.75); pointer-events:none; }
   #joyLabel { position:fixed; left:22px; bottom:152px; width:120px; text-align:center; font-size:11px; color:#dfe8f7; text-shadow:0 0 3px #000; z-index:6; display:none; }
-  #runBtn { position:fixed; right:18px; bottom:40px; z-index:6; display:none; }
-  .label { position:fixed; left:0; top:0; transform:translate(-50%,-100%); font-size:12px; color:#fff; background:rgba(10,15,25,.72); border:1px solid rgba(255,255,255,.25); padding:2px 6px; border-radius:6px; white-space:nowrap; pointer-events:none; z-index:3; }
-  #toast { position:fixed; left:50%; bottom:170px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; z-index:8; display:none; }
-  a { color:var(--accent); }
-  @media (pointer:coarse) { #joy, #joyLabel, #runBtn { display:block; } .pc-only { display:none; } }
+  #runBtn { position:fixed; right:18px; bottom:40px; z-index:6; display:none; font-size:15px; padding:9px 14px; }
+  .label { position:fixed; left:0; top:0; font-size:12px; color:#fff; background:rgba(10,15,25,.72); border:1px solid rgba(255,255,255,.25); padding:2px 6px; border-radius:6px; white-space:nowrap; pointer-events:none; z-index:3; }
+  .label.goal { background:rgba(90,64,0,.9); border-color:var(--gold); color:var(--gold); font-weight:700; }
+  #toast { position:fixed; left:50%; bottom:170px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; z-index:8; display:none; max-width:86%; text-align:center; }
+  #map { position:fixed; right:10px; top:10px; width:150px; height:150px; border-radius:50%; border:2px solid rgba(255,255,255,.5); z-index:5; background:#0b0f17; }
+  #hud { position:fixed; left:50%; top:10px; transform:translateX(-50%); background:rgba(40,28,4,.92); border:1px solid #a77d12; border-radius:12px; padding:8px 14px; z-index:6; display:none; text-align:center; min-width:200px; max-width:calc(100% - 380px); }
+  #hud .to { font-size:15px; font-weight:700; color:var(--gold); }
+  #hud .sub { font-size:12px; color:#f2e6c4; margin-top:2px; }
+  #arrow { position:fixed; left:50%; top:92px; width:0; height:0; z-index:6; display:none; }
+  #arrow i { position:absolute; left:-15px; top:-30px; width:30px; height:60px; display:block; filter:drop-shadow(0 0 3px #000); }
+  #arrow i::before { content:""; position:absolute; left:3px; top:0; border-left:12px solid transparent; border-right:12px solid transparent; border-bottom:24px solid var(--gold); }
+  #arrow i::after { content:""; position:absolute; left:11px; top:22px; width:8px; height:34px; background:var(--gold); border-radius:2px; }
+  @media (pointer:coarse) { .pc-only { display:none; } }
   @media (pointer:fine) { .sp-only { display:none; } }
+  @media (max-width:700px) { #map { width:104px; height:104px; } #hud { max-width:none; left:10px; right:124px; top:64px; transform:none; } #arrow { top:170px; } }
+  @media (pointer:coarse) { #joy { bottom:58px; } #joyLabel { bottom:182px; } #runBtn { bottom:66px; } }
 </style>
 </head>
 <body>
@@ -50,14 +64,14 @@
 <div id="loading">
   <div style="font-size:18px">新宿の街を読み込んでいます…</div>
   <div class="bar"><i id="loadBar"></i></div>
-  <div id="loadText" style="font-size:13px;color:var(--sub)">建物 5,758 棟・航空写真(約5MB)</div>
+  <div id="loadText" style="font-size:13px;color:var(--sub)">建物 8,131 棟・道・街灯・信号・木(約7MB)</div>
 </div>
 
 <div id="panel">
   <button id="fold" title="たたむ">たたむ</button>
   <h1>新宿の街を歩く</h1>
   <div class="body">
-    <p class="lead">国の3D都市データ(PLATEAU)で作った、本物どおりの新宿駅まわり(約2km四方)です。</p>
+    <p class="lead">国の3D都市データ(PLATEAU)で作った新宿駅まわりです。窓・入口・お店・人・車は、決まりで予想して作っています。</p>
     <div class="step"><b>① 行き先を選ぶ</b><div class="row" id="places"></div></div>
     <div class="step"><b>② 見方を選ぶ</b>
       <div class="row">
@@ -67,28 +81,44 @@
         <button data-mode="tour">🎥 ぐるっと回る</button>
       </div>
     </div>
-    <div class="step"><b>③ 見た目を選ぶ</b>
+    <div class="step"><b>③ 時間を選ぶ</b>
       <div class="row">
-        <button data-look="photo" class="on">写真</button>
-        <button data-look="line">線画(動画風)</button>
-        <button data-look="night">夜</button>
+        <button data-time="8">朝</button>
+        <button data-time="13" class="on">昼</button>
+        <button data-time="17.4">夕方</button>
+        <button data-time="20.5">夜</button>
+        <button id="timeRun">時間を進める</button>
       </div>
     </div>
-    <div class="step"><b>④ 動画で残す(なくてもよい)</b>
+    <div class="step"><b>④ 遊ぶ(なくてもよい)</b>
+      <div class="row"><button id="gameBtn" class="game">📦 配達ゲームをはじめる</button></div>
+      <div style="font-size:11px;color:var(--sub);margin-top:4px">黄色い光の建物まで、時間内に荷物を届けます。届けるたびに時間が増えます。</div>
+    </div>
+    <div class="step"><b>⑤ 動画で残す(なくてもよい)</b>
       <div class="row"><button id="recBtn" class="rec">● 録画をはじめる</button></div>
-      <div id="recNote" style="font-size:11px;color:var(--sub);margin-top:4px">押してから動かすと、その様子が動画になります。もう一度押すと保存します。</div>
+      <div style="font-size:11px;color:var(--sub);margin-top:4px">押してから動かすと、その様子が動画になります。もう一度押すと保存します。</div>
     </div>
     <div class="help" id="help"></div>
-    <div class="help">データの出どころ: <a href="https://www.geospatial.jp/ckan/dataset/plateau-13104-shinjuku-ku-2025" target="_blank" rel="noopener noreferrer">PLATEAU 新宿区(2025年度)</a> ・ <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">地理院タイル一覧</a></div>
+    <details><summary>⚙ 見た目の設定</summary>
+      <div class="row" style="margin-top:6px">
+        <button id="shadowBtn">影: なし</button>
+        <button id="lineBtn">線画(動画風)</button>
+        <button id="crowdBtn" class="on">人と車: あり</button>
+      </div>
+    </details>
+    <div class="help">データの出どころ: <a href="https://www.geospatial.jp/ckan/dataset/plateau-13104-shinjuku-ku-2025" target="_blank" rel="noopener noreferrer">PLATEAU 新宿区</a> ・ <a href="https://www.geospatial.jp/ckan/dataset/plateau-13113-shibuya-ku-2025" target="_blank" rel="noopener noreferrer">渋谷区</a>(2025年度)・ <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">地理院タイル一覧</a></div>
   </div>
 </div>
 
+<canvas id="map" width="300" height="300"></canvas>
+<div id="hud"><div class="to" id="hudTo"></div><div class="sub" id="hudSub"></div></div>
+<div id="arrow"><i></i></div>
 <div id="info"></div>
 <div id="toast"></div>
 <div id="joyLabel">ここを押して進む</div>
 <div id="joy"><i></i></div>
-<button id="runBtn" class="big">走る</button>
-<div id="credit">3D都市モデル(Project PLATEAU)新宿区(2025年度)(国土交通省)を加工して作成<br>出典: 国土地理院(標高タイル・シームレス空中写真)を加工して作成</div>
+<button id="runBtn">走る</button>
+<div id="credit">3D都市モデル(Project PLATEAU)新宿区・渋谷区(2025年度)(国土交通省)を加工して作成<br>出典: 国土地理院(標高タイル・シームレス空中写真)を加工して作成</div>
 
 <script src="boot.js"></script>
 <script type="importmap">
