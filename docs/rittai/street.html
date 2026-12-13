@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Google マップの部品(ストリートビュー)が読む先だけを許す。Google の案内の「許可リスト」から、使わない inline スクリプトを外した形 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://maps.googleapis.com https://*.googleapis.com https://*.gstatic.com 'unsafe-eval' blob:; worker-src blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com https://*.ggpht.com; connect-src 'self' data: blob: https://*.googleapis.com https://*.google.com https://*.gstatic.com; frame-src https://*.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- 鍵を「このサイトだけで使える」に制限できるよう、送り元のサイト名(だけ)を Google に伝える -->
+<meta name="referrer" content="strict-origin">
+<title>写真で歩く</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#0b0f17; --panel:rgba(14,20,32,.92); --line:#2a3550; --text:#e8eef9; --sub:#9fb0cc; --accent:#4fb3ff; --warn:#ffcc4d; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; overflow:hidden; }
+  #pano { position:fixed; inset:0; }
+  #panel { position:fixed; top:10px; left:10px; width:min(340px, calc(100% - 20px)); background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; box-sizing:border-box; max-height:calc(100% - 20px); overflow:auto; z-index:7; }
+  #panel h1 { font-size:17px; margin:0 0 2px; padding-right:70px; white-space:nowrap; }
+  .lead { font-size:12px; color:var(--sub); margin:0 0 6px; line-height:1.5; }
+  .step { margin:8px 0 0; padding-top:6px; border-top:1px solid var(--line); }
+  .step > b { display:block; font-size:13px; margin-bottom:5px; }
+  .step.off { opacity:.45; pointer-events:none; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  button { font:inherit; font-size:13px; color:var(--text); background:#1b2538; border:1px solid var(--line); border-radius:8px; padding:7px 10px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.on { background:var(--accent); color:#04111f; border-color:var(--accent); font-weight:700; }
+  button.go { background:var(--accent); color:#04111f; border-color:var(--accent); font-weight:700; font-size:15px; padding:9px 14px; }
+  input[type=password], input[type=text] { font:inherit; font-size:14px; width:100%; box-sizing:border-box; background:#0f1624; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .why { font-size:12px; color:var(--warn); margin-top:4px; }
+  #fold { position:absolute; top:8px; right:8px; padding:3px 8px; font-size:12px; }
+  #panel.folded .body { display:none; }
+  #panel.folded { width:auto; }
+  .help { font-size:12px; color:var(--sub); line-height:1.6; margin-top:6px; }
+  .help b { color:var(--text); }
+  a { color:var(--accent); }
+  a.btn { font-size:13px; color:var(--text); background:#1b2538; border:1px solid var(--line); border-radius:8px; padding:7px 10px; text-decoration:none; display:inline-block; }
+  details { font-size:12px; color:var(--sub); margin-top:8px; }
+  details summary { cursor:pointer; color:var(--text); }
+  #status { position:fixed; left:50%; top:12px; transform:translateX(-50%); background:#3a1414; border:1px solid #a33; border-radius:10px; padding:8px 14px; font-size:14px; z-index:9; width:min(420px, calc(100% - 40px)); box-sizing:border-box; display:none; text-align:center; }
+  #status.info { background:#14263a; border-color:#2f6aa3; }
+  #empty { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:#3a4660; font-size:15px; pointer-events:none; text-align:center; padding:20px; }
+</style>
+</head>
+<body>
+<div id="empty">準備が終わって行き先を選ぶと、ここに本物の写真が出ます</div>
+<div id="pano"></div>
+
+<div id="panel">
+  <button id="fold">たたむ</button>
+  <h1>写真で歩く</h1>
+  <div class="body">
+    <p class="lead">Google が地上で撮った本物の写真(ストリートビュー)の中を歩きます。<b>見られるのは、鍵を入れた人の端末だけです。</b></p>
+
+    <div class="step" id="setup"><b>準備(最初の1回だけ): Google の鍵を入れる</b>
+      <input type="password" id="keyIn" placeholder="ここに Google の鍵(API キー)を入れる" autocomplete="off" spellcheck="false">
+      <label class="help" style="display:block;margin-top:6px"><input type="checkbox" id="keyKeep" checked> この端末に鍵を覚えておく(外すと、ページを閉じたら忘れます)</label>
+      <div class="row" style="margin-top:6px"><button id="keySave" class="go">鍵を入れて始める</button></div>
+      <div class="help">「本物の街を歩く」と同じ鍵です。鍵の設定で「Maps JavaScript API」も使えるようにしておいてください。</div>
+    </div>
+
+    <div class="step off" id="s1"><b>① 行き先を選ぶ</b><div class="row" id="places"></div>
+      <div class="why" id="s1why">↑ 準備が終わると使えます</div></div>
+    <div class="step off" id="s2"><b>② 歩く</b>
+      <div class="help" id="help"><b>進む:</b> 道に出ている矢印を押す<br><b>見回す:</b> 画面をなぞる<br><b>近づく:</b> 2本指で広げる</div>
+      <div class="row" style="margin-top:6px"><a class="btn" href="real.html">🗺 立体の地図に戻る</a></div>
+    </div>
+    <details><summary>⚙ 管理</summary>
+      <div class="help">緯度・経度で好きな場所へ行く(例: 35.6267, 139.8851)</div>
+      <div class="row"><input type="text" id="llIn" placeholder="緯度, 経度" style="width:200px"><button id="llGo">行く</button></div>
+      <div class="row" style="margin-top:8px"><button id="keyDel">鍵をこの端末から消す</button></div>
+      <div class="help">ページを開くたびと、行き先を選ぶたびに、Google の料金がかかります(使った分だけ)。</div>
+      <div class="help">この画面は Google Maps の機能と中身を使っています。<a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer">Google マップ 追加利用規約</a> ・ <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google プライバシー ポリシー</a></div>
+    </details>
+  </div>
+</div>
+<div id="status"></div>
+
+<script src="street.js"></script>
+</body>
+</html>

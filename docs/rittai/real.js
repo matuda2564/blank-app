@@ -51,7 +51,7 @@ function openTiles(lat, lon) {
   tiles.registerPlugin(new TilesFadePlugin());
   // 選んだ場所を原点に、上を +Y にする(ここから東西南北が m で測れる)
   tiles.registerPlugin(new ReorientationPlugin({ lat: lat * THREE.MathUtils.DEG2RAD, lon: lon * THREE.MathUtils.DEG2RAD, height: 40, recenter: true }));
-  tiles.errorTarget = detail === 'fine' ? 4 : 10;
+  setDetail();
   tiles.setCamera(camera); tiles.setResolutionFromRenderer(camera, renderer);
   tiles.addEventListener('load-error', e => {
     loadFails++;
@@ -60,17 +60,24 @@ function openTiles(lat, lon) {
     else if (/429|quota|RESOURCE_EXHAUSTED/i.test(msg)) status('Google の1日に使える量を超えました。明日また開くか、Google Cloud の「割り当て」を見直してください。', 10000);
     else if (loadFails === 1 || loadFails === 3) status('読み込めませんでした。通信を確かめて、もう一度行き先を選んでください。', 7000);
   });
-  tiles.addEventListener('load-tileset', () => { status('読み込み中…近くから細かくなります', 3000); $('empty').style.display = 'none'; });
+  tiles.addEventListener('load-tileset', () => { $('empty').style.display = 'none'; });
   scene.add(tiles.group);
   here = { lat, lon };
 }
 
+// 細かさ: 歩く・飛ぶときは近くを細かく読む(空からは粗くても見た目が変わらない)
+function setDetail() { if (!tiles) return; const near = mode !== 'sky'; tiles.errorTarget = detail === 'fine' ? (near ? 2 : 4) : (near ? 5 : 10); }
+
 // ---------- 高さ(実写の面に光線を当てて測る) ----------
 const ray = new THREE.Raycaster(); ray.firstHitOnly = true;
 const down = new THREE.Vector3(0, -1, 0), tmpV = new THREE.Vector3();
-let lastGround = 0;
+let lastGround = 0, gX = 1e9, gZ = 1e9, gT = 0;
+// 光線を毎こま当てると、スマホでは重くて読み込みまで遅くなる。少し動いたときか 0.3 秒ごとだけ測り直す
 function groundAt(x, z) {
   if (!tiles) return lastGround;
+  const now = performance.now();
+  if (Math.hypot(x - gX, z - gZ) < 0.7 && now - gT < 300) return lastGround;
+  gX = x; gZ = z; gT = now;
   ray.set(tmpV.set(x, (camera.position.y || 0) + 300, z), down); ray.far = 2000;
   const hit = ray.intersectObject(tiles.group, true)[0];
   if (hit) lastGround = hit.point.y;
@@ -96,7 +103,7 @@ function setMode(m) {
   $('joy').style.display = (walk.enabled && coarse) ? 'block' : 'none';
   if (m === 'sky') { const t = new THREE.Vector3(camera.position.x, groundAt(camera.position.x, camera.position.z), camera.position.z); orbit.target.copy(t); camera.position.set(t.x + 250, t.y + 350, t.z + 350); camera.rotation.order = 'XYZ'; orbit.update(); }
   else { const x = m === 'walk' ? orbit.target.x : camera.position.x, z = m === 'walk' ? orbit.target.z : camera.position.z; walk.flyH = 80; walk.place(x, z, 0); if (m === 'walk') { walk.pos.y = groundAt(x, z) + 1.6; } }
-  showHelp();
+  setDetail(); showHelp();
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
 function showHelp() {
@@ -104,8 +111,16 @@ function showHelp() {
   const add = (t, d) => { const p = document.createElement('div'); const b = document.createElement('b'); b.textContent = t; p.append(b, ' ' + d); h.appendChild(p); };
   if (mode === 'sky') { add('回す:', coarse ? '1本指でなぞる' : 'マウスでドラッグ'); add('近づく:', coarse ? '2本指で広げる' : 'ホイール'); add('ずらす:', coarse ? '2本指でなぞる' : '右ボタンでドラッグ'); }
   else { if (coarse) { add('進む:', '左下の丸を押したまま、行きたい方へずらす'); add('向きを変える:', '画面をなぞる'); } else { add('進む:', 'W A S D か ↑↓(Shift で速い)'); add('向きを変える:', 'マウスでドラッグ'); } if (mode === 'fly') add('高さ:', coarse ? '空から見るで全体が見えます' : 'E で上がる・Q で下がる'); }
-  add('注意:', '実写の立体は、地面すれすれだと形がくずれて見えます。空からがいちばんきれいです。');
+  add('注意:', '実写の立体は空から撮った写真で作っているので、地面すれすれだと形がくずれて見えます。本物の写真の中を歩くなら、下の「📷 写真で歩く」を押してください。');
 }
+$('streetBtn').onclick = () => {
+  let la = here ? here.lat : 35.6267, lo = here ? here.lon : 139.8851;
+  // いま見ている所(画面の真ん中の地面)の緯度・経度に直す(1度 ≒ 南北 111km)
+  const p = mode === 'sky' ? orbit.target : camera.position;
+  // この部品では x が西・z が北(3d-tiles-renderer の ReorientationPlugin の決まり)
+  if (here) { la += p.z / 111320; lo += -p.x / (111320 * Math.cos(la * Math.PI / 180)); }
+  location.href = 'street.html?lat=' + la.toFixed(6) + '&lon=' + lo.toFixed(6);
+};
 function go(lat, lon, name) {
   if (!apiKey) return;
   openTiles(lat, lon);
@@ -115,11 +130,11 @@ function go(lat, lon, name) {
 }
 PLACES.forEach((p, i) => { const b = document.createElement('button'); b.textContent = p.n; b.onclick = () => { [...$('places').children].forEach((c, k) => c.classList.toggle('on', k === i)); go(p.lat, p.lon, p.n); if (innerWidth < 700) fold(true); }; $('places').appendChild(b); });
 $('llGo').onclick = () => { const m = String($('llIn').value).match(/^\s*(-?\d+(?:\.\d+)?)\s*[,、 ]\s*(-?\d+(?:\.\d+)?)\s*$/); if (!m) { toast('「35.6895, 139.6917」の形で入れてください'); return; } const la = +m[1], lo = +m[2]; if (Math.abs(la) > 85 || Math.abs(lo) > 180) { toast('緯度・経度の数字を確かめてください'); return; } go(la, lo, '指定した場所'); };
-$('detailBtn').onclick = () => { detail = detail === 'fine' ? 'normal' : 'fine'; $('detailBtn').textContent = '細かさ: ' + (detail === 'fine' ? '細かい(重い)' : 'ふつう'); if (tiles) tiles.errorTarget = detail === 'fine' ? 4 : 10; };
+$('detailBtn').onclick = () => { detail = detail === 'fine' ? 'normal' : 'fine'; $('detailBtn').textContent = '細かさ: ' + (detail === 'fine' ? '細かい(重い)' : 'ふつう'); setDetail(); };
 
 // ---------- 鍵 ----------
 function ready(on) {
-  ['s1', 's2'].forEach(id => $(id).classList.toggle('off', !on));
+  ['s1', 's2', 's3'].forEach(id => $(id).classList.toggle('off', !on));
   $('s1why').style.display = on ? 'none' : 'block';
   $('setup').style.display = on ? 'none' : 'block';
 }
@@ -145,7 +160,7 @@ $('fold').onclick = () => fold(!$('panel').classList.contains('folded'));
 
 // ---------- 出典(Google の決まり) ----------
 function currentAttr() { if (!tiles || !tiles.getAttributions) return []; const out = []; for (const a of tiles.getAttributions()) if (a && a.type === 'string' && a.value) out.push(String(a.value)); return out; }
-let tAttr = 0;
+let tAttr = 0, tLoad = 0;
 
 // ---------- 動かす ----------
 apiKey = store.get();
@@ -160,6 +175,7 @@ function frame() {
     if (mode === 'sky') orbit.update(); else walk.update(dt);
     camera.updateMatrixWorld();
     if (tiles) tiles.update();
+    if ((tLoad += dt) > 0.5) { tLoad = 0; const st = tiles && tiles.stats; const n = st ? (st.downloading || 0) + (st.parsing || 0) : 0; const el = $('loading'); if (n > 0) { el.textContent = '読み込み中…あと ' + n + ' 個(止まると細かくなります)'; el.style.display = 'block'; } else el.style.display = 'none'; }
     if ((tAttr += dt) > 1) { tAttr = 0; $('attrText').textContent = currentAttr().join(' / '); }
   } catch (e) { console.error(e); }
   renderer.render(scene, camera);
