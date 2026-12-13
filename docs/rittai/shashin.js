@@ -65,6 +65,7 @@ async function getPipe() {
   status('AIの部品を読み込んでいます(最初の1回だけ・約27MB)…');
   const tf = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1/dist/transformers.min.js');
   tf.env.allowLocalModels = false;
+  const MODEL = 'onnx-community/depth-anything-v2-small', REV = '4472b7362082ad9968fee890ca0f1e5aca36b93d'; // 版を固定(勝手に中身が変わらないように)
   const files = {};
   const progress = p => {
     if (p.status === 'progress' && p.total) { files[p.file] = [p.loaded, p.total]; let a = 0, b = 0; for (const [x, y] of Object.values(files)) { a += x; b += y; } $('bar').firstElementChild.style.width = (a / b * 100).toFixed(0) + '%'; }
@@ -72,9 +73,9 @@ async function getPipe() {
   let device = 'wasm';
   try { if (navigator.gpu && await navigator.gpu.requestAdapter()) device = 'webgpu'; } catch (_) {}
   try {
-    depthPipe = await tf.pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device, dtype: device === 'webgpu' ? 'fp16' : 'q8', progress_callback: progress });
+    depthPipe = await tf.pipeline('depth-estimation', MODEL, { revision: REV, device, dtype: device === 'webgpu' ? 'fp16' : 'q8', progress_callback: progress });
   } catch (e) {
-    if (device !== 'wasm') depthPipe = await tf.pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'wasm', dtype: 'q8', progress_callback: progress });
+    if (device !== 'wasm') depthPipe = await tf.pipeline('depth-estimation', MODEL, { revision: REV, device: 'wasm', dtype: 'q8', progress_callback: progress });
     else throw e;
   }
   depthPipe._tf = tf;
@@ -103,7 +104,7 @@ $('make').onclick = async () => {
     const [h, w] = d.dims.length === 3 ? d.dims.slice(1) : d.dims;
     depthData = { w, h, data: Float32Array.from(d.data) };
     buildMesh();
-    $('s3').classList.remove('off');
+    $('s3').classList.remove('off'); lockStep3(false);
     status('できました。③で中を歩いてください。');
     $('empty').style.display = 'none';
     if (innerWidth < 600) { $('panel').classList.add('folded'); $('fold').textContent = 'メニュー'; }
@@ -216,7 +217,11 @@ function showHelp() {
     else { add('進む:', 'W A S D か ↑↓'); add('向きを変える:', 'マウスで画面をドラッグ'); }
   } else { add('回す:', coarse ? '1本指でなぞる' : 'ドラッグ'); add('近づく:', coarse ? '2本指で広げる' : 'ホイール'); }
 }
-setView('walk');
+function lockStep3(lock) {
+  document.querySelectorAll('#s3 button, #s3 input').forEach(el => el.disabled = lock);
+  $('s3why').style.display = lock ? 'block' : 'none';
+}
+setView('walk'); lockStep3(true);
 
 // ---------- 録画 ----------
 let rec = null;
@@ -238,6 +243,7 @@ const clock = new THREE.Clock();
   const dt = clock.getDelta();
   if (view === 'walk' && depthData) walk.update(dt); else if (view === 'look') orbit.update();
   renderer.render(scene, camera);
+  if (rec) rec.frame();
   requestAnimationFrame(frame);
 })();
 window.__ready = true;

@@ -123,18 +123,37 @@ export class WalkControls {
 }
 
 // 画面(canvas)を動画として保存する。対応していない端末では null を返す
-export function startRecording(canvas, fps = 30) {
+// credit(文字の配列)を渡すと、動画の右下にその文字を焼き込む(データの出典を動画にも残すため)。
+// そのときは、描くたびに返り値の frame() を呼ぶ。
+export function startRecording(canvas, fps = 30, credit = null) {
   if (!canvas.captureStream || typeof MediaRecorder === 'undefined') return null;
   const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   const type = types.find(t => MediaRecorder.isTypeSupported?.(t));
   if (!type) return null;
-  const stream = canvas.captureStream(fps);
+  let src = canvas, frame = () => {};
+  if (credit && credit.length) {
+    const out = document.createElement('canvas');
+    out.width = canvas.width; out.height = canvas.height;
+    const g = out.getContext('2d');
+    if (!out.captureStream || !g) return null;
+    const fs = Math.max(12, Math.round(out.height / 48));
+    frame = () => {
+      if (out.width !== canvas.width || out.height !== canvas.height) { out.width = canvas.width; out.height = canvas.height; }
+      g.drawImage(canvas, 0, 0);
+      g.font = `${fs}px system-ui, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'bottom';
+      g.lineWidth = Math.max(2, fs / 5); g.strokeStyle = 'rgba(0,0,0,.75)'; g.fillStyle = '#fff';
+      credit.forEach((t, i) => { const y = out.height - fs * 0.6 - (credit.length - 1 - i) * fs * 1.3; g.strokeText(t, out.width - fs * 0.6, y); g.fillText(t, out.width - fs * 0.6, y); });
+    };
+    frame();
+    src = out;
+  }
+  const stream = src.captureStream(fps);
   const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
   const chunks = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   const done = new Promise(res => { rec.onstop = () => res(new Blob(chunks, { type: type.split(';')[0] })); });
   rec.start(500);
-  return { stop: () => { rec.stop(); return done; }, ext: type.includes('mp4') ? 'mp4' : 'webm' };
+  return { stop: () => { rec.stop(); return done; }, frame, ext: type.includes('mp4') ? 'mp4' : 'webm' };
 }
 
 export function download(blob, name) {

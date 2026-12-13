@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { WalkControls, startRecording, download } from './controls.js';
 
 const $ = id => document.getElementById(id);
+const CREDIT = ['3D都市モデル(Project PLATEAU)新宿区(2025年度)(国土交通省)を加工して作成', '出典: 国土地理院(標高タイル・シームレス空中写真)を加工して作成'];
 const toast = (msg, ms = 2600) => { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', ms); };
 
 // ---------- 読み込み ----------
@@ -194,7 +195,7 @@ const PLACES = [
 let placeIdx = 0;
 for (const [i, pl] of PLACES.entries()) {
   const b = document.createElement('button'); b.textContent = pl.n; if (i === 0) b.classList.add('on');
-  b.onclick = () => { placeIdx = i; [...$('places').children].forEach((c, k) => c.classList.toggle('on', k === i)); goPlace(); };
+  b.onclick = () => { placeIdx = i; [...$('places').children].forEach((c, k) => c.classList.toggle('on', k === i)); goPlace(); foldIfNarrow(); };
   $('places').appendChild(b);
 }
 
@@ -324,7 +325,7 @@ canvas.addEventListener('pointerup', e => {
 let rec = null;
 $('recBtn').onclick = async () => {
   if (!rec) {
-    rec = startRecording(canvas, 30);
+    rec = startRecording(canvas, 30, CREDIT);
     if (!rec) { toast('この端末では録画できません。画面収録の機能を使ってください。', 4000); return; }
     $('recBtn').classList.add('on'); $('recBtn').textContent = '■ 録画を止めて保存';
     toast('録画中です。動かしてください。');
@@ -333,13 +334,14 @@ $('recBtn').onclick = async () => {
     $('recBtn').classList.remove('on'); $('recBtn').textContent = '● 録画をはじめる';
     const blob = await r.stop();
     download(blob, `shinjuku_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${r.ext}`);
-    toast('動画を保存しました(' + (blob.size / 1e6).toFixed(1) + 'MB)');
+    toast('動画を保存しました(' + (blob.size / 1e6).toFixed(1) + 'MB)。動画の右下に出典が入っています。SNS などに載せるときは、説明文にも同じ出典を書いてください。', 7000);
   }
 };
 
 // ---------- たたむ ----------
 $('fold').onclick = () => { const p = $('panel'); p.classList.toggle('folded'); $('fold').textContent = p.classList.contains('folded') ? 'メニュー' : 'たたむ'; };
-if (innerWidth < 600) { $('panel').classList.add('folded'); $('fold').textContent = 'メニュー'; }
+// スマホでは、はじめはメニューを開いておき、行き先を選んだらたたむ
+function foldIfNarrow() { if (innerWidth < 600 && !$('panel').classList.contains('folded')) { $('panel').classList.add('folded'); $('fold').textContent = 'メニュー'; toast('見方や見た目は、左上の「メニュー」から変えられます'); } }
 
 // ---------- 動かす ----------
 goPlace(); setMode('walk');
@@ -356,6 +358,7 @@ function frame() {
   }
   updateLabels();
   renderer.render(scene, camera);
+  if (rec) rec.frame();
   requestAnimationFrame(frame);
 }
 $('loadBar').style.width = '100%';
