@@ -869,7 +869,7 @@ function renderTrades() {
   [[60e3, 't1', 't1b'], [300e3, 't5', 't5b']].forEach(([ms, a, b]) => { const s = tradeStats(trades, now, ms);
     $(a).textContent = s.total ? `買い ${fmt(s.buy, qtyDigits(s.buy))}(${s.nBuy}回)/ 売り ${fmt(s.sell, qtyDigits(s.sell))}(${s.nSell}回)` : 'まだありません';
     $(b).innerHTML = `<i class="b" style="width:${(s.buyShare * 100).toFixed(1)}%"></i><i class="s" style="width:${(100 - s.buyShare * 100).toFixed(1)}%"></i>`; });
-  $('tList').innerHTML = trades.slice(-12).reverse().map(x => `<div><span>${new Date(x.t).toLocaleTimeString('ja-JP')}</span><span class="${x.side}">${x.side === 'B' ? '買い約定' : '売り約定'}</span><span>${fmt(x.px + chartOff(), SYM.dp)}</span><span>${fmt(x.sz, qtyDigits(x.sz))}${x.big ? ' <span class="big">大口</span>' : ''}</span></div>`).join('');
+  $('tList').innerHTML = trades.slice(-12).reverse().map(x => `<div><span>${new Date(x.t).toLocaleTimeString('ja-JP')}</span><span class="${x.side === 'B' ? 'B' : 'A'}">${x.side === 'B' ? '買い約定' : '売り約定'}</span><span>${fmt(x.px + chartOff(), SYM.dp)}</span><span>${fmt(x.sz, qtyDigits(x.sz))}${x.big ? ' <span class="big">大口</span>' : ''}</span></div>`).join('');
   $('tNote').textContent = '画面を開いてからの約定を表示します(' + trades.length + '件)' + (bigThreshold(trades) < Infinity ? '。大口の目安=' + fmt(bigThreshold(trades), 2) + u + '以上' : '。大口の判定は30件たまってから');
 }
 function tradeTags(step, off) { // 直近6秒の約定を、板の行ごと(FXの値段)にまとめる

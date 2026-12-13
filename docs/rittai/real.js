@@ -43,7 +43,7 @@ const PLACES = [
 let tiles = null, apiKey = '', detail = 'normal', here = null, loadFails = 0;
 const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
 function openTiles(lat, lon) {
-  if (tiles) { scene.remove(tiles.group); tiles.dispose(); tiles = null; }
+  if (tiles) { scene.remove(tiles.group); tiles.dispose(); tiles = null; } here = null;
   loadFails = 0;
   tiles = new TilesRenderer();
   tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: apiKey, autoRefreshToken: true }));
@@ -63,7 +63,10 @@ function openTiles(lat, lon) {
   tiles.addEventListener('load-tileset', () => { $('empty').style.display = 'none'; });
   scene.add(tiles.group);
   here = { lat, lon };
+  placeReady(true);
 }
+// ② ③ は、行き先を選んで読み込みが始まってから使える(押せない理由を横に出す)
+function placeReady(on) { ['s2', 's3'].forEach(id => $(id).classList.toggle('off', !on)); ['s2why', 's3why'].forEach(id => { $(id).style.display = on ? 'none' : 'block'; }); }
 
 // 細かさ: 歩く・飛ぶときは近くを細かく読む(空からは粗くても見た目が変わらない)
 function setDetail() { if (!tiles) return; const near = mode !== 'sky'; tiles.errorTarget = detail === 'fine' ? (near ? 2 : 4) : (near ? 5 : 10); }
@@ -119,6 +122,7 @@ $('streetBtn').onclick = () => {
   const p = mode === 'sky' ? orbit.target : camera.position;
   // この部品では x が西・z が北(3d-tiles-renderer の ReorientationPlugin の決まり)
   if (here) { la += p.z / 111320; lo += -p.x / (111320 * Math.cos(la * Math.PI / 180)); }
+  try { sessionStorage.setItem('rittai_go', '1'); } catch (_) {}
   location.href = 'street.html?lat=' + la.toFixed(6) + '&lon=' + lo.toFixed(6);
 };
 function go(lat, lon, name) {
@@ -134,7 +138,8 @@ $('detailBtn').onclick = () => { detail = detail === 'fine' ? 'normal' : 'fine';
 
 // ---------- 鍵 ----------
 function ready(on) {
-  ['s1', 's2', 's3'].forEach(id => $(id).classList.toggle('off', !on));
+  ['s1', 's2'].forEach(id => $(id).classList.toggle('off', !on));
+  placeReady(on && !!here);
   $('s1why').style.display = on ? 'none' : 'block';
   $('setup').style.display = on ? 'none' : 'block';
 }
@@ -148,11 +153,11 @@ $('keySave').onclick = () => {
 function badKey() {
   if (!apiKey) return;
   store.del(); apiKey = '';
-  if (tiles) { scene.remove(tiles.group); tiles.dispose(); tiles = null; }
+  if (tiles) { scene.remove(tiles.group); tiles.dispose(); tiles = null; } here = null;
   ready(false); fold(false); $('empty').style.display = 'flex';
   status('Google の鍵が使えませんでした。鍵の字・「Map Tiles API」が有効か・お支払いの設定を確かめて、もう一度入れてください。', 12000);
 }
-$('keyDel').onclick = () => { store.del(); apiKey = ''; if (tiles) { scene.remove(tiles.group); tiles.dispose(); tiles = null; } ready(false); $('empty').style.display = 'flex'; toast('この端末から鍵を消しました'); };
+$('keyDel').onclick = () => { store.del(); apiKey = ''; if (tiles) { scene.remove(tiles.group); tiles.dispose(); tiles = null; } here = null; ready(false); $('empty').style.display = 'flex'; toast('この端末から鍵を消しました'); };
 function fold(f) { const p = $('panel'); p.classList.toggle('folded', f); $('fold').textContent = f ? 'メニュー' : 'たたむ'; }
 $('fold').onclick = () => fold(!$('panel').classList.contains('folded'));
 
@@ -175,7 +180,7 @@ function frame() {
     if (mode === 'sky') orbit.update(); else walk.update(dt);
     camera.updateMatrixWorld();
     if (tiles) tiles.update();
-    if ((tLoad += dt) > 0.5) { tLoad = 0; const st = tiles && tiles.stats; const n = st ? (st.downloading || 0) + (st.parsing || 0) : 0; const el = $('loading'); if (n > 0) { el.textContent = '読み込み中…あと ' + n + ' 個(止まると細かくなります)'; el.style.display = 'block'; } else el.style.display = 'none'; }
+    if ((tLoad += dt) > 0.5) { tLoad = 0; const st = tiles && tiles.stats; const n = st ? (st.queued || 0) + (st.downloading || 0) + (st.parsing || 0) : 0; const el = $('loading'); if (n > 0) { el.textContent = '読み込み中…あと ' + n + ' 個(止まると細かくなります)'; el.style.display = 'block'; } else el.style.display = 'none'; }
     if ((tAttr += dt) > 1) { tAttr = 0; $('attrText').textContent = currentAttr().join(' / '); }
   } catch (e) { console.error(e); }
   renderer.render(scene, camera);
