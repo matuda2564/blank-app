@@ -49,11 +49,13 @@
   #hud .to { font-size:15px; font-weight:700; color:var(--gold); }
   #hud .sub { font-size:12px; color:#f2e6c4; margin-top:2px; }
   #arrow { position:fixed; left:50%; top:92px; width:0; height:0; z-index:6; display:none; }
-  #arrow i { position:absolute; left:-15px; top:-18px; width:30px; height:36px; display:block; }
-  #arrow i::before { content:""; position:absolute; left:3px; top:0; border-left:12px solid transparent; border-right:12px solid transparent; border-bottom:32px solid var(--gold); filter:drop-shadow(0 0 3px #000); }
+  #arrow i { position:absolute; left:-15px; top:-30px; width:30px; height:60px; display:block; filter:drop-shadow(0 0 3px #000); }
+  #arrow i::before { content:""; position:absolute; left:3px; top:0; border-left:12px solid transparent; border-right:12px solid transparent; border-bottom:24px solid var(--gold); }
+  #arrow i::after { content:""; position:absolute; left:11px; top:22px; width:8px; height:34px; background:var(--gold); border-radius:2px; }
   @media (pointer:coarse) { .pc-only { display:none; } }
   @media (pointer:fine) { .sp-only { display:none; } }
-  @media (max-width:700px) { #map { width:104px; height:104px; } #hud { max-width:none; left:10px; right:124px; transform:none; } #arrow { top:120px; } }
+  @media (max-width:700px) { #map { width:104px; height:104px; } #hud { max-width:none; left:10px; right:124px; top:64px; transform:none; } #arrow { top:170px; } }
+  @media (pointer:coarse) { #joy { bottom:58px; } #joyLabel { bottom:182px; } #runBtn { bottom:66px; } }
 </style>
 </head>
 <body>

@@ -34,6 +34,12 @@ function validate(h, a) {
   if (a.fpos && (!a.fcls || a.fcls.length * 3 !== a.fpos.length)) bad();
   const R = h.roads || { nodes: [], edges: [] };
   for (const e of R.edges || []) if (!Array.isArray(e) || !(e[0] < R.nodes.length) || !(e[1] < R.nodes.length) || !Array.isArray(e[2]) || e[2].length < 2) bad();
+  // 座標は地面の範囲の中だけ(極端な値で道の線を作り続けないように)
+  const lim = h.ground.half * 1.2, okP = p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= lim && Math.abs(p[1]) <= lim;
+  for (const e of R.edges || []) for (const p of e[2]) if (!okP(p)) bad();
+  if (h.credit !== undefined && (!Array.isArray(h.credit) || h.credit.some(c => typeof c !== 'string'))) bad();
+  for (const k of ['light', 'signal', 'sign', 'subway', 'bus']) { const L = (h.props || {})[k]; if (L !== undefined && (!Array.isArray(L) || L.some(p => !okP(p)))) bad(); }
+  if (h.trees !== undefined && (!Array.isArray(h.trees) || h.trees.some(p => !okP(p)))) bad();
 }
 
 // ---------- 高さと升目 ----------

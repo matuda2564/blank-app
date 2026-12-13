@@ -236,7 +236,7 @@ function drawMap() {
   mapCtx.save(); mapCtx.clearRect(0, 0, W, W); mapCtx.beginPath(); mapCtx.arc(R, R, R, 0, Math.PI * 2); mapCtx.clip();
   mapCtx.fillStyle = '#0b0f17'; mapCtx.fillRect(0, 0, W, W);
   mapCtx.translate(R, R); mapCtx.rotate(yaw); mapCtx.scale(scale, scale); mapCtx.drawImage(mapFull, -px, -pz);
-  if (game.on && game.target != null) { const [gx, gy] = bCenter(game.target); mapCtx.fillStyle = '#ffcc4d'; mapCtx.beginPath(); mapCtx.arc((gx + T.half) / T.cell - px, (-gy + T.half) / T.cell - pz, 9, 0, Math.PI * 2); mapCtx.fill(); }
+  if (game.on && game.target != null) { const [gx, gy] = bCenter(game.target); let tx = (gx + T.half) / T.cell - px, tz = (-gy + T.half) / T.cell - pz; const L = Math.hypot(tx, tz), maxR = R - 14; if (L > maxR) { tx *= maxR / L; tz *= maxR / L; } mapCtx.fillStyle = '#ffcc4d'; mapCtx.beginPath(); mapCtx.arc(tx, tz, 10, 0, Math.PI * 2); mapCtx.fill(); } // 範囲の外の届け先は、ふちに寄せて出す
   mapCtx.restore();
   mapCtx.fillStyle = '#4fb3ff'; mapCtx.beginPath(); mapCtx.moveTo(R, R - 14); mapCtx.lineTo(R - 9, R + 10); mapCtx.lineTo(R + 9, R + 10); mapCtx.closePath(); mapCtx.fill();
   mapCtx.fillStyle = '#fff'; mapCtx.font = 'bold 22px system-ui'; mapCtx.textAlign = 'center';
@@ -248,7 +248,7 @@ const game = { on: false, target: null, name: '', left: 0, score: 0, v: new THRE
 const beacon = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 400, 20, 1, true).translate(0, 200, 0), new THREE.MeshBasicMaterial({ color: 0xffcc4d, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
 beacon.visible = false; scene.add(beacon);
 const candidates = []; for (let b = 0; b < nB; b++) if (!isNaN(bc[b * 6]) && B.h[b] >= 6 && (bc[b * 6 + 1] - bc[b * 6]) > 6) candidates.push(b);
-let best = 0; try { best = +localStorage.getItem('rittai_best') || 0; } catch (_) {}
+let best = 0; try { const v = Number(localStorage.getItem('rittai_best')); best = Number.isFinite(v) ? Math.max(0, Math.min(9999, Math.floor(v))) : 0; } catch (_) {}
 function pickTarget() {
   const px = walk.pos.x, py = -walk.pos.z;
   for (let t = 0; t < 400; t++) {
@@ -285,6 +285,7 @@ function updateGame(dt) {
   if (game.left <= 0) { endGame('時間切れです。'); return; }
   const [cx, cy] = bCenter(b); const ang = Math.atan2(-(cx - px), (cy - py)) - walk.yaw; // 画面の上 = 進む向き
   $('arrow').querySelector('i').style.transform = `rotate(${(-ang * 180 / Math.PI).toFixed(1)}deg)`;
+  $('arrow').style.display = (mode === 'walk' || mode === 'fly') ? 'block' : 'none'; // 空から・ぐるっとでは向きの基準が違うので出さない
   const m = Math.floor(game.left / 60), s = Math.floor(game.left % 60);
   $('hudTo').textContent = '📦 届け先: ' + game.name;
   $('hudSub').textContent = 'あと ' + Math.round(Math.hypot(cx - px, cy - py)) + 'm ・ 残り ' + m + ':' + String(s).padStart(2, '0') + ' ・ 届けた ' + game.score + '件' + (mode === 'fly' ? ' ・ 届けるときは「歩く」で' : '');
@@ -309,7 +310,12 @@ $('recBtn').onclick = async () => {
 applyTime(timeNow); setShadows(shadows);
 goPlace(); setMode('walk');
 const clock = new THREE.Clock(); let tSig = 0, tMap = 0;
+let frameErr = false;
 function frame() {
+  requestAnimationFrame(frame); // 途中で失敗しても、次の画面は描き続ける
+  try { step(); } catch (e) { if (!frameErr) { frameErr = true; console.error(e); toast('一部の表示でうまくいかない所がありました。おかしいときはページを開き直してください。', 6000); } }
+}
+function step() {
   const dt = Math.min(0.1, clock.getDelta());
   if (mode === 'walk' || mode === 'fly') walk.update(dt);
   else if (mode === 'sky') orbit.update();
@@ -327,7 +333,6 @@ function frame() {
   if ((tMap += dt) > 0.1) { tMap = 0; drawMap(); }
   renderer.render(scene, camera);
   if (rec) rec.frame();
-  requestAnimationFrame(frame);
 }
 $('loadBar').style.width = '100%';
 $('loading').style.display = 'none';
