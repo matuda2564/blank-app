@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { WalkControls, startRecording, download } from './controls.js';
+window.__boot = true; // ここまで来たら画面の部品は届いている(boot.js の見張りを止める)
 
 const $ = id => document.getElementById(id);
 const toast = (msg, ms = 3000) => { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', ms); };
@@ -60,7 +61,7 @@ async function setImageFromBlob(blob) {
     const s = Math.min(1, MAX_SIDE / Math.max(w, h));
     bmp = await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: Math.max(1, Math.round(w * s)), resizeHeight: Math.max(1, Math.round(h * s)), resizeQuality: 'high' });
   } catch (e) { toast('この写真は読めませんでした'); return; }
-  finally { loadingImg--; if (srcImage && !busy) $('make').disabled = false; }
+  finally { loadingImg--; if (srcImage && !busy && loadingImg === 0) $('make').disabled = false; }
   if (srcImage && srcImage.close) srcImage.close();
   srcImage = bmp;
   if (thumbUrl) URL.revokeObjectURL(thumbUrl);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { WalkControls, startRecording, download } from './controls.js';
+window.__boot = true; // ここまで来たら画面の部品は届いている(boot.js の見張りを止める)
 
 const $ = id => document.getElementById(id);
 const CREDIT = ['3D都市モデル(Project PLATEAU)新宿区(2025年度)(国土交通省)を加工して作成', '出典: 国土地理院(標高タイル・シームレス空中写真)を加工して作成'];
