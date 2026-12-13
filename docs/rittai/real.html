@@ -36,7 +36,7 @@
   details summary { cursor:pointer; color:var(--text); }
   #attr { position:fixed; right:8px; bottom:6px; font-size:11px; color:#fff; text-shadow:0 0 3px #000; text-align:right; z-index:4; pointer-events:none; max-width:70%; }
   #attr b { font-size:13px; letter-spacing:.02em; }
-  #status { position:fixed; left:50%; top:12px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 12px; font-size:13px; z-index:6; display:none; max-width:80%; text-align:center; }
+  #status { position:fixed; left:50%; top:12px; transform:translateX(-50%); background:#3a1414; border:1px solid #a33; border-radius:10px; padding:8px 14px; font-size:14px; z-index:9; width:min(420px, calc(100% - 40px)); box-sizing:border-box; display:none; max-width:80%; text-align:center; }
   #joy { position:fixed; left:22px; bottom:58px; width:120px; height:120px; border-radius:50%; background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.35); z-index:6; display:none; }
   #joy i { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px; border-radius:50%; background:rgba(79,179,255,.75); pointer-events:none; }
   #toast { position:fixed; left:50%; bottom:190px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; z-index:8; display:none; max-width:86%; text-align:center; }
@@ -69,21 +69,19 @@
       </div>
       <div class="help" id="help"></div>
     </div>
-    <div class="step off" id="s3"><b>③ 動画で残す(なくてもよい)</b>
-      <div class="row"><button id="recBtn" class="rec">● 録画をはじめる</button></div>
-    </div>
     <details><summary>⚙ 管理</summary>
       <div class="help">緯度・経度で好きな場所へ行く(例: 35.6895, 139.6917)</div>
       <div class="row"><input type="text" id="llIn" placeholder="緯度, 経度" style="width:200px"><button id="llGo">行く</button></div>
       <div class="row" style="margin-top:8px"><button id="detailBtn">細かさ: ふつう</button><button id="keyDel">鍵をこの端末から消す</button></div>
-      <div class="help">読み込むたびに Google の料金がかかります(使った分だけ)。上限は Google Cloud の画面で決めてください。</div>
+      <div class="help">場所を選ぶたびに、Google の料金がかかります(使った分だけ)。1日に使える回数の上限は、Google Cloud の「割り当て」で決められます。</div>
+      <div class="help">この画面は Google Maps の機能と中身を使っています。<a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Google マップ 追加利用規約</a> ・ <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Google プライバシー ポリシー</a></div>
     </details>
   </div>
 </div>
 <div id="status"></div>
 <div id="toast"></div>
 <div id="joy"><i></i></div>
-<div id="attr"><b>Google</b><br><span id="attrText"></span></div>
+<div id="attr"><b>Google Maps</b><br><span id="attrText"></span></div>
 
 <script src="boot.js"></script>
 <script type="importmap">

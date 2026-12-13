@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { TilesRenderer } from '3d-tiles-renderer';
 import { GoogleCloudAuthPlugin, GLTFExtensionsPlugin, ReorientationPlugin, TilesFadePlugin } from '3d-tiles-renderer/plugins';
-import { WalkControls, startRecording, download } from './controls.js';
+import { WalkControls } from './controls.js';
 window.__boot = true;
 
 const $ = id => document.getElementById(id);
@@ -55,7 +55,7 @@ function openTiles(lat, lon) {
   tiles.addEventListener('load-error', e => {
     loadFails++;
     const msg = String((e && (e.error && e.error.message)) || '');
-    if (/40[03]|API key|INVALID|PERMISSION|forbidden/i.test(msg) || loadFails === 1 && /root/i.test(msg)) status('Google の鍵が使えませんでした。鍵の字・「Map Tiles API」が有効か・料金の設定を確かめてください。', 9000);
+    if (/40[03]|API key|INVALID|PERMISSION|forbidden/i.test(msg)) { badKey(); }
     else if (loadFails === 3) status('読み込めない部分があります。通信を確かめてください。', 5000);
   });
   tiles.addEventListener('load-tileset', () => { status('読み込み中…近くから細かくなります', 3000); $('empty').style.display = 'none'; });
@@ -113,11 +113,11 @@ function go(lat, lon, name) {
 }
 PLACES.forEach((p, i) => { const b = document.createElement('button'); b.textContent = p.n; b.onclick = () => { [...$('places').children].forEach((c, k) => c.classList.toggle('on', k === i)); go(p.lat, p.lon, p.n); if (innerWidth < 700) fold(true); }; $('places').appendChild(b); });
 $('llGo').onclick = () => { const m = String($('llIn').value).match(/^\s*(-?\d+(?:\.\d+)?)\s*[,、 ]\s*(-?\d+(?:\.\d+)?)\s*$/); if (!m) { toast('「35.6895, 139.6917」の形で入れてください'); return; } const la = +m[1], lo = +m[2]; if (Math.abs(la) > 85 || Math.abs(lo) > 180) { toast('緯度・経度の数字を確かめてください'); return; } go(la, lo, '指定した場所'); };
-$('detailBtn').onclick = () => { detail = detail === 'fine' ? 'normal' : 'fine'; $('detailBtn').textContent = '細かさ: ' + (detail === 'fine' ? '細かい(重い・料金多め)' : 'ふつう'); if (tiles) tiles.errorTarget = detail === 'fine' ? 4 : 10; };
+$('detailBtn').onclick = () => { detail = detail === 'fine' ? 'normal' : 'fine'; $('detailBtn').textContent = '細かさ: ' + (detail === 'fine' ? '細かい(重い)' : 'ふつう'); if (tiles) tiles.errorTarget = detail === 'fine' ? 4 : 10; };
 
 // ---------- 鍵 ----------
 function ready(on) {
-  ['s1', 's2', 's3'].forEach(id => $(id).classList.toggle('off', !on));
+  ['s1', 's2'].forEach(id => $(id).classList.toggle('off', !on));
   $('s1why').style.display = on ? 'none' : 'block';
   $('setup').style.display = on ? 'none' : 'block';
 }
@@ -126,18 +126,20 @@ $('keySave').onclick = () => {
   if (!/^[A-Za-z0-9_\-]{20,80}$/.test(v)) { toast('鍵の形が違うようです。Google Cloud の「認証情報」に出ている鍵をそのまま入れてください', 5000); return; }
   apiKey = v; $('keyIn').value = '';
   if (!store.set(v)) toast('この端末に鍵を残せませんでした。次に開いたときも、もう一度入れてください', 5000);
-  ready(true); go(PLACES[0].lat, PLACES[0].lon, PLACES[0].n); $('places').children[0].classList.add('on');
+  ready(true); status('① で行き先を選ぶと、読み込みが始まります', 5000);
 };
+function badKey() {
+  if (!apiKey) return;
+  store.del(); apiKey = '';
+  if (tiles) { scene.remove(tiles.group); tiles.dispose(); tiles = null; }
+  ready(false); fold(false); $('empty').style.display = 'flex';
+  status('Google の鍵が使えませんでした。鍵の字・「Map Tiles API」が有効か・お支払いの設定を確かめて、もう一度入れてください。', 12000);
+}
 $('keyDel').onclick = () => { store.del(); apiKey = ''; if (tiles) { scene.remove(tiles.group); tiles.dispose(); tiles = null; } ready(false); $('empty').style.display = 'flex'; toast('この端末から鍵を消しました'); };
 function fold(f) { const p = $('panel'); p.classList.toggle('folded', f); $('fold').textContent = f ? 'メニュー' : 'たたむ'; }
 $('fold').onclick = () => fold(!$('panel').classList.contains('folded'));
 
-// ---------- 録画 ----------
-let rec = null;
-$('recBtn').onclick = async () => {
-  if (!rec) { rec = startRecording(canvas, 30, ['Google', ...currentAttr()]); if (!rec) { toast('この端末では録画できません。画面収録の機能を使ってください', 4000); return; } $('recBtn').classList.add('on'); $('recBtn').textContent = '■ 録画を止めて保存'; toast('録画中です'); }
-  else { const r = rec; rec = null; $('recBtn').classList.remove('on'); $('recBtn').textContent = '● 録画をはじめる'; const blob = await r.stop(); download(blob, `real_${Date.now()}.${r.ext}`); toast('動画を保存しました。自分で見る用です(Google の決まりで、ほかの人に配るのはできません)', 6000); }
-};
+// 録画は付けない(Google の決まりで、実写3D を保存して外へ出すことはできないため)
 
 // ---------- 出典(Google の決まり) ----------
 function currentAttr() { if (!tiles || !tiles.getAttributions) return []; const out = []; for (const a of tiles.getAttributions()) if (a && a.type === 'string' && a.value) out.push(String(a.value)); return out; }
@@ -147,7 +149,7 @@ let tAttr = 0;
 apiKey = store.get();
 if (apiKey) { ready(true); } else { ready(false); }
 setMode('sky');
-if (apiKey) { go(PLACES[0].lat, PLACES[0].lon, PLACES[0].n); $('places').children[0].classList.add('on'); }
+if (apiKey) status('① で行き先を選ぶと、読み込みが始まります', 5000); // 開いただけでは読み込まない(料金がかからないように)
 const clock = new THREE.Clock();
 function frame() {
   requestAnimationFrame(frame);
@@ -159,7 +161,6 @@ function frame() {
     if ((tAttr += dt) > 1) { tAttr = 0; $('attrText').textContent = currentAttr().join(' / '); }
   } catch (e) { console.error(e); }
   renderer.render(scene, camera);
-  if (rec) rec.frame();
 }
 window.__ready = true;
 requestAnimationFrame(frame);
