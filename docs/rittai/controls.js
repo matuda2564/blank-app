@@ -137,13 +137,18 @@ export function startRecording(canvas, fps = 30, credit = null) {
     out.width = canvas.width; out.height = canvas.height;
     const g = out.getContext('2d');
     if (!out.captureStream || !g) return null;
-    const fs = Math.max(12, Math.round(out.height / 48));
+    const fs0 = Math.max(12, Math.round(out.height / 48));
     frame = () => {
       if (out.width !== canvas.width || out.height !== canvas.height) { out.width = canvas.width; out.height = canvas.height; }
       g.drawImage(canvas, 0, 0);
-      g.font = `${fs}px system-ui, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'bottom';
+      // 文字の大きさは、いちばん長い行が横幅に収まるように決める(縦長の画面で切れないように)
+      let fs = fs0; g.font = `${fs}px system-ui, sans-serif`;
+      const widest = Math.max(...credit.map(t => g.measureText(t).width));
+      const room = out.width * 0.96;
+      if (widest > room) { fs = Math.max(8, Math.floor(fs * room / widest)); g.font = `${fs}px system-ui, sans-serif`; }
+      g.textAlign = 'right'; g.textBaseline = 'bottom';
       g.lineWidth = Math.max(2, fs / 5); g.strokeStyle = 'rgba(0,0,0,.75)'; g.fillStyle = '#fff';
-      credit.forEach((t, i) => { const y = out.height - fs * 0.6 - (credit.length - 1 - i) * fs * 1.3; g.strokeText(t, out.width - fs * 0.6, y); g.fillText(t, out.width - fs * 0.6, y); });
+      credit.forEach((t, i) => { const y = out.height - fs * 0.6 - (credit.length - 1 - i) * fs * 1.3; g.strokeText(t, out.width - out.width * 0.02, y); g.fillText(t, out.width - out.width * 0.02, y); });
     };
     frame();
     src = out;
@@ -164,3 +169,7 @@ export function download(blob, name) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
+
+// マウスや指でボタンを押したあとは、ボタンから手を離す(続けて押すスペースキーが、同じボタンをもう一度押してしまわないように)
+// キーボードで押したとき(detail が 0)はそのままにする
+document.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest('button'); if (b && e.detail > 0) b.blur(); });

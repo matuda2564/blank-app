@@ -23,7 +23,7 @@ async function gunzip(u8) {
 }
 
 // 読み込みの途中で何か起きたら、読み込み画面に理由を出す(固まったままにしない)
-const showLoadError = msg => { if (window.__ready) return; const t = $('loadText'); if (t) t.textContent = '読み込めませんでした: ' + msg + '。ページを開き直してください。'; };
+const showLoadError = () => { if (window.__ready) return; const t = $('loadText'); if (t && !t.textContent.startsWith('読み込めませんでした')) t.textContent = '読み込めませんでした: 街のデータが壊れているか、通信が途中で切れました。ページを開き直してください。'; };
 addEventListener('error', e => showLoadError(e.message || 'エラー'));
 addEventListener('unhandledrejection', e => showLoadError((e.reason && e.reason.message) || 'エラー'));
 
@@ -51,7 +51,7 @@ try {
   for (let k = 0; k < B16.length; k++) if (B16[k] >= head.nb) throw new Error('データの形が違います');
   D = { head, P16, B16, T, H, GN };
 } catch (e) {
-  $('loadText').textContent = '読み込めませんでした: ' + e.message;
+  $('loadText').textContent = '読み込めませんでした: ' + (/データの形|古いため/.test(e.message) ? e.message : '街のデータが壊れているか、通信が途中で切れました') + '。ページを開き直してください。';
   throw e;
 }
 $('loadBar').style.width = '85%';

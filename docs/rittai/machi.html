@@ -38,7 +38,7 @@
   #joyLabel { position:fixed; left:22px; bottom:152px; width:120px; text-align:center; font-size:11px; color:#dfe8f7; text-shadow:0 0 3px #000; z-index:6; display:none; }
   #runBtn { position:fixed; right:18px; bottom:40px; z-index:6; display:none; }
   .label { position:fixed; left:0; top:0; transform:translate(-50%,-100%); font-size:12px; color:#fff; background:rgba(10,15,25,.72); border:1px solid rgba(255,255,255,.25); padding:2px 6px; border-radius:6px; white-space:nowrap; pointer-events:none; z-index:3; }
-  #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; z-index:8; display:none; }
+  #toast { position:fixed; left:50%; bottom:170px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font-size:13px; z-index:8; display:none; }
   a { color:var(--accent); }
   @media (pointer:coarse) { #joy, #joyLabel, #runBtn { display:block; } .pc-only { display:none; } }
   @media (pointer:fine) { .sp-only { display:none; } }
@@ -90,6 +90,7 @@
 <button id="runBtn" class="big">走る</button>
 <div id="credit">3D都市モデル(Project PLATEAU)新宿区(2025年度)(国土交通省)を加工して作成<br>出典: 国土地理院(標高タイル・シームレス空中写真)を加工して作成</div>
 
+<script src="boot.js"></script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",

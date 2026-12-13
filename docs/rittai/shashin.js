@@ -39,6 +39,7 @@ let view = 'walk';
 // ---------- ① 写真を入れる ----------
 let srcImage = null; // ImageBitmap(縮めたもの)
 let busy = false;      // ②を処理している間は写真を入れ替えない
+let loadingImg = 0;    // 写真を読み込んでいる途中(この間は②を押せない)
 let thumbUrl = null;
 const MAX_SIDE = 2048, MAX_PIXELS = 60e6, MIN_SIDE = 32;
 async function setImageFromBlob(blob) {
@@ -46,17 +47,20 @@ async function setImageFromBlob(blob) {
   if (!blob || !/^image\//.test(blob.type || 'image/')) { toast('画像のファイルを選んでください'); return; }
   if (blob.size > 40e6) { toast('写真が大きすぎます(40MBまで)'); return; }
   let bmp = null;
+  loadingImg++; $('make').disabled = true;
   try {
     // まず大きさだけ調べる(縦横の画素数が極端な画像は断る)
     const dims = await new Promise((res, rej) => { const u = URL.createObjectURL(blob); const im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res([im.naturalWidth, im.naturalHeight]); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('bad')); }; im.src = u; });
     const [w, h] = dims;
     if (!w || !h) throw new Error('bad');
     if (w * h > MAX_PIXELS) { toast('写真の画素数が多すぎます(6000万画素まで)。小さくしてから入れてください', 5000); return; }
+    if (Math.max(w, h) / Math.min(w, h) > 8) { toast('写真が細長すぎます(長い辺が短い辺の8倍までにしてください)', 5000); return; }
     if (Math.min(w, h) < MIN_SIDE) { toast('写真が小さすぎるか、細長すぎます(短い辺が32画素以上の写真にしてください)', 5000); return; }
     // 展開するときに長い辺 2048 画素まで縮める(メモリを使いすぎない)
     const s = Math.min(1, MAX_SIDE / Math.max(w, h));
     bmp = await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: Math.max(1, Math.round(w * s)), resizeHeight: Math.max(1, Math.round(h * s)), resizeQuality: 'high' });
   } catch (e) { toast('この写真は読めませんでした'); return; }
+  finally { loadingImg--; if (srcImage && !busy) $('make').disabled = false; }
   if (srcImage && srcImage.close) srcImage.close();
   srcImage = bmp;
   if (thumbUrl) URL.revokeObjectURL(thumbUrl);
@@ -107,7 +111,7 @@ function imageToCanvas(img, maxSide) {
 
 let mesh = null, backdrop = null, depthData = null, texCanvas = null;
 $('make').onclick = async () => {
-  if (!srcImage || busy) return;
+  if (!srcImage || busy || loadingImg) return;
   busy = true; $('make').disabled = true; $('sample').disabled = true; $('pick').disabled = true;
   try {
     const pipe = await getPipe();
@@ -127,8 +131,8 @@ $('make').onclick = async () => {
     if (innerWidth < 600) { $('panel').classList.add('folded'); $('fold').textContent = 'メニュー'; }
   } catch (e) {
     console.error(e);
-    status('うまくいきませんでした: ' + (e && e.message ? e.message : e));
-    toast('うまくいきませんでした。通信を確かめて、もう一度押してください。', 5000);
+    status('うまくいきませんでした。');
+    toast(/fetch|network|load/i.test(String(e && e.message)) ? 'AIの部品を読み込めませんでした。通信を確かめて、もう一度押してください。' : 'うまくいきませんでした。もう一度押すか、別の写真で試してください。', 5000);
   } finally { busy = false; $('make').disabled = false; $('sample').disabled = false; $('pick').disabled = false; $('bar').style.display = 'none'; }
 };
 
