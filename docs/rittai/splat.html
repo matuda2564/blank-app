@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- 外へは何も送らない(connect-src は部品の置き場だけ)。Spark は計算の部品を data: の worker と wasm で動かす -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/three@0.186.1/ https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.4.0/ 'wasm-unsafe-eval' 'sha256-yNPNSRQf9IK+c2GdX8kJW7jB1CpR0meICK3lfO3uyvc='; worker-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- 外へは何も送らない(connect-src は none)。部品は jsdelivr の決まった版だけ(integrity で中身も確かめる)。Spark は計算の部品を blob: の worker と wasm で動かす -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/npm/three@0.186.1/ https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.4.0/ 'wasm-unsafe-eval' 'sha256-gfE+hIWFgyDzeNI6/odvYTLZZQOb+wNc9IYQRfrhRl8='; worker-src blob:; connect-src 'none'; img-src data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>撮った場所を歩く</title>
 <link rel="icon" href="data:,">
@@ -32,7 +32,7 @@
   a { color:var(--accent); }
   details { font-size:12px; color:var(--sub); margin-top:8px; }
   details summary { cursor:pointer; color:var(--text); }
-  #status { position:fixed; left:50%; top:12px; transform:translateX(-50%); background:#3a1414; border:1px solid #a33; border-radius:10px; padding:8px 14px; font-size:14px; z-index:9; width:min(420px, calc(100% - 40px)); box-sizing:border-box; display:none; text-align:center; }
+  #status { position:fixed; left:50%; top:64px; transform:translateX(-50%); background:#3a1414; border:1px solid #a33; border-radius:10px; padding:8px 14px; font-size:14px; z-index:9; width:min(420px, calc(100% - 40px)); box-sizing:border-box; display:none; text-align:center; }
   #status.info { background:#14263a; border-color:#2f6aa3; }
   #joy { position:fixed; left:22px; bottom:40px; width:120px; height:120px; border-radius:50%; background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.35); z-index:6; display:none; }
   #joy i { position:absolute; left:50%; top:50%; width:52px; height:52px; margin:-26px 0 0 -26px; border-radius:50%; background:rgba(79,179,255,.75); pointer-events:none; }
@@ -49,15 +49,15 @@
   <div class="body">
     <p class="lead">スマホで撮った動画から作った「写真そのままの立体」(ガウシアン・スプラッティング)の中を歩きます。<b>ファイルはこの端末の中だけで開き、どこにも送りません。</b></p>
 
-    <div class="step"><b>準備(最初の1回だけ): 撮った場所の立体を作る</b>
-      <div class="help">無料のアプリ <b>Scaniverse</b> で、その場所をゆっくり1〜2分、ぐるっと歩きながら撮ります。できたら「書き出し(Export)」で <b>SPZ</b> か <b>PLY</b> を選んで、この端末に保存します。<br>くわしくは説明書の「撮った場所を立体にしたい」を見てください。</div>
+    <div class="step" id="setup"><b>準備(最初の1回だけ): 撮った場所の立体を作る</b>
+      <div class="help">アプリ <b>Scaniverse</b>(スマホの中で作れる無料の使い方があります)で、その場所をゆっくり1〜2分、ぐるっと歩きながら撮ります。できたら「書き出し(Export)」で <b>SPZ</b> か <b>PLY</b> を選んで、この端末に保存します。<br>くわしくは<a href="https://github.com/matuda2564/blank-app/blob/main/docs/rittai/README.md" target="_blank" rel="noopener noreferrer">説明書</a>の「撮った場所を立体にしたい」を見てください。</div>
     </div>
 
     <div class="step" id="s1"><b>① ファイルを選ぶ</b>
       <div class="row"><button id="pick" class="go">📂 ファイルを選ぶ</button></div>
       <div class="why" id="pickWhy" style="display:none">↑ いま開いています。終わるまでお待ちください</div>
       <div class="help">開けるのは .spz ・ .ply ・ .splat ・ .ksplat です。</div>
-      <input type="file" id="file" accept=".ply,.spz,.splat,.ksplat" hidden>
+      <input type="file" id="file" hidden><!-- accept は付けない: iPhone では .spz などが選べなくなることがあるため(開いたあとで名前を確かめる) -->
     </div>
 
     <div class="step off" id="s2"><b>② 歩く</b>
@@ -77,6 +77,12 @@
   "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
   "@sparkjsdev/spark": "https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.4.0/dist/spark.module.min.js"
+},
+  "integrity": {
+  "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js": "sha384-m8JoFX52V6NGv2usipnlLJKnJfL7IE8dbniPDDCSGSQv3Hm4n6PjfV6syVwfuoRc",
+  "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.core.js": "sha384-mdKeCwPEcbDvzaxwhm+MVuLoMou+E7jQqrs4tmu/n8HBYPGI1kZt0MkJxlMR4zFM",
+  "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/postprocessing/Pass.js": "sha384-927X5fcqlqKPsXZV1w3tv5BZx797OXX3D/TDJk0FHwJd12z58B5aqS77g5LZoprI",
+  "https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.4.0/dist/spark.module.min.js": "sha384-l3YW4aoELVLOS/98pVdbtomTlNC5JI/wquoyOlZU+QquatER+rivqZRZ9cGm6EJO"
 } }
 </script>
 <script type="module" src="splat.js"></script>
