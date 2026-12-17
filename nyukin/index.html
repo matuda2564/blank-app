@@ -31,6 +31,7 @@ tr.ng td{background:#fff3f3}.tot{display:flex;gap:22px;flex-wrap:wrap;margin:8px
 <div id="status"></div></div>
 <div class="card" id="c2"><h2>② お客さんの名前で探す</h2>
 <div class="sr"><input id="q" placeholder="名前を入れて Enter(例: キョウセラ)" autocomplete="off"><button class="pri" id="go">探す</button></div>
+<div id="qwhy" class="warn" hidden>↑ まだ使えません。先に①で入出金リストを入れて「読み込む」を押し、行が読み取れると使えます(0行のときは、①の黄色い説明を見てください)</div>
 <div class="small" style="margin-top:4px">銀行の名義は、<b>カタカナ</b>のことが多いです(漢字では見つからないことがあります)。全角・半角、ひらがな・カタカナ、「(カ」「カ)」「株式会社」の違いは、そろえて探します。複数の名前は、空白で区切ると、どれかに当たれば出ます。</div>
 <div id="res"></div></div>
 <div class="card" id="c3"><h2>③ お客さんを、まとめて探す</h2>
@@ -82,7 +83,7 @@ function render(){
   h+='</div>';
  }
  $('status').innerHTML=h;
- const ready=ST.total_rows>0&&!run;$('q').disabled=!ready;$('go').disabled=!ready;
+ const ready=ST.total_rows>0&&!run;$('q').disabled=!ready;$('go').disabled=!ready;$('qwhy').hidden=ready||run;
  try{renderBtns()}catch(e){}
  $('loaded').textContent=docs.length?`いま読み込んでいるのは: ${docs.map(d=>d.name).join('、')}(${ST.total_rows}行)`:'読み込んだデータは、ありません';
 }

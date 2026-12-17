@@ -46,6 +46,11 @@ jobs:
           python nyukin/launcher.py --selftest selftest_src.txt
           Get-Content selftest_src.txt
           if (-not (Select-String -Path selftest_src.txt -Pattern "SELFTEST OK" -Quiet)) { exit 1 }
+      - name: CSVの読み取りの試験(作り物のデータ)
+        shell: pwsh
+        run: |
+          python -X utf8 nyukin/tests/csv_test.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: 日本語の名前の場所で、サーバーごと通しで試す(ソース)
         shell: pwsh
         run: |

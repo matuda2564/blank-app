@@ -82,7 +82,8 @@ def to_amount(text):
 HEAD = {
     "kind": ("区分", "入出金", "取引種別"),
     "date": ("日付", "取引日", "年月日", "取引年月日", "処理日", "お取引日", "月日"),
-    "desc": ("摘要", "お取引内容", "取引内容", "内容", "取引先", "振込人", "お名前", "名義", "備考", "適用", "取引名"),
+    "desc": ("摘要", "お取引内容", "取引内容", "内容", "取引先", "振込人", "お名前", "名義", "備考", "適用", "取引名",
+             "ユーザー", "ユーザ", "依頼人", "氏名", "名前"),
     "out": ("出金", "お支払", "お引出", "払戻", "支払金額", "引出", "お引き出し", "支払"),
     "in": ("入金", "お預り", "お預入", "預入", "お預かり", "預り金額", "預かり", "入金額"),
     "bal": ("残高",),
@@ -90,10 +91,18 @@ HEAD = {
 }
 
 
+DATE_HEAD_RE = re.compile(r"(日付|日時|年月日)")
+NOT_NAME_RE = re.compile(r"(番号|コード|口座|ID|No|NO|CD)")
+
+
 def _key_of(word):
-    w = unicodedata.normalize("NFKC", word).replace(" ", "")
+    w = unicodedata.normalize("NFKC", word).replace(" ", "").replace("\u3000", "")
+    # 「入金日」「振込日」のような日付の列を、「入金」の列と取り違えない(日で終わる短い見出しは、日付)
+    if DATE_HEAD_RE.search(w) or (w.endswith("日") and 2 <= len(w) <= 6 and w != "曜日" and not re.search(r"\d", w)): return "date"
     for k, ws in HEAD.items():
-        if any(x in w for x in ws): return k
+        if any(x in w for x in ws):
+            if k == "desc" and NOT_NAME_RE.search(w): return None   # 「お名前コード」「口座名義番号」などは、名義の列ではない
+            return k
     return None
 
 
@@ -222,7 +231,10 @@ def read_csv(path, name=None, progress=None, cancel=None, override=None):
         if "date" in cand and (("in" in cand or "out" in cand) or ("amt" in cand)):
             hi, cols = i, cand; break
     if hi is None:
-        doc["notes"].append("見出し行(日付・入金額・出金額など)が見つかりません。CSVの1行目(列の名前)を見せてもらえれば、読み方を合わせます"); return doc
+        doc["notes"].append("見出し行(日付・入金額・出金額など)が見つかりません。CSVの1行目(列の名前)を見せてもらえれば、読み方を合わせます")
+        top = [delim.join(r)[:120] for r in grid[:3] if any(r)]
+        if top: doc["notes"].append("CSVの最初の行(この画面を撮って送れば、読み方を合わせられます): " + " / ".join(top))
+        return doc
     headers = list(grid[hi])
     default_year = None
     m = re.search(r"(20\d{2})", name)
