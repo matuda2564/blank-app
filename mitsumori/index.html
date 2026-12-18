@@ -105,14 +105,17 @@ button.sm.pri{background:var(--pri);color:#fff}
 .irmng summary{cursor:pointer;font-size:15px}
 .irmng .row{margin:8px 0}
 body.irmode .bar{display:none}
+body.kqmode main>*:not(#kqpanel){display:none!important}
+.kqstep{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0;background:#fff}.kqstep.dim{opacity:.5}.kqstep h3{margin:0 0 6px;font-size:16px}
 .irtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 @media print{header,.slots,.irin,.bar,.note,.tabs,.opt{display:none}}
 </style></head><body>
 <header><h1 id="ttl">見積・発注 照合</h1><small id="ver"></small><small>書類はこのパソコンの中だけで処理します(外には送りません)</small></header>
 <div class="bn ng" id="conn" hidden></div>
 <div class="bn rv" id="hl" hidden></div>
-<nav class="tabs"><button id="tab-qo" class="on">見積 ⇔ 発注</button><button id="tab-qq">見積 ⇔ 見積(客先に出した見積 と 仕入先の見積)</button><button id="tab-ks">京セラ(金額まで合わせる)</button><button id="tab-sh">仕入リスト ⇔ 請求書(月次)</button><button id="tab-nr">納期回答(毎日)</button><button id="tab-ir">見積の依頼先</button></nav>
+<nav class="tabs"><button id="tab-qo" class="on">見積 ⇔ 発注</button><button id="tab-qq">見積 ⇔ 見積(客先に出した見積 と 仕入先の見積)</button><button id="tab-kq">見積を作る(京セラへ出す額)</button><button id="tab-ks">京セラ(金額まで合わせる)</button><button id="tab-sh">仕入リスト ⇔ 請求書(月次)</button><button id="tab-nr">納期回答(毎日)</button><button id="tab-ir">見積の依頼先</button></nav>
 <main>
+<div id="kqpanel" hidden></div>
 <div class="note" id="note-qq" hidden>
 <b>使い方</b>: ①社ごとの枠に、<b>客先に出した見積書</b>と<b>仕入先の見積書</b>を入れる(ドラッグ、またはクリックして選ぶ。PDF・Excel・画像) → ②<b>「照合する」</b> → ③結果を上から確認 → ④終わったら<b>「この社をリセット」</b>で次の社へ。<br>
 判断するのは<b>型式(型番)・品名</b>。<b>個数・単価・金額は、書類ごとに違って当たり前なので、違いにはしません</b>(個数が違うときは、「参考」として、添えて出します)。1枚ずつの組のほか、<b>何枚入れても、行ごとに、型番でひもづけて</b>組にします。<br>
@@ -165,7 +168,7 @@ body.irmode .bar{display:none}
 </div></div>
 <script>
 const $=id=>document.getElementById(id);
-const MODES={ir:{roles:['発注の記録','見積依頼'],title:'見積の依頼先の提案'},nr:{roles:['受注一覧','納期回答','京セラ督促'],title:'納期回答の突き合わせ(毎日)'},sh:{roles:['仕入リスト','請求書'],title:'仕入リスト ⇔ 請求書(月次)'},ks:{roles:['発注リスト','自社請求書','京セラ請求書'],title:'京セラ 照合(金額まで)'},qo:{roles:['見積','発注'],title:'見積・発注 照合'},qq:{roles:['客先見積','仕入先見積'],title:'見積 ⇔ 見積 照合(客先と仕入先)'}};
+const MODES={kq:{roles:[],title:'見積を作る(京セラへ出す額)'},ir:{roles:['発注の記録','見積依頼'],title:'見積の依頼先の提案'},nr:{roles:['受注一覧','納期回答','京セラ督促'],title:'納期回答の突き合わせ(毎日)'},sh:{roles:['仕入リスト','請求書'],title:'仕入リスト ⇔ 請求書(月次)'},ks:{roles:['発注リスト','自社請求書','京セラ請求書'],title:'京セラ 照合(金額まで)'},qo:{roles:['見積','発注'],title:'見積・発注 照合'},qq:{roles:['客先見積','仕入先見積'],title:'見積 ⇔ 見積 照合(客先と仕入先)'}};
 let MODE='qo', ROLES=MODES.qo.roles;
 let ST=null, timer=null, PAGES={}, WORDS={}, ITEMS=[], CUR=-1, RSEL=false;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -174,7 +177,7 @@ const jsq=s=>esc(JSON.stringify(String(s==null?'':s)));
 const TK=new URLSearchParams(location.search).get('t')||'';
 async function api(path,opt){opt=Object.assign({},opt);opt.headers=Object.assign({'X-MC-Token':TK},opt.headers||{});const r=await fetch(path,opt);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
 let SEQ=0, FAILS=0;
-async function refresh(){const my=++SEQ;let st;try{st=await api('/api/state?mode='+MODE);FAILS=0;$('conn').hidden=true}catch(e){if(++FAILS>=3){$('conn').hidden=false;$('conn').textContent='⚠ このアプリとの接続が切れました。アプリが終了したか、止まっています。デスクトップのアプリ(MitsumoriCheck.exe)を、もう一度、開き直してください。新しく出る画面を使ってください(この画面や、ブックマークは、もう使えません)。入れた書類は、入れ直しになります。'}return}if(my<SEQ)return;ST=st;render()}   // 遅れて届いた古い返事は、捨てる
+async function refresh(){if(MODE==='kq')return;const my=++SEQ;let st;try{st=await api('/api/state?mode='+MODE);FAILS=0;$('conn').hidden=true}catch(e){if(++FAILS>=3){$('conn').hidden=false;$('conn').textContent='⚠ このアプリとの接続が切れました。アプリが終了したか、止まっています。デスクトップのアプリ(MitsumoriCheck.exe)を、もう一度、開き直してください。新しく出る画面を使ってください(この画面や、ブックマークは、もう使えません)。入れた書類は、入れ直しになります。'}return}if(my<SEQ)return;ST=st;render()}   // 遅れて届いた古い返事は、捨てる
 function render(){
  $('ver').textContent=ST.version;
  {const e=$('mailtop');if(e&&e.dataset.mode!==MODE){e.dataset.mode=MODE;mailDraw()}}
@@ -186,7 +189,7 @@ function render(){
  else for(const s of ST.slots){
   h+=`<div class="slot"><input class="nm" value="${esc(s.name)}" onchange="rename(${s.id},this.value)" ${running?'disabled':''}> <button class="sm" onclick="resetSlot(${s.id})" ${running?'disabled':''}>${MODE==='sh'||MODE==='nr'?'この枠をリセット':'この社をリセット'}</button>`;
   for(const r of ROLES){
-   h+=`<div class="dz" data-slot="${s.id}" data-role="${r}"><b>${r==='京セラ督促'?'京セラ(見積依頼・督促)':/書$|リスト$|一覧$|回答$|記録$/.test(r)?r:r+'書'} (${s[r].length}枚)</b><span class="hint">ここにドラッグ、またはクリックして選ぶ</span>${MODE==='sh'&&r==='請求書'?` <button class="sm" onclick="event.stopPropagation();pickFolder(${s.id},'${r}')" ${running?'disabled':''}>📁 フォルダごと入れる</button>`:''}
+   h+=`<div class="dz" data-slot="${s.id}" data-role="${r}"><b>${r==='京セラ督促'?'京セラからの督促(あれば入れる。無くてもよい)':/書$|リスト$|一覧$|回答$|記録$/.test(r)?r:r+'書'} (${s[r].length}枚)</b><span class="hint">ここにドラッグ、またはクリックして選ぶ</span>${MODE==='sh'&&r==='請求書'?` <button class="sm" onclick="event.stopPropagation();pickFolder(${s.id},'${r}')" ${running?'disabled':''}>📁 フォルダごと入れる</button>`:''}
    <div class="files">${s[r].map(f=>`<div><span>${esc(f)}</span><button title="外す" onclick="event.stopPropagation();rm(${s.id},'${r}',${jsq(f)})">✕</button></div>`).join('')}</div></div>`;
    if(MODE==='ir'&&r==='発注の記録'&&s.id===1)h+=irStoreHtml(running);
    if(MODE==='ir'&&r==='見積依頼')h+=`<div class="paste" style="margin:4px 0 8px"><details><summary>✍ メールなどの文章を貼り付けて入れる</summary><textarea id="irpaste${s.id}" rows="5" style="width:100%;box-sizing:border-box" placeholder="例: 電磁弁 AB1200-5LZ-01 2個(1行に1品目。型番・品名・数量が並んでいれば読みます)" ${running?'disabled':''}></textarea><button class="sm" onclick="irPaste(${s.id})" ${running?'disabled':''}>この文章を見積依頼として入れる</button></details></div>`;
@@ -346,22 +349,27 @@ async function nrManual(no,date,src){if(date===undefined)return;try{const j=awai
  nrDraw()}catch(e){alert('保存できませんでした')}}
 async function nrKskip(kno,on){try{await api('/api/nrkskip',{method:'POST',body:JSON.stringify({kno,on})});for(const v of NRR||[])for(const x of v.nr.kyo||[])if(x.kno===kno)x.skip=on;nrDraw()}catch(e){alert('覚えられませんでした')}}
 const kqR=v=>Math.round(Number(v.toFixed(6)));
-function kqHtml(){if(!KQR){api('/api/kqrates').then(r=>{KQR=r.rates||[];if(!KQS&&KQR[0])KQS=KQR[0].name;nrDraw()}).catch(()=>{KQR=[];nrDraw()});return '<div class="meta">読み込み中…</div>'}
- const cur=KQR.find(r=>r.name===KQS)||KQR[0];let h=(KQR.length?'':`<div class="warn">⚠ まだ、仕入先の率が登録されていません。下の「仕入先ごとの率」を開いて、登録してください(率は、このパソコンの中だけに保存されます)。</div>`)+`<div class="meta">仕入先を選び、仕入先の見積(提示額)を、<b>1行に1つ</b>入れます。「作業費 50000」のように、前に名前を付けてもかまいません。端数は、小数第1位を四捨五入します。</div>`;
- h+=`<div style="margin:8px 0">仕入先: <select onchange="KQS=this.value;nrDraw()">${KQR.map(r=>`<option ${cur&&r.name===cur.name?'selected':''}>${esc(r.name)}</option>`).join('')}</select> ${cur?`<b>${cur.op==='div'?`京セラへの回答 = 提示額 ÷ ${cur.rate}(仕入 = 提示額)`:`京セラへの回答 = 提示額(仕入 = 提示額 × ${cur.rate})`}</b>`:''}</div>`;
- h+=`<textarea id="kqt" style="width:100%;max-width:520px;height:120px;font-size:15px" placeholder="作業費 50000&#10;購入費 12,300" oninput="KQT=this.value;clearTimeout(window._kqt);window._kqt=setTimeout(()=>{nrDraw();const e=document.getElementById('kqt');e.focus();e.setSelectionRange(e.value.length,e.value.length)},600)">${esc(KQT)}</textarea>`;
+function kqHtml(){if(!KQR){api('/api/kqrates').then(r=>{KQR=r.rates||[];if(!KQS&&KQR[0])KQS=KQR[0].name;kqDraw()}).catch(()=>{KQR=[];kqDraw()});return '<div class="meta">読み込み中…</div>'}
+ const cur=KQR.find(r=>r.name===KQS)||KQR[0],ready=KQR.length>0;let h='<div class="note">下請け(仕入先)から「この額で作って」と見積が来たときに、<b>京セラへ出す額</b>を出す画面です。会社ごとの率をかけて、<b>京セラへ回答する額・仕入額・利益</b>を出します。書類も金額も、このパソコンの中だけで計算します。</div>';
+ if(!ready)h+=`<div class="kqstep"><h3>準備(最初の1回だけ): 会社ごとの率を登録する</h3><div class="meta">「会社名 ÷0.9」「会社名 ×0.95」の形で、1行に1社ずつ貼って「取り込む」を押します(÷ = 上乗せ / × = 引く)。率は、このパソコンの中だけに保存されます。</div><textarea id="kqimp" style="width:100%;max-width:520px;height:110px" placeholder="A社 ÷0.9&#10;B社 ×0.95"></textarea><br><button class="go" onclick="kqImport(this)">取り込む</button> <small></small></div>`;
+ h+=`<div class="kqstep ${ready?'':'dim'}"><h3>① 下請けの会社を選ぶ</h3>${ready?`<select style="font-size:15px" onchange="KQS=this.value;kqDraw()">${KQR.map(r=>`<option ${cur&&r.name===cur.name?'selected':''}>${esc(r.name)}</option>`).join('')}</select> <b>${cur.op==='div'?`京セラへ出す額 = 見積の金額 ÷ ${cur.rate}(仕入 = 見積の金額)`:`京セラへ出す額 = 見積の金額のまま(仕入 = 見積の金額 × ${cur.rate})`}</b>`:'<div class="meta">↑ 準備が終わると使えます</div>'}</div>`;
+ h+=`<div class="kqstep ${ready?'':'dim'}"><h3>② 下請けの見積の金額を入れる(1行に1つ)</h3><div class="meta">「作業費 50000」のように、前に名前を付けてもかまいません。端数は、小数第1位を四捨五入します。</div><textarea id="kqt" ${ready?'':'disabled'} style="width:100%;max-width:520px;height:120px;font-size:15px" placeholder="作業費 50000&#10;購入費 12,300" oninput="KQT=this.value;clearTimeout(window._kqt);window._kqt=setTimeout(()=>{kqDraw();const e=document.getElementById('kqt');e.focus();e.setSelectionRange(e.value.length,e.value.length)},600)">${esc(KQT)}</textarea></div>`;
+ h+='<div class="kqstep"><h3>③ 京セラへ出す額をコピーする</h3>';
  const L=KQT.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.replace(/[,，円]/g,'').replace(/[¥￥]/g,' ').match(/^(.*?)(-?\d+(?:\.\d+)?)\s*$/);return m?{name:m[1].replace(/[\s:：]+$/,'').trim(),v:parseFloat(m[2])}:{name:x,v:null}});
- if(cur&&L.length){const rows=L.map(x=>x.v==null?{...x,bad:1}:{...x,kyo:cur.op==='div'?kqR(x.v/cur.rate):kqR(x.v),cost:cur.op==='div'?kqR(x.v):kqR(x.v*cur.rate)});const ok=rows.filter(r=>!r.bad),sv=ok.reduce((a,r)=>a+r.v,0),sk=ok.reduce((a,r)=>a+r.kyo,0),sc=ok.reduce((a,r)=>a+r.cost,0),alt=cur.op==='div'?kqR(sv/cur.rate):kqR(sv*cur.rate),mine=cur.op==='div'?sk:sc;
+ if(cur&&L.length){h+='<div class="meta">太字の数字を押すと、コピーできます。</div>';const rows=L.map(x=>x.v==null?{...x,bad:1}:{...x,kyo:cur.op==='div'?kqR(x.v/cur.rate):kqR(x.v),cost:cur.op==='div'?kqR(x.v):kqR(x.v*cur.rate)});const ok=rows.filter(r=>!r.bad),sv=ok.reduce((a,r)=>a+r.v,0),sk=ok.reduce((a,r)=>a+r.kyo,0),sc=ok.reduce((a,r)=>a+r.cost,0),alt=cur.op==='div'?kqR(sv/cur.rate):kqR(sv*cur.rate),mine=cur.op==='div'?sk:sc;
   const f=n=>n.toLocaleString('ja-JP');
   h+=`<table class="rd" style="max-width:820px"><tr><th>明細</th><th>仕入先の提示額</th><th>京セラへ回答する額</th><th>仕入額</th><th>利益</th></tr>${rows.map(r=>r.bad?`<tr><td colspan="5" style="color:#b00020">⚠ 金額が読めません: ${esc(r.name)}</td></tr>`:`<tr><td>${esc(r.name)}</td><td style="text-align:right">${f(r.v)}</td><td style="text-align:right"><b class="cp" onclick="cpText(this)" style="font-size:15px">${f(r.kyo)}</b></td><td style="text-align:right"><b class="cp" onclick="cpText(this)">${f(r.cost)}</b></td><td style="text-align:right">${f(r.kyo-r.cost)}</td></tr>`).join('')}<tr style="font-weight:700;background:#f1f3f6"><td>合計</td><td style="text-align:right">${f(sv)}</td><td style="text-align:right">${f(sk)}</td><td style="text-align:right">${f(sc)}</td><td style="text-align:right">${f(sk-sc)}</td></tr></table>`;
   if(alt!==mine)h+=`<div class="warn">⚠ 端数の出し方で、合計が ${f(Math.abs(alt-mine))}円 変わります: 明細ごとに四捨五入して足すと ${f(mine)}円 / 合計してから四捨五入すると ${f(alt)}円。京セラへ出す形(明細ごとか、合計か)に合わせてください。</div>`}
- h+=`<details style="margin-top:14px" ${KQR.length?'':'open'}><summary><b>仕入先ごとの率(足す・直す)</b></summary><div class="meta">「上乗せ」= 京セラへの回答を 提示額 ÷ 率 で出す会社 / 「引く」= 提示額をそのまま京セラへ回答し、提示額 × 率 が仕入れになる会社。直したら「率を保存」を押してください。</div><table class="rd" id="kqtab" style="max-width:640px"><tr><th>仕入先</th><th>計算</th><th>率</th><th></th></tr>${KQR.map((r,i)=>`<tr><td><input value="${esc(r.name)}" style="width:220px"></td><td><select><option value="div" ${r.op==='div'?'selected':''}>上乗せ(÷)</option><option value="mul" ${r.op==='mul'?'selected':''}>引く(×)</option></select></td><td><input type="number" step="0.01" min="0.3" max="1" value="${r.rate}" style="width:70px"></td><td><button class="mini" onclick="this.closest('tr').remove()">消す</button></td></tr>`).join('')}</table><button class="mini" onclick="document.getElementById('kqtab').insertAdjacentHTML('beforeend','<tr><td><input style=&quot;width:220px&quot; placeholder=&quot;会社名&quot;></td><td><select><option value=&quot;div&quot;>上乗せ(÷)</option><option value=&quot;mul&quot; selected>引く(×)</option></select></td><td><input type=&quot;number&quot; step=&quot;0.01&quot; min=&quot;0.3&quot; max=&quot;1&quot; value=&quot;0.95&quot; style=&quot;width:70px&quot;></td><td></td></tr>')">会社を足す</button> <button class="mini" onclick="kqSave(this)">率を保存</button> <small></small><div class="meta" style="margin-top:10px">まとめて入れる: 下の箱に「会社名 ÷0.9」「会社名 ×0.95」の形で、1行に1社ずつ貼って「取り込む」を押す(÷ = 上乗せ / × = 引く)。</div><textarea id="kqimp" style="width:100%;max-width:520px;height:90px" placeholder="A社 ÷0.9&#10;B社 ×0.95"></textarea><br><button class="mini" onclick="kqImport(this)">取り込む</button> <small></small></details>`;
+ if(!(cur&&KQT.trim()))h+='<div class="meta">↑ ①と②を入れると、ここに出ます</div>';
+ h+='</div>';
+ if(ready)h+=`<details class="irmng"><summary>⚙ 管理: 会社ごとの率を足す・直す</summary><div class="meta">「上乗せ」= 京セラへ出す額を 見積の金額 ÷ 率 で出す会社 / 「引く」= 見積の金額をそのまま京セラへ出し、見積の金額 × 率 が仕入れになる会社。直したら「率を保存」を押してください。</div><div class="meta">「上乗せ」= 京セラへの回答を 提示額 ÷ 率 で出す会社 / 「引く」= 提示額をそのまま京セラへ回答し、提示額 × 率 が仕入れになる会社。直したら「率を保存」を押してください。</div><table class="rd" id="kqtab" style="max-width:640px"><tr><th>仕入先</th><th>計算</th><th>率</th><th></th></tr>${KQR.map((r,i)=>`<tr><td><input value="${esc(r.name)}" style="width:220px"></td><td><select><option value="div" ${r.op==='div'?'selected':''}>上乗せ(÷)</option><option value="mul" ${r.op==='mul'?'selected':''}>引く(×)</option></select></td><td><input type="number" step="0.01" min="0.3" max="1" value="${r.rate}" style="width:70px"></td><td><button class="mini" onclick="this.closest('tr').remove()">消す</button></td></tr>`).join('')}</table><button class="mini" onclick="document.getElementById('kqtab').insertAdjacentHTML('beforeend','<tr><td><input style=&quot;width:220px&quot; placeholder=&quot;会社名&quot;></td><td><select><option value=&quot;div&quot;>上乗せ(÷)</option><option value=&quot;mul&quot; selected>引く(×)</option></select></td><td><input type=&quot;number&quot; step=&quot;0.01&quot; min=&quot;0.3&quot; max=&quot;1&quot; value=&quot;0.95&quot; style=&quot;width:70px&quot;></td><td></td></tr>')">会社を足す</button> <button class="mini" onclick="kqSave(this)">率を保存</button> <small></small><div class="meta" style="margin-top:10px">まとめて足す:</div><div class="meta">「会社名 ÷0.9」「会社名 ×0.95」の形で、1行に1社ずつ貼って「取り込む」を押します(÷ = 上乗せ / × = 引く)。率は、このパソコンの中だけに保存されます。</div><textarea id="kqimp" style="width:100%;max-width:520px;height:110px" placeholder="A社 ÷0.9&#10;B社 ×0.95"></textarea><br><button class="go" onclick="kqImport(this)">取り込む</button> <small></small></details>`;
  return h}
+function kqDraw(){if(MODE==='kq'){$('kqpanel').innerHTML=kqHtml()}}
 async function kqImport(b){const add=[];for(const ln of document.getElementById('kqimp').value.split('\n')){const m=ln.trim().match(/^(.+?)\s*([÷➗\/×✖xX*])\uFE0F?\s*(0?\.\d+|1(?:\.0+)?)\s*$/);if(m)add.push({name:m[1].trim(),op:'÷➗/'.includes(m[2])?'div':'mul',rate:parseFloat(m[3])})}
  if(!add.length){b.nextElementSibling.textContent='⚠ 読める行がありません(「会社名 ÷0.9」の形で入れてください)';return}
- const cur=(KQR||[]).filter(r=>!add.some(a=>a.name===r.name));try{const r=await api('/api/kqrates',{method:'POST',body:JSON.stringify({rates:cur.concat(add)})});KQR=r.rates;if(!KQS&&KQR[0])KQS=KQR[0].name;b.nextElementSibling.textContent='✅ '+add.length+'社を取り込みました';setTimeout(nrDraw,700)}catch(e){b.nextElementSibling.textContent='⚠ 保存できませんでした'}}
+ const cur=(KQR||[]).filter(r=>!add.some(a=>a.name===r.name));try{const r=await api('/api/kqrates',{method:'POST',body:JSON.stringify({rates:cur.concat(add)})});KQR=r.rates;if(!KQS&&KQR[0])KQS=KQR[0].name;b.nextElementSibling.textContent='✅ '+add.length+'社を取り込みました';setTimeout(kqDraw,700)}catch(e){b.nextElementSibling.textContent='⚠ 保存できませんでした'}}
 async function kqSave(b){const rates=[...document.querySelectorAll('#kqtab tr')].slice(1).map(tr=>{const i=tr.querySelectorAll('input'),sl=tr.querySelector('select');return {name:i[0].value.trim(),op:sl.value,rate:parseFloat(i[1].value)}}).filter(r=>r.name&&r.rate>0);
- try{const r=await api('/api/kqrates',{method:'POST',body:JSON.stringify({rates})});KQR=r.rates;b.nextElementSibling.textContent='✅ 保存しました('+KQR.length+'社)';setTimeout(nrDraw,700)}catch(e){b.nextElementSibling.textContent='⚠ 保存できませんでした'}}
+ try{const r=await api('/api/kqrates',{method:'POST',body:JSON.stringify({rates})});KQR=r.rates;b.nextElementSibling.textContent='✅ 保存しました('+KQR.length+'社)';setTimeout(kqDraw,700)}catch(e){b.nextElementSibling.textContent='⚠ 保存できませんでした'}}
 function nrDraw(){
  const R=NRR;if(!R)return;let h='';window.SHCSV=[['区分','受注No','客先注番','得意先','型式','個数','仕入先','お客様の希望日','販売管理の回答','仕入先の回答','仕入先の型式','気をつける点','回答のファイル']];
  const LAB={NEW:'新しく回答が来た',CHANGED:'回答が変わった',NOANS:'回答なし',SAME:'回答ずみ(同じ)',HAVE:'回答ずみ'};
@@ -379,7 +387,7 @@ function nrDraw(){
   const dd=iso=>iso?Math.round((Date.parse(iso)-Date.parse(s.today))/864e5):null;
   const soon=G.no.filter(r=>r.want&&dd(r.want)<=NRD).sort((a,b)=>a.want.localeCompare(b.want)),kyoM=(s.kyo||[]).filter(x=>x.mine),kyoU=(s.kyo||[]).filter(x=>!x.mine&&!x.skip),kyoS=(s.kyo||[]).filter(x=>x.skip);
   const week=s.rows.filter(r=>{const e=(r.a&&r.a.ans)||r.ans;const n=dd(e);return e&&n!==null&&n>=0&&n<=7}).sort((a,b)=>(((a.a||{}).ans)||a.ans).localeCompare(((b.a||{}).ans)||b.ans));
-  h+=`<div class="fbar">${B('today','📌 今日やること',kyoM.length+kyoU.length+soon.length,'c-ng')}${B('push','📣 仕入先へ催促',soon.length,'c-rv')}${B('kyo','📠 京セラ(見積依頼・督促)',(s.kyo||[]).length,kyoM.length?'c-rv':'c-np')}${B('mail','📧 メールを読む',NRM&&NRM.ok?NRM.items.length:'','c-np')}${B('calc','🧮 見積の計算(京セラ)','','c-np')}</div>`;
+  h+=`<div class="fbar">${B('today','📌 今日やること',kyoM.length+kyoU.length+soon.length,'c-ng')}${B('push','📣 仕入先へ催促',soon.length,'c-rv')}${B('kyo','📠 京セラからの督促',(s.kyo||[]).length,kyoM.length?'c-rv':'c-np')}${B('mail','📧 メールを読む',NRM&&NRM.ok?NRM.items.length:'','c-np')}</div>`;
   h+=`<div class="fbar">${B('new','🆕 販売管理に入れる',G.new.filter(r=>!dn(r)).length,'c-ok')}${B('upd','🔴 前回から変わった',G.upd.filter(r=>!dn(r)).length,'c-ng')}${B('no','❓ まだ回答なし',G.no.filter(r=>!dn(r)).length,'c-rv')}${B('late','⏰ 間に合わない',G.late.length,'')}${B('gone','📦 なくなった(売上済み)',goneN,'c-np')}${B('sup','🏢 仕入先ごと',(s.sups||[]).length,(s.sups||[]).some(x=>x.dropped.length||x.gens.some(g=>g.tie))?'c-rv':'c-np')}${B('file',(fwarn?'⚠':'📄')+' ファイルの読み取り',s.files.length,fwarn?'c-rv':'c-np')}</div>`;
   v.warnings.forEach(w=>h+=`<div class="warn">⚠ ${esc(w)}</div>`);
   if(s.files.some(f=>f.name_was)&&NRV!=='file'&&!q)h+=`<div class="warn">⚠ いつもと違う会社の中身のファイルがあります →「ファイルの読み取り」を押してください</div>`;
@@ -401,7 +409,6 @@ function nrDraw(){
   else if(NRV==='kyo'){h+=`<div class="meta">京セラの<b>見積依頼の一覧(Web-EDI の画面のスクショ・写真、または「TSV出力」のファイル)</b>と、<b>督促(見積回答遅延一覧のFAX・PDF)</b>を「京セラ(見積依頼・督促)」の枠に入れると、京セラの番号で、受注の一覧(客先注番)を引きます。<b>一覧にあれば、自分の担当分</b>です。一覧に無いものは、担当外か、販売管理への入力もれです。<b>担当外なら「私のじゃない」を押すと覚えて</b>、次からは下にまとめます。番号は、FAXから読み取っています(読み違いがあり得ます)。</div>`;
    h+=(s.kyo||[]).length?nrKyo(kyoM.concat(kyoU))+(kyoS.length?`<details><summary>担当外として覚えたもの(${kyoS.length}件)</summary>${nrKyo(kyoS)}</details>`:''):'<div class="meta">まだ、督促のファイルが入っていません</div>';
    (s.kfiles||[]).forEach(f=>{h+=`<div class="meta">📄 ${esc(f.file)}: 京セラの番号 ${f.n}件 ${f.notes.map(esc).join(' / ')}</div>`})}
-  else if(NRV==='calc'){h+=kqHtml()}
   else if(NRV==='new')h+=`<div class="meta">${tog}日付を押すとコピーできます。販売管理に入れたら「確認した」→ ここから消えます。</div>`+T(vis(G.new));
   else if(NRV==='upd')h+=`<div class="meta">${tog}前回の照合から、仕入先の回答が変わった・新しく来たものです。見たら「確認した」→ ここから消えます。</div>`+T(vis(G.upd));
   else if(NRV==='no'){const by={};vis(G.no).forEach(r=>(by[r.sup||'(仕入先なし)']=by[r.sup||'(仕入先なし)']||[]).push(r));
@@ -770,12 +777,13 @@ $('save').onclick=async()=>{const css=document.querySelector('style').textConten
 async function health(n){try{const h=await api('/api/health');if(h.state==='checking'&&n<20){setTimeout(()=>health(n+1),1500);return}if(h.state==='done'&&!h.ok){const bad=[!h.rapid?'RapidOCR':'',!h.tess?'Tesseract':''].filter(x=>x).join('・');$('hl').hidden=false;$('hl').textContent='⚠ 画像(スキャン)を読み取る部品が、このパソコンで動いていません('+bad+')。文字入りのPDFとExcelは使えますが、画像・スキャンの書類は、全部「要確認」になります。'+(h.msg?' 詳細: '+h.msg:'')}}catch(e){}}
 function setMode(m){
  MODE=m;ROLES=MODES[m].roles;
- $('tab-qo').classList.toggle('on',m==='qo');$('tab-qq').classList.toggle('on',m==='qq');$('tab-ks').classList.toggle('on',m==='ks');$('tab-sh').classList.toggle('on',m==='sh');$('tab-nr').classList.toggle('on',m==='nr');$('tab-ir').classList.toggle('on',m==='ir');
+ $('tab-qo').classList.toggle('on',m==='qo');$('tab-qq').classList.toggle('on',m==='qq');$('tab-ks').classList.toggle('on',m==='ks');$('tab-sh').classList.toggle('on',m==='sh');$('tab-nr').classList.toggle('on',m==='nr');$('tab-ir').classList.toggle('on',m==='ir');$('tab-kq').classList.toggle('on',m==='kq');document.body.classList.toggle('kqmode',m==='kq');$('kqpanel').hidden=m!=='kq';
  $('ttl').textContent=MODES[m].title;$('note-qo').hidden=m!=='qo';$('note-qq').hidden=m!=='qq';$('note-ks').hidden=m!=='ks';$('note-sh').hidden=m!=='sh';$('note-nr').hidden=m!=='nr';$('note-ir').hidden=m!=='ir';$('qtyrow').hidden=true;$('criteria').hidden=m==='ir';$('note-ir').hidden=true;document.body.classList.toggle('irmode',m==='ir');try{localStorage.setItem('mc_tab',m)}catch(e){}
  $('out').innerHTML='';$('save').style.display=$('savex').style.display='none';$('vw').hidden=true;ITEMS=[];
  try{history.replaceState(null,'','#'+m)}catch(e){}
+ if(m==='kq'){kqDraw();return}
  refresh().then(()=>{if(!ST)return;if(ST.job.status==='running')poll();else if(ST.job.status==='done'&&ST.job.mode===MODE)showResult()});
 }
-$('tab-qo').onclick=()=>setMode('qo');$('tab-qq').onclick=()=>setMode('qq');$('tab-ks').onclick=()=>setMode('ks');$('tab-sh').onclick=()=>setMode('sh');$('tab-nr').onclick=()=>setMode('nr');$('tab-ir').onclick=()=>setMode('ir');
-setMode((()=>{const T=['qo','qq','ks','sh','nr','ir'];const h=location.hash.slice(1);if(T.includes(h))return h;let l='';try{l=localStorage.getItem('mc_tab')||''}catch(e){}return T.includes(l)?l:'qo'})());health(0);
+$('tab-qo').onclick=()=>setMode('qo');$('tab-qq').onclick=()=>setMode('qq');$('tab-ks').onclick=()=>setMode('ks');$('tab-sh').onclick=()=>setMode('sh');$('tab-nr').onclick=()=>setMode('nr');$('tab-ir').onclick=()=>setMode('ir');$('tab-kq').onclick=()=>setMode('kq');
+setMode((()=>{const T=['qo','qq','kq','ks','sh','nr','ir'];const h=location.hash.slice(1);if(T.includes(h))return h;let l='';try{l=localStorage.getItem('mc_tab')||''}catch(e){}return T.includes(l)?l:'qo'})());health(0);
 </script></body></html>
