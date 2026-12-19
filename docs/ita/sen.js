@@ -22,6 +22,7 @@ let R = null;                   // 読み取りの結果
 let SEL = -1;                   // 選んだ入り方
 let CAL = null;                 // 目盛り合わせの途中: [{price,y}]
 let busy = false;
+let GEN = 0;                    // 写真を入れ替えるたびに増やす(古い読み取り結果を、新しい写真に描かないため)
 
 // ---------------------------------------------------------------- 画像を、Claude がそのまま読む大きさにそろえる(座標がずれないように)
 // https://platform.claude.com/docs/en/build-with-claude/vision-coordinates (Claude 4.7 以降: 長辺 2576px・4784 視覚トークン)
@@ -43,7 +44,7 @@ async function loadImage(file) {
     const im = await new Promise((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ng(new Error('画像を開けませんでした')); i.src = url; });
     const [w, h] = resizedSize(im.naturalWidth, im.naturalHeight);
     const c = document.createElement('canvas'); c.width = w; c.height = h;
-    c.getContext('2d').drawImage(im, 0, 0, w, h);
+    const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h);   // 透けた画像は白い背景に
     const b64 = c.toDataURL('image/jpeg', 0.92).split(',')[1];
     return { canvas: c, w, h, b64, type: 'image/jpeg', name: file.name };
   } finally { URL.revokeObjectURL(url); }
@@ -195,7 +196,7 @@ function refreshUI() {
   const hasKey = !!key();
   $('prep').hidden = hasKey;
   $('s1').classList.toggle('dim', !hasKey); $('s2').classList.toggle('dim', !hasKey);
-  $('f1').disabled = !hasKey;
+  $('f1').disabled = !hasKey || busy; $('f2').disabled = !hasKey || busy;
   const ready = hasKey && IMG1 && !busy;
   $('run').disabled = !ready;
   $('runwhy').textContent = busy ? '' : !hasKey ? '↑ 準備が終わると使えます' : !IMG1 ? '↑ 先に①で写真を入れてください' : '';
@@ -213,7 +214,8 @@ async function pick(n) {
   const f = $('f' + n).files[0]; if (!f) return;
   try {
     const im = await loadImage(f);
-    if (n === 1) { IMG1 = im; R = null; $('s3').hidden = true; } else IMG2 = im;
+    GEN++; CAL = null; $('calmsg').textContent = '';
+    if (n === 1) { IMG1 = im; R = null; SEL = -1; $('s3').hidden = true; $('calib').disabled = true; } else IMG2 = im;
     $('d' + n).classList.add('has'); $('l' + n).textContent = '✓ ' + f.name + '(押すと入れ替えます)';
   } catch (e) { $('runmsg').textContent = '⚠ ' + e.message; }
   refreshUI();
@@ -223,13 +225,19 @@ $('f1').onchange = () => pick(1); $('f2').onchange = () => pick(2);
 $('run').onclick = async () => {
   if (busy || !IMG1 || !key()) return;
   busy = true; refreshUI(); $('runmsg').innerHTML = '<span class="spin"></span>読み取り中です(30秒〜1分ほど)…';
-  try { R = await ask(); $('runmsg').textContent = ''; showResult(); $('s3').scrollIntoView({ behavior: 'smooth' }); }
+  const gen = GEN;
+  try {
+    const r = await ask();
+    if (gen !== GEN) { $('runmsg').textContent = '写真が入れ替わったので、前の読み取り結果は捨てました。もう一度「線を引く」を押してください'; return; }
+    R = r; $('runmsg').textContent = ''; showResult(); $('s3').scrollIntoView({ behavior: 'smooth' });
+  }
   catch (e) {
     const s = e && e.status;
     $('runmsg').textContent = s === 401 ? '⚠ キーが使えません。⚙ 管理でキーを消して、入れ直してください'
       : s === 429 ? '⚠ 混み合っているか、利用の上限に達しました。少し待ってから押してください'
       : s === 400 && /credit|balance/i.test(String(e.message)) ? '⚠ Anthropic の残高が足りません。松田さんに知らせてください'
-      : '⚠ ' + (e && e.message && !s ? e.message : '読み取りに失敗しました。通信を確かめて、もう一度押してください');
+      : (e && e.message && !s && /[ぁ-んァ-ン一-龥]/.test(e.message)) ? '⚠ ' + e.message
+      : '⚠ 読み取りに失敗しました。通信を確かめて、もう一度押してください';
   }
   finally { busy = false; refreshUI(); }
 };
