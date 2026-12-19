@@ -142,7 +142,7 @@ function draw() {
   const Y = fitAxis(R.axis);
   if (!Y) { $('next').textContent = '目盛りを読み取れなかったので、線を描けません。下の「⚙ 管理 → 目盛りを合わせ直す」で、目盛りを2か所押してください。'; return; }
   const x0 = R.plot ? Math.max(0, Math.min(IMG1.w, R.plot.x_left)) : 0, x1 = R.plot ? Math.max(x0 + 10, Math.min(IMG1.w, R.plot.x_right)) : IMG1.w;
-  const fs = Math.max(12, Math.round(IMG1.w / 55)), lw = Math.max(2, Math.round(IMG1.w / 400));
+  const fs = Math.max(12, Math.round(IMG1.w / 60)), lw = Math.max(1, Math.round(IMG1.w / 800));   // 細い線・文字は左端(右端=いまの値段を隠さない)
   g.font = `bold ${fs}px sans-serif`; g.textBaseline = 'bottom';
   const label = (txt, x, y, col, align) => {
     g.textAlign = align; const w = g.measureText(txt).width, pad = 4, bx = align === 'right' ? x - w - pad : x - pad;
@@ -150,16 +150,16 @@ function draw() {
   };
   for (const l of R.lines) {
     const y = Y(l.price); if (!(y > -50 && y < IMG1.h + 50)) continue;
-    g.strokeStyle = COL[l.role]; g.lineWidth = lw * 1.5; g.setLineDash([]);
+    g.strokeStyle = COL[l.role]; g.globalAlpha = 0.8; g.lineWidth = lw; g.setLineDash([]);
     g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
-    label(`${f3(l.price)} ${l.role}(${l.touches}回)`, x1 - 4, y - 3, COL[l.role], 'right');
+    g.globalAlpha = 1; label(`${f3(l.price)}(${l.touches}回)`, x0 + 6, y - 3, COL[l.role], 'left');
   }
   const p = R.plans[SEL];
   if (p) {
-    const xs = x0 + (x1 - x0) * 0.55;
+    const xs = x0 + (x1 - x0) * 0.42, xe = x0 + (x1 - x0) * 0.82;   // 入る・損切り・利確は真ん中あたりに(右端は空ける)
     for (const [v, col, name] of [[p.entry, '#ffffff', '入る'], [p.stop, '#ff5a5a', '損切り'], [p.take, '#6dff95', '利確']]) {
       const y = Y(v); g.strokeStyle = col; g.lineWidth = lw; g.setLineDash([lw * 4, lw * 3]);
-      g.beginPath(); g.moveTo(xs, y); g.lineTo(x1, y); g.stroke();
+      g.beginPath(); g.moveTo(xs, y); g.lineTo(xe, y); g.stroke();
       label(`${name} ${f3(v)}`, xs + 6, y - 3, col, 'left');
     }
     g.setLineDash([]);
