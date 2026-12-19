@@ -16,7 +16,7 @@ body{display:flex;flex-direction:column;height:100dvh}
 iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:var(--bg)}iframe.on{display:block}
 #ld{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--mu);font-size:14px}
 </style></head><body>
-<div id="tabs" role="tablist"><button id="t-ladder" role="tab">板ラダー</button><button id="t-radar" role="tab">指値の集まり</button><a id="t-long" href="long.html">長期チャート</a><a id="t-ea" href="ea.html">EAの合図</a><span id="note">見るだけの画面(注文はできません)<br>売買の助言ではありません ・ <span id="ver"></span></span></div>
+<div id="tabs" role="tablist"><button id="t-ladder" role="tab">板ラダー</button><button id="t-radar" role="tab">指値の集まり</button><a id="t-long" href="long.html">長期チャート</a><a id="t-ea" href="ea.html">EAの合図</a><a id="t-sen" href="sen.html">線の札</a><span id="note">見るだけの画面(注文はできません)<br>売買の助言ではありません ・ <span id="ver"></span></span></div>
 <div id="wrap"><iframe id="f-ladder" title="板ラダー"></iframe><iframe id="f-radar" title="指値の集まり"></iframe></div>
 <script>
 // 2つの画面(板ラダー / 指値の集まりレーダー)を、タブで切り替える。

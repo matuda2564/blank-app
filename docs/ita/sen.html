@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://api.anthropic.com; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>線の札(ドル円)</title><link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#0b1020;--card:#121a33;--ln:#26325a;--tx:#dfe6f5;--mu:#8ea0c8;--pri:#2f6fed;--ok:#3ccf7a;--ng:#ff6b6b;--warn:#ffb84d}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font-family:'Noto Sans CJK JP','Noto Sans JP','Hiragino Sans',sans-serif;font-size:16px;line-height:1.6}
+main{max-width:920px;margin:0 auto;padding:12px 16px 60px}
+h1{font-size:20px;margin:6px 0 2px}.sub{color:var(--mu);font-size:13px;margin:0 0 10px}
+.top a{color:var(--mu);font-size:13px}
+.step{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:12px 14px;margin:12px 0}
+.step h2{font-size:17px;margin:0 0 6px}.step.dim{opacity:.45}
+.why{color:var(--warn);font-size:14px;margin:6px 0 0}
+.meta{color:var(--mu);font-size:13px}
+button{font:inherit;border-radius:10px;border:1px solid var(--ln);background:#1a2342;color:var(--tx);padding:10px 16px;cursor:pointer}
+button.go{background:var(--pri);border-color:var(--pri);color:#fff;font-size:17px;font-weight:700;padding:12px 22px;min-height:48px}
+button:disabled{opacity:.45;cursor:default}
+input[type=password],input[type=text]{font:inherit;width:100%;max-width:520px;padding:10px;border-radius:8px;border:1px solid var(--ln);background:#0e1530;color:var(--tx)}
+.drop{display:block;border:2px dashed var(--ln);border-radius:12px;padding:16px;text-align:center;color:var(--mu);cursor:pointer;margin:6px 0}
+.drop.has{border-color:var(--ok);color:var(--tx)}
+.drop input{display:none}
+#outwrap{position:relative;margin-top:8px;overflow:auto;border-radius:8px}#outwrap.big #out{width:220%;max-width:none}
+#out{width:100%;height:auto;border-radius:8px;display:block}
+.card{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin:8px 0;background:#0e1530;cursor:pointer}
+.card.sel{border-color:#fff}
+.buy{color:#4fd1ff}.sell{color:#ffb84d}.ret{color:#7dffa0}
+.bias{font-size:18px;font-weight:700;margin:4px 0}
+.err{background:#3a1520;border:1px solid #803040;color:#ffd0d8;border-radius:10px;padding:10px 12px;margin:8px 0}
+details.mng{margin:16px 0;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:8px 14px}
+details.mng summary{cursor:pointer;color:var(--mu)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:s 1s linear infinite;vertical-align:-2px;margin-right:6px}@keyframes s{to{transform:rotate(360deg)}}
+</style></head><body><main>
+<div class="top"><a href="index.html">← 板ラダーへ戻る</a></div>
+<h1>線の札(ドル円)</h1>
+<p class="sub">チャートの写真を入れると、何度も跳ね返った<b>線</b>と、そこで入る場合の<b>入る値段・損切り・利確</b>(リスクリワード1.2)、<b>向きの一言</b>を返します。練習用の道具で、売買の助言ではありません。入るかどうかは、自分で決めてください。</p>
+
+<section class="step" id="prep" hidden>
+<h2>準備(最初の1回だけ): Claude の API キーを入れる</h2>
+<div class="meta">写真の読み取りに Claude を使います。キーは<b>この端末の中だけ</b>に保存し、Anthropic(api.anthropic.com)にだけ送ります。キーは松田さんからもらってください。</div>
+<input type="password" id="key" placeholder="sk-ant-… をここに貼る" autocomplete="off">
+<div style="margin-top:8px"><button class="go" id="savekey">キーを保存する</button> <span class="meta" id="keymsg"></span></div>
+</section>
+
+<section class="step" id="s1">
+<h2>① チャートの写真を入れる</h2>
+<label class="drop" id="d1"><input type="file" id="f1" accept="image/*"><span id="l1">ここを押して、<b>ドル円の1分足</b>の写真(スクショ)を選ぶ</span></label>
+<div class="meta">右側の値段の目盛りが読めるように撮ってください。</div>
+<details style="margin-top:6px"><summary class="meta">(あれば)同じ時刻の1時間足・4時間足も入れる → 向きの一言が正確になります</summary>
+<label class="drop" id="d2"><input type="file" id="f2" accept="image/*"><span id="l2">ここを押して、1時間足か4時間足の写真を選ぶ(なくてもよい)</span></label></details>
+</section>
+
+<section class="step" id="s2">
+<h2>② 線を引く</h2>
+<button class="go" id="run" disabled>線を引く</button>
+<div class="why" id="runwhy">↑ 先に①で写真を入れてください</div>
+<div class="meta" id="runmsg"></div>
+</section>
+
+<section class="step" id="s3" hidden>
+<h2>③ 結果</h2>
+<div id="next" class="meta"></div>
+<div style="margin:6px 0"><button id="zoom">画像を大きくする</button></div><div id="outwrap"><canvas id="out"></canvas></div>
+<div id="res"></div>
+</section>
+
+<details class="mng"><summary>⚙ 管理(たまに使う)</summary>
+<p class="meta"><b>線の高さが目盛りとずれているとき</b>: 下のボタンを押し、画像の中の<b>目盛りの数字を2か所</b>押して、その値段を入れてください。線を引き直します。</p>
+<button id="calib" disabled>目盛りを合わせ直す</button> <span class="meta" id="calmsg"></span>
+<p class="meta" style="margin-top:14px"><b>キーを消す</b>(この端末から消します):</p>
+<button id="delkey">キーを消す</button> <span class="meta" id="delmsg"></span>
+<p class="meta" style="margin-top:14px">1回の読み取りで、数円〜十数円ほど Anthropic の利用料がかかります。使う人ごとの上限は、Anthropic の管理画面(Console)で決めてください。</p>
+</details>
+</main>
+<script type="module" src="sen.js"></script>
+</body></html>
