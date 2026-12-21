@@ -50,7 +50,7 @@ def _ocrfix(lines, d=None):
             if nt and a < nt[-1][2] and re.fullmatch(r"\d{1,3},\d{1,2}", pv0) and re.fullmatch(r"\d{3}", t) and pv0[-1] == t[0]:
                 j = pv0 + t[1:]   # 「4,2」「200」: 重なって2度読まれた字を1つにする
                 if re.fullmatch(r"\d{1,3},\d{3}", j): nt[-1] = ((pv[0] if ps else "") + j, nt[-1][1], b); continue
-            if nt and re.fullmatch(r"\d{1,2}", t) and re.fullmatch(r"\d{1,2}", pv) and a - nt[-1][2] <= 0.8 * (b - a):
+            if nt and re.fullmatch(r"\d{1,2}", t) and re.fullmatch(r"\d{1,2}", pv) and a - nt[-1][2] <= 1.2 * max(b - a, nt[-1][2] - nt[-1][1]):
                 nt[-1] = (pv + t, nt[-1][1], b); continue   # 「4」「5」と1字ずつ割れて読まれた数字を、つなぐ
             if nt and re.fullmatch(r"[,.]?\d{3}(?:[,.]\d{3})*円?", t) and re.fullmatch(r"\d{1,3}(?:,\d{3})*[,.]?", pv0) and a - nt[-1][2] <= 1.5 * (b - a) / max(1, len(t)):
                 nt[-1] = (pv.rstrip(",.") + "," + t.lstrip(",."), nt[-1][1], b); continue   # 「18」「,000」と2つに割れて読まれた金額を、1つに戻す
@@ -304,6 +304,9 @@ def _repair1(P, targets, taxes, got, strong, cap):
         c = [x["amount"]] if x["amount"] is not None else []
         neg = x["amount"] is not None and x["amount"] < 0
         c += [(-v if neg else v) for v in sorted(g) if (g[v] or not strong) and (-v if neg else v) not in c]
+        if not strong and not neg and x.get("qty") and x.get("price"):   # 同じ行の 数量×単価(1行だけ直すときの候補。合計と合わなければ使わない)
+            qp = x["qty"] * x["price"]
+            if qp == int(qp) and int(qp) not in c: c.append(int(qp))
         c = c[:5]
         if x["name"] == "(名前なし)" and 0 not in c: c.append(0)   # 名前の無い行は、罫線やゴミの読み違いのことがある(0=無い行として扱う候補)
         cands.append(c or [None])
