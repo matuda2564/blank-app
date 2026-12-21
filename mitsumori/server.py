@@ -62,6 +62,7 @@ def slot_dir(i, role=None, mode=None):
 SKIPF = os.path.join(os.path.dirname(WORK_BASE), "mitsumori_sh_skip.json")
 
 
+KQ_LOCK = threading.Lock()
 KQF = os.path.join(os.path.dirname(WORK_BASE), "mitsumori_kq_rates.json")
 # 仕入先ごとの率は、取引先の情報なので、コードには入れない(利用者が、画面で登録する。このパソコンの中だけに保存する)
 # op=div: 京セラへの回答 = 提示額 ÷ 率・仕入 = 提示額(利益を上乗せする会社) / op=mul: 京セラへの回答 = 提示額・仕入 = 提示額 × 率(利益分を引いた額が仕入れになる会社)
@@ -501,6 +502,23 @@ class H(BaseHTTPRequestHandler):
                     try: ok = nr_match.link(slot_dir(i, mode="nr"), str(j.get("model") or "")[:200], str(j.get("no") or "")[:40]) or ok
                     except Exception: pass
                 return self._send(200, {"ok": ok})
+            if u.path == "/api/kqread":   # 見積を作る: 下請けの見積(PDF・写真・Excel)を、このパソコンの中で読んで、明細と金額を返す(書類は読んだら消す)
+                import kq_read, tempfile
+                name = safe_name(q.get("name", "file")); ext = os.path.splitext(name)[1].lower()
+                if ext not in C.EXTS: return self._send(400, {"error": unsupported_msg(ext)})
+                if not body: return self._send(400, {"error": "中身が空のファイルです"})
+                os.makedirs(WORK, exist_ok=True)
+                fd, tmp = tempfile.mkstemp(suffix=ext, dir=WORK)
+                try:
+                    with os.fdopen(fd, "wb") as f: f.write(body)
+                    with KQ_LOCK: d = C.read_doc(tmp, "見積")   # 写真の読み取りは重いので、1つずつ(後から入れた分は、前の分が終わるまで待つ)
+                    res = kq_read.extract(d, [r["name"] for r in kq_rates()])
+                    res["notes"] = [str(x).replace(tmp, name).replace(os.path.basename(tmp), name) for x in res["notes"]]   # 一時ファイルの場所を、画面に出さない
+                finally:
+                    try: os.remove(tmp)
+                    except OSError: pass
+                if not res["rows"]: return self._send(200, dict(res, ok=False, error="明細(品名・数量・金額の表)を見つけられませんでした。②に手で入れてください"))
+                return self._send(200, dict(res, ok=True))
             if u.path == "/api/kqrates":   # 京セラの見積の計算: 仕入先ごとの率を、覚える
                 j = json.loads(body.decode("utf-8") or "{}"); rows = []
                 for r in (j.get("rates") or [])[:200]:
