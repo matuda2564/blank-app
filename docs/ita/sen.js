@@ -171,7 +171,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 function showResult() {
   $('s3').hidden = false; SEL = R.plans.length ? 0 : -1;
   $('next').textContent = R.plans.length ? '次にやること: 下の入り方を押すと、画像に「入る・損切り・利確」が出ます。値段が線に来たら、自分で入るか決めてください。' : '入り方の案はありませんでした。線だけ参考にしてください。';
-  renderCards(); draw(); $('calib').disabled = false;
+  renderCards(); draw(); $('calib').disabled = false; renderNote();
 }
 
 function renderCards() {
@@ -188,14 +188,14 @@ function renderCards() {
   }
   h += '<p class="meta" style="margin-top:10px">値段は写真から読んだので、0.01円ほどずれることがあります。実際の注文画面の値段で確かめてください。練習用の目安で、売買の助言ではありません。</p>';
   $('res').innerHTML = h;
-  document.querySelectorAll('#res .card').forEach(el => el.onclick = () => { SEL = +el.dataset.i; renderCards(); draw(); });
+  document.querySelectorAll('#res .card').forEach(el => el.onclick = () => { SEL = +el.dataset.i; renderCards(); draw(); renderNote(); });
 }
 
 // ---------------------------------------------------------------- 画面の動き
 function refreshUI() {
   const hasKey = !!key();
   $('prep').hidden = hasKey;
-  $('s1').classList.toggle('dim', !hasKey); $('s2').classList.toggle('dim', !hasKey);
+  $('s1').classList.toggle('dim', !hasKey); $('s2').classList.toggle('dim', !hasKey); $('s4').classList.toggle('dim', !hasKey);
   $('f1').disabled = !hasKey || busy; $('f2').disabled = !hasKey || busy;
   const ready = hasKey && IMG1 && !busy;
   $('run').disabled = !ready;
@@ -215,7 +215,7 @@ async function pick(n) {
   try {
     const im = await loadImage(f);
     GEN++; CAL = null; $('calmsg').textContent = '';
-    if (n === 1) { IMG1 = im; R = null; SEL = -1; $('s3').hidden = true; $('calib').disabled = true; } else IMG2 = im;
+    if (n === 1) { IMG1 = im; R = null; SEL = -1; $('s3').hidden = true; $('calib').disabled = true; renderNote(); } else IMG2 = im;
     $('d' + n).classList.add('has'); $('l' + n).textContent = '✓ ' + f.name + '(押すと入れ替えます)';
   } catch (e) { $('runmsg').textContent = '⚠ ' + e.message; }
   refreshUI();
@@ -257,4 +257,84 @@ $('out').addEventListener('click', ev => {
 
 $('zoom').onclick = () => { const w = $('outwrap'); w.classList.toggle('big'); $('zoom').textContent = w.classList.contains('big') ? '画像を元の大きさに戻す' : '画像を大きくする'; };
 
+// ---------------------------------------------------------------- ④ 記録(入った・見送った → 利確・損切り・手で閉じた)
+// 端末の localStorage にだけ置く。キーとは別の場所(sen_note)。外へは送らない。
+const NOTEK = 'sen_note';
+const NOTE_MAX = 2000;
+const OUTS = { take: '利確で終わった', stop: '損切りで終わった', hand: '損切りを動かした・手で閉じた' };
+function loadNote() {
+  try {
+    const a = JSON.parse(store.get(NOTEK) || '[]');
+    const num = v => typeof v === 'number' && isFinite(v);
+    // 壊れた記録・手で書き換えた記録は、形を確かめてから使う(画面を止めない)
+    return Array.isArray(a) ? a.filter(x => x && typeof x === 'object' && num(x.t) && num(x.entry) && num(x.stop) && num(x.take) && (x.act === 'in' || x.act === 'skip'))
+      .map(x => ({ t: x.t, act: x.act, kind: String(x.kind || '').slice(0, 20), side: String(x.side || '').slice(0, 4), entry: x.entry, stop: x.stop, take: x.take,
+        bias: String(x.bias || '').slice(0, 40), out: OUTS[x.out] ? x.out : null, tc: num(x.tc) ? x.tc : null })).slice(-NOTE_MAX) : [];
+  } catch (e) { return []; }
+}
+let NOTE = loadNote();
+let NOTE_SAVED = true;
+function saveNote() { NOTE = NOTE.slice(-NOTE_MAX); NOTE_SAVED = store.set(NOTEK, JSON.stringify(NOTE)); }
+const hhmm = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const planText = n => `${esc(n.kind)}・${esc(n.side)} 入る ${f3(n.entry)} / 損切り ${f3(n.stop)} / 利確 ${f3(n.take)}`;
+function rOf(n) { return n.out === 'take' ? RR : n.out === 'stop' ? -1 : null; }
+
+function addNote(act) {
+  const p = R && R.plans[SEL];
+  if (!p) return;
+  NOTE.push({ t: Date.now(), act, kind: p.kind, side: p.side, entry: p.entry, stop: p.stop, take: p.take, bias: R.bias.side, out: null, tc: null });
+  saveNote(); renderNote();
+  $('notewhy').textContent = act === 'in' ? '✓ 「入った」を残しました。終わったら下で、どう終わったかを押してください' : '✓ 「見送った」を残しました。見送るのも立派な判断です';
+}
+
+function closeNote(t, out) {
+  const n = NOTE.find(x => x.t === t && x.act === 'in' && !x.out);
+  if (!n || !OUTS[out]) return;
+  n.out = out; n.tc = Date.now(); saveNote(); renderNote();
+}
+
+function renderNote() {
+  const p = R && R.plans[SEL];
+  $('ent').disabled = !p; $('skp').disabled = !p;
+  if (!p) $('notewhy').textContent = '↑ 先に③で入り方のカードを押してください';
+  else if (/先に③/.test($('notewhy').textContent)) $('notewhy').textContent = '';
+  const open = NOTE.filter(n => n.act === 'in' && !n.out);
+  $('noteopen').innerHTML = open.length ? '<h3 style="font-size:16px;margin:12px 0 4px">終わったら、どう終わったかを押す</h3>' + open.map(n =>
+    `<div class="trade"><div>${hhmm(n.t)} ${planText(n)}</div>` +
+    Object.keys(OUTS).map(k => `<button data-t="${n.t}" data-o="${k}">${OUTS[k]}</button>`).join('') + '</div>').join('') : '';
+  document.querySelectorAll('#noteopen button').forEach(b => b.onclick = () => closeNote(+b.dataset.t, b.dataset.o));
+  const ins = NOTE.filter(n => n.act === 'in'), done = ins.filter(n => n.out);
+  const tk = done.filter(n => n.out === 'take').length, st = done.filter(n => n.out === 'stop').length, hd = done.filter(n => n.out === 'hand').length;
+  const sumR = tk * RR - st;
+  $('notesum').innerHTML = NOTE.length ? `これまで: 入った <b>${ins.length}</b>回・見送った <b>${NOTE.length - ins.length}</b>回 / 終わった ${done.length}回のうち 利確 <b class="okc">${tk}</b>・損切り <b class="ngc">${st}</b>・手で閉じた <b>${hd}</b>` +
+    (done.length ? ` / <b>約束を守った ${Math.round((tk + st) / done.length * 100)}%</b>(利確か損切りで終わった割合)・利確と損切りの合計 <b class="${sumR >= 0 ? 'okc' : 'ngc'}">${sumR >= 0 ? '+' : ''}${sumR.toFixed(1)}R</b>(損切り1回=−1R・利確1回=+${RR}R)` : '') +
+    (NOTE_SAVED ? '' : '<div class="why">⚠ この端末は記録を保存できません(プライベート閲覧など)。画面を閉じると消えます</div>') : 'まだ記録はありません。';
+  $('notelist').innerHTML = NOTE.slice(-20).reverse().map(n => {
+    const what = n.act === 'skip' ? '見送った' : n.out ? OUTS[n.out] : '入った(まだ終わっていない)';
+    const r = rOf(n);
+    return `<div class="meta">${hhmm(n.t)} <b>${what}</b>${r === null ? '' : `(${r > 0 ? '+' : ''}${r.toFixed(1)}R)`} ${planText(n)}</div>`;
+  }).join('');
+}
+
+$('ent').onclick = () => addNote('in');
+$('skp').onclick = () => addNote('skip');
+$('noteexp').onclick = () => {
+  if (!NOTE.length) { $('expmsg').textContent = 'まだ記録がありません'; return; }
+  // 文字の先頭が = + - @ だと表計算が式として動かすので、' を付けて文字のままにする(数字はそのまま)
+  const q = v => { let x = String(v == null ? '' : v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(x)) x = "'" + x; return `"${x.replace(/"/g, '""')}"`; };
+  const iso = t => (t ? new Date(t).toISOString() : '');
+  const rows = [['入った時刻', '入った/見送った', '入り方', '向き', '入る', '損切り', '利確', '向きの一言', '終わり方', '終わった時刻', 'R']]
+    .concat(NOTE.map(n => [iso(n.t), n.act === 'in' ? '入った' : '見送った', n.kind, n.side, n.entry, n.stop, n.take, n.bias, n.out ? OUTS[n.out] : '', iso(n.tc), rOf(n) === null ? '' : rOf(n)]));
+  const blob = new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `線の札_記録_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $('expmsg').textContent = `✓ ${NOTE.length}件を書き出しました`;
+};
+$('notedel').onclick = () => {
+  if (!NOTE.length) { $('ndelmsg').textContent = 'まだ記録がありません'; return; }
+  if (!confirm(`記録 ${NOTE.length}件を全部消します。元に戻せません。よろしいですか?`)) return;
+  NOTE = []; store.del(NOTEK); NOTE_SAVED = true; renderNote(); $('ndelmsg').textContent = '消しました';
+};
+
 refreshUI();
+renderNote();
