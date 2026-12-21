@@ -24,6 +24,8 @@ input[type=password],input[type=text]{font:inherit;width:100%;max-width:520px;pa
 #out{width:100%;height:auto;border-radius:8px;display:block}
 .card{border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin:8px 0;background:#0e1530;cursor:pointer}
 .card.sel{border-color:#fff}
+.trade{border:1px solid var(--ln);border-radius:10px;padding:8px 12px;margin:8px 0;background:#0e1530}.trade button{margin:4px 6px 0 0;padding:8px 12px}
+.okc{color:var(--ok)}.ngc{color:var(--ng)}
 .buy{color:#4fd1ff}.sell{color:#ffb84d}.ret{color:#7dffa0}
 .bias{font-size:18px;font-weight:700;margin:4px 0}
 .err{background:#3a1520;border:1px solid #803040;color:#ffd0d8;border-radius:10px;padding:10px 12px;margin:8px 0}
@@ -64,13 +66,28 @@ details.mng summary{cursor:pointer;color:var(--mu)}
 <div id="res"></div>
 </section>
 
+<section class="step" id="s4">
+<h2>④ 記録をつける(入った・見送った)</h2>
+<div class="meta">③の結果で選んだ入り方について、<b>入ったか・見送ったか</b>を押してください。入ったものは、終わったら下の一覧で<b>どう終わったか</b>を押します。記録は<b>この端末の中だけ</b>に残ります。</div>
+<div id="notesel" style="margin-top:6px"></div>
+<div style="margin-top:8px"><button class="go" id="ent">入った</button> <button class="go" id="skp" style="background:#1a2342;border-color:var(--ln)">見送った</button></div>
+<div class="why" id="notewhy"></div>
+<div id="noteopen"></div>
+<div id="notesum" class="meta" style="margin-top:10px"></div>
+<details style="margin-top:6px"><summary class="meta">これまでの記録を見る(新しい順に20件)</summary><div id="notelist"></div></details>
+</section>
+
 <details class="mng"><summary>⚙ 管理(たまに使う)</summary>
 <p class="meta"><b>線の高さが目盛りとずれているとき</b>: 下のボタンを押し、画像の中の<b>目盛りの数字を2か所</b>押して、その値段を入れてください。線を引き直します。</p>
 <button id="calib" disabled>目盛りを合わせ直す</button> <span class="meta" id="calmsg"></span>
+<p class="meta" style="margin-top:14px"><b>記録を書き出す</b>(表計算で開けるファイルにします。松田さんに見せるときに使います):</p>
+<button id="noteexp">記録を書き出す</button> <span class="meta" id="expmsg"></span>
+<p class="meta" style="margin-top:14px"><b>記録を全部消す</b>(元に戻せません。先に書き出してください):</p>
+<button id="notedel">記録を全部消す</button> <span class="meta" id="ndelmsg"></span>
 <p class="meta" style="margin-top:14px"><b>キーを消す</b>(この端末から消します):</p>
 <button id="delkey">キーを消す</button> <span class="meta" id="delmsg"></span>
 <p class="meta" style="margin-top:14px">1回の読み取りで、数円〜十数円ほど Anthropic の利用料がかかります。使う人ごとの上限は、Anthropic の管理画面(Console)で決めてください。</p>
 </details>
 </main>
-<script type="module" src="sen.js"></script>
+<script type="module" src="sen.js?v=55"></script>
 </body></html>
