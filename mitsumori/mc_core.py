@@ -77,6 +77,33 @@ def tess_osd(im):
         return None
 
 
+def fine_skew(im):
+    """写真・スキャンの、小さな傾き(±6度まで)を測る。戻り: PILで回す角度(反時計回り・度)。0なら直さない。
+    文字の行が水平になる角度で、行ごとの黒さの段差が一番はっきりする(投影の方法)"""
+    import numpy as np
+    g = im.convert("L"); w = 900
+    if g.width > w: g = g.resize((w, max(1, int(g.height * w / g.width))))
+    a = np.array(g); g = Image.fromarray(((a < min(160, a.mean() - 20)) * 255).astype("uint8"))
+    def score(ang):
+        r = np.array(g.rotate(ang, resample=Image.BILINEAR, fillcolor=0), dtype=float).sum(axis=1)
+        return float(((r[1:] - r[:-1]) ** 2).sum())
+    best = max((score(x / 4), x / 4) for x in range(-24, 25))
+    best = max((score(best[1] + x / 20), best[1] + x / 20) for x in range(-5, 6))
+    base = score(0.0)
+    return round(best[1], 2) if abs(best[1]) >= 0.3 and best[0] > base * 1.05 else 0.0
+
+
+def deskew(d, im):
+    if not getattr(d, "fine", False): return im
+    if im.width < 1600:   # 小さい写真は、文字が潰れて読めない。2倍まで大きくしてから読む
+        r = min(2.0, 1600 / im.width); im = im.resize((int(im.width * r), int(im.height * r)), Image.LANCZOS)
+    try: ang = fine_skew(im)
+    except Exception as e: log(f"傾きの測定に失敗: {type(e).__name__}: {e}"); return im
+    if not ang: return im
+    if not any("少し傾いていた" in n for n in d.notes): d.notes.append(f"画像が、少し傾いていた({ang:+.1f}度)ので、まっすぐに直して読みました")
+    return im.rotate(ang, resample=Image.BICUBIC, expand=True, fillcolor=(255, 255, 255))
+
+
 def best_rotation(im):
     """スキャン・FAXの向きを、判定する。戻り: (PILで反時計回りに回す角度 0/90/180/270, 参考情報)。
     Tesseractの向き判定を使う。回した結果を、もう一度、判定して、直ったことを確かめる(回す向きを、取り違えないため)"""
@@ -538,9 +565,10 @@ def merge_readers(readers):
     return out
 
 
-def read_doc(path, role, cancel=None):
+def read_doc(path, role, cancel=None, fine=False):
+    """fine: 写真の小さな傾き(±6度)も直す(見積を作るタブで使う。ほかのタブの読み方は変えない)"""
     t0 = time.time()
-    d = Doc(path, role)
+    d = Doc(path, role); d.fine = fine
     cancel = cancel or (lambda: False)
     ext = os.path.splitext(path)[1].lower()
     # メモリが足りないときは、少し待つ。それでも足りなければ、落ちずに「読めなかった」と出す
@@ -587,6 +615,7 @@ def read_doc(path, role, cancel=None):
                             d.rot, sc_ = best_rotation(im)
                             if d.rot: d.notes.append(f"画像が、{d.rot}度、傾いていたので、向きを直して読みました"); log(f"向きを補正: {d.name} {d.rot}度 {sc_}")
                         if d.rot: im = im.rotate(d.rot, expand=True)
+                        im = deskew(d, im)
                         d.kind = "スキャンPDF" if scanned else "画像PDF"
                         d.src = "ocr"
                         extra = None
@@ -614,6 +643,7 @@ def read_doc(path, role, cancel=None):
             d.rot, sc_ = best_rotation(im)
             if d.rot:
                 im = im.rotate(d.rot, expand=True); d.notes.append(f"画像が、{d.rot}度、傾いていたので、向きを直して読みました"); log(f"向きを補正: {d.name} {d.rot}度 {sc_}")
+            im = deskew(d, im)
             d.kind = "画像"; d.src = "ocr"
             scan_ocr(d, im, 0, None)
             d.pages = [(PageImg(im), 1.0)]
