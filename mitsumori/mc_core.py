@@ -859,10 +859,12 @@ def _hdr_cols(toks):
     return cols
 
 
-def item_rows(lines):
+def item_rows(lines, end_words=None, loose=False):
     """明細行を作る(見積⇔発注用)。型式は『型式・品名の列(数量より左)』から、型番らしい文字列を拾い、
     数量・単価・金額は、見出しの列の位置に合う数字を読む。型番が、数字の行の上や下の行に、書いてある書類も多いので、
-    型番は『いちばん近い数字の行』に付ける(同じ距離なら、下の行)。戻り: (行のリスト, 見出しを見つけたか)"""
+    型番は『いちばん近い数字の行』に付ける(同じ距離なら、下の行)。戻り: (行のリスト, 見出しを見つけたか)
+    end_words: 表の終わりとみなす語(省略で _END_WORDS)。loose: 数量・単価・金額のどれか1つだけの行も、明細にする(見積を作るタブ用。金額の無い行を、隣の行に混ぜずに残す)"""
+    ends = _END_WORDS if end_words is None else end_words
     rows, found_any = [], False
     for pg in sorted({L.get("page", 0) for L in lines}):
         pl = [L for L in lines if L.get("page", 0) == pg]
@@ -881,7 +883,7 @@ def item_rows(lines):
             tk = pl[j].get("toks") or []
             lead = [t for t, a, b in tk if (a + b) / 2 < qx] or [t for t, _, _ in tk[:1]]
             nt = "".join(VARIANT.get(ch, ch) for ch in norm(" ".join(lead) if tk else pl[j]["text"]))
-            if _has_any(nt, _END_WORDS) and not _has_any(nt, HDR["model"] + HDR["name"]): end = j; break
+            if _has_any(nt, ends) and not _has_any(nt, HDR["model"] + HDR["name"]): end = j; break
         body = pl[hi + 1:end]
         nums = []   # 数字の行: {line, qty, price, amount, unit}
         for L in body:
@@ -900,7 +902,7 @@ def item_rows(lines):
                 if abs(cols[key] - c) > 70: continue
                 if key not in vals: vals[key] = v
                 if u and "unit" not in vals: vals["unit"] = u
-            if sum(1 for k in ("qty", "price", "amount") if k in vals) >= 2 or ("qty" in vals and "amount" in vals):
+            if sum(1 for k in ("qty", "price", "amount") if k in vals) >= (1 if loose else 2) or ("qty" in vals and "amount" in vals):
                 nums.append((L, vals))
         if not nums: continue
         # 数字の行ごとに、1つの明細行にする。数字の行ではない行(品名・型番だけの行)は、いちばん近い数字の行に付ける
