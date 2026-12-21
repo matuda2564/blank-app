@@ -46,9 +46,13 @@ def _ocrfix(lines, d=None):
                 t = sg + u
             elif sg: t = sg + u
             pv = unicodedata.normalize("NFKC", nt[-1][0]).strip() if nt else ""
+            ps = re.match(r"^[-−－▲△]", pv); pv0 = pv[1:] if ps else pv
+            if nt and a < nt[-1][2] and re.fullmatch(r"\d{1,3},\d{1,2}", pv0) and re.fullmatch(r"\d{3}", t) and pv0[-1] == t[0]:
+                j = pv0 + t[1:]   # 「4,2」「200」: 重なって2度読まれた字を1つにする
+                if re.fullmatch(r"\d{1,3},\d{3}", j): nt[-1] = ((pv[0] if ps else "") + j, nt[-1][1], b); continue
             if nt and re.fullmatch(r"\d{1,2}", t) and re.fullmatch(r"\d{1,2}", pv) and a - nt[-1][2] <= 0.8 * (b - a):
                 nt[-1] = (pv + t, nt[-1][1], b); continue   # 「4」「5」と1字ずつ割れて読まれた数字を、つなぐ
-            if nt and re.fullmatch(r"[,.]?\d{3}(?:[,.]\d{3})*円?", t) and re.fullmatch(r"\d{1,3}(?:,\d{3})*[,.]?", pv) and a - nt[-1][2] <= 1.5 * (b - a) / max(1, len(t)):
+            if nt and re.fullmatch(r"[,.]?\d{3}(?:[,.]\d{3})*円?", t) and re.fullmatch(r"\d{1,3}(?:,\d{3})*[,.]?", pv0) and a - nt[-1][2] <= 1.5 * (b - a) / max(1, len(t)):
                 nt[-1] = (pv.rstrip(",.") + "," + t.lstrip(",."), nt[-1][1], b); continue   # 「18」「,000」と2つに割れて読まれた金額を、1つに戻す
             nt.append((t, a, b))
         out.append(dict(L, toks=nt, text=L["text"].translate(_ZH).translate(_ZH2), **{k: L[k] * f for k in ("x0", "x1", "y0", "y1") if k in L}))
@@ -124,9 +128,11 @@ def _relabel(lines):
             have_q = "数量" in t or "個数" in t
             have_n = any(w in t for w in C.HDR["name"] + C.HDR["model"])
             nt = []
+            have_p = "単価" in t
             for x, a, b in tk:
                 n = C.norm(x)
-                if not have_q and n in _QTYW: x = "数量"; have_q = True
+                if not have_p and n in ("単", "価", "単値", "単偭") and ("金額" in t): x = "単価"; have_p = True   # 写真で「単価」が「単」だけに読まれた
+                elif not have_q and n in _QTYW: x = "数量"; have_q = True
                 elif not have_n and n in _NAMEW: x = "品名"; have_n = True
                 nt.append((x, a, b))
             if nt != tk: L = dict(L, toks=nt, text=" ".join(x for x, _, _ in nt))
