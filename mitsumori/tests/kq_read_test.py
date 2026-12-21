@@ -135,3 +135,87 @@ r = kq_read.extract(C.read_doc(p, "見積"), ["甲メンテナンス"])
 assert len(r["rows"]) == 8 and r["sum"] == 48900 and r["tax"] == 4890 and r["final"] == 53790 and r["check"] == "ok", (r["rows"], r["sums"], r["tax"], r["check"])
 assert r["rows"][3]["name"] == "2.5sq ケーブル" and r["rows"][-1]["amount"] == -2000 and r["match"] == "甲メンテナンス", r["rows"]
 print("kq_read_test(右下の合計) OK")
+
+
+# 書き方の違い: 一式 / 員数 / 項目・内容 / 見出しなし / 金額と単価の列が逆
+def mk(path, hdr, rows, foot):
+    doc = fitz.open(); pg = doc.new_page()
+    w = lambda x, y, t: pg.insert_text((x, y), t, fontname="japan", fontsize=10)
+    w(40, 50, "御 見 積 書"); w(40, 80, "乙商事株式会社 御中"); w(380, 80, "株式会社甲メンテナンス")
+    y = 140
+    for x, t in hdr: w(x, y, t)
+    for r in rows:
+        y += 20
+        for x, t in r: w(x, y, t)
+    for lab, v in foot: y += 20; w(300, y, lab); w(480, y, v)
+    doc.save(path)
+H = [(40, "品名"), (300, "数量"), (400, "単価"), (480, "金額")]
+R2 = lambda q1, q2: [[(40, "交換作業"), (305, q1), (400, "18,000"), (480, "18,000")], [(40, "諸経費"), (305, q2), (400, "5,000"), (480, "5,000")]]
+cases = {
+    "一式": (H, [[(40, "交換作業"), (305, "一式"), (480, "18,000")], [(40, "諸経費"), (305, "一式"), (480, "5,000")]], [1, 1]),
+    "1式": (H, R2("1式", "1式"), [1, 1]),
+    "員数": ([(40, "品名"), (300, "員数"), (400, "単価"), (480, "金額")], R2("1", "1"), [1, 1]),
+    "項目内容": ([(40, "項目"), (150, "内容"), (300, "数量"), (400, "単価"), (480, "金額")], R2("1式", "1式"), [1, 1]),
+    "列が逆": ([(40, "品名"), (300, "数量"), (400, "金額"), (480, "単価")], [[(40, "交換作業"), (305, "1"), (400, "18,000"), (480, "18,000")], [(40, "諸経費"), (305, "2"), (400, "5,000"), (480, "2,500")]], [1, 2]),
+    "見出しなし": ([], [[(40, "交換作業 一式"), (480, "18,000")], [(40, "諸経費"), (480, "5,000")]], None),
+}
+for k, (h, rows, qs) in cases.items():
+    mk(p, h, rows, [("合計", "23,000")])
+    r = kq_read.extract(C.read_doc(p, "見積"), ["甲メンテナンス"])
+    assert [x["amount"] for x in r["rows"]] == [18000, 5000] and r["check"] == "ok", (k, r["rows"], r["check"], r["notes"])
+    assert "交換作業" in r["rows"][0]["name"] and "諸経費" in r["rows"][1]["name"], (k, r["rows"])
+    if qs: assert [x["qty"] for x in r["rows"]] == qs, (k, r["rows"])
+    else: assert not any(x["sure"] for x in r["rows"]) and "見出し" in r["notes"][0], (k, r)
+    assert not any("見出し行" in n for n in r["notes"]) or not qs, (k, r["notes"])
+
+# 写真の読み取りの直し(数字): 18.000 → 18,000 / 「32,」「000」→ 32,000 / 罫線の | が付いた 8,000| → 8,000 / 中国語の字形 → 日本語
+L = kq_read._ocrfix([{"text": "出张费 18.000 32, 000 8,000|", "toks": [("出张费", 0, 30), ("18.000", 100, 130), ("32,", 200, 215), ("000", 217, 232), ("8,000|", 300, 330)]}])[0]
+assert [t for t, _, _ in L["toks"]] == ["出張費", "18,000", "32,000", "8,000"], L
+assert C.to_num("18,000")[0] == 18000
+
+# 合計に合わせた読み直し: 行の候補の中から、合計に合う組み合わせが1つだけなら使う。2つ以上あれば、決めない
+class _D: pages = [1]
+x = lambda n, a: {"name": n, "amount": a, "sure": False, "y": (0, 0, 10)}
+orig = kq_read._strip_nums
+try:
+    P = {"items": [x("A作業", 32000), x("B出張", None), x("(名前なし)", 3400)], "warn": [], "s": 0, "final": 44000, "tax": 4000, "check": "ng", "sums": []}
+    kq_read._strip_nums = lambda d, it: {"A作業": {32: True}, "B出張": {8000: True}, "(名前なし)": {}}[it["name"]]
+    assert kq_read._repair(_D(), P, {40000, 44000}) and P["check"] == "ok", P
+    assert [i["amount"] for i in P["items"]] == [32000, 8000, 0] and len(P["warn"]) == 2, P
+    kq_read._strip_nums = lambda d, it: {"A作業": {2000: True}, "B出張": {2000: True}}[it["name"]]
+    P = {"items": [x("A作業", 1500), x("B出張", 1500)], "warn": [], "s": 3000, "final": 3500, "tax": None, "check": "ng", "sums": []}
+    assert not kq_read._repair(_D(), P, {3500}) and P["check"] == "ng", P   # 2000+1500 と 1500+2000: どちらを直すか決められない → 直さない
+finally:
+    kq_read._strip_nums = orig
+print("kq_read_test(書き方の違い・写真の直し) OK")
+
+# 写真(読み取りが入っているときだけ): 右下に合計がある見積を写真にして、合計まで合うこと
+try:
+    import rapidocr_onnxruntime  # noqa
+    have_ocr = bool(C.shutil.which(C.TESS_EXE) or os.path.exists(C.TESS_EXE))
+except Exception:
+    have_ocr = False
+if have_ocr:
+    make_sample(p)
+    im = os.path.join(d0, "q.png"); fitz.open(p)[0].get_pixmap(dpi=200).save(im)
+    r = kq_read.extract(C.read_doc(im, "見積", fine=True), ["甲メンテナンス"])
+    assert r["ocr"] and r["check"] == "ok" and r["sum"] == 48900, (r["check"], r["sum"], r["rows"], r["notes"])
+    print("kq_read_test(写真) OK")
+else:
+    print("kq_read_test(写真) 読み取りが無いので飛ばした")
+
+# 品名に「消費税」「合計」「税込」を含む明細を、税・合計の行と取り違えない(点検で見つかった誤った ✅)
+for nm, v in (("消費税対応改修費", 50000), ("合計カウンタ交換", 50000), ("税込価格表示ラベル", 50000), ("税抜品 ボルト", 50000)):
+    mk(p, H, [[(40, "交換作業"), (305, "1"), (400, "18,000"), (480, "18,000")], [(40, nm), (305, "1"), (400, f"{v:,}"), (480, f"{v:,}")]], [("合計", f"{18000 + v:,}")])
+    r = kq_read.extract(C.read_doc(p, "見積"), ["甲メンテナンス"])
+    assert len(r["rows"]) == 2 and r["sum"] == 18000 + v and r["check"] == "ok" and r["tax"] is None, (nm, r["rows"], r["check"], r["tax"])
+# 値引きの書き方: 「特別 お値引き」(正の数)・「ー3,000」(長音)・「3,000-」(後ろの符号)は引く額
+for nm, amt in (("特別 お値引き", "3,000"), ("値引き", "ー3,000"), ("値引き", "3,000-")):
+    mk(p, H, [[(40, "交換作業"), (305, "1"), (400, "18,000"), (480, "18,000")], [(40, nm), (480, amt)]], [("合計", "15,000")])
+    r = kq_read.extract(C.read_doc(p, "見積"), ["甲メンテナンス"])
+    assert [x["amount"] for x in r["rows"]] == [18000, -3000] and r["check"] == "ok", (nm, amt, r["rows"], r["check"])
+# 値引きと別の行が混ざった名前は、引く額にしない(注意を出す)
+mk(p, H, [[(40, "出張 出精値引"), (480, "8,000")]], [("合計", "8,000")])
+r = kq_read.extract(C.read_doc(p, "見積"), ["甲メンテナンス"])
+assert r["rows"][0]["amount"] == 8000 and any("混ざって" in n for n in r["notes"]), r
+print("kq_read_test(品名に税・合計の言葉・値引きの書き方) OK")

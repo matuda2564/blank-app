@@ -511,13 +511,13 @@ class H(BaseHTTPRequestHandler):
                 fd, tmp = tempfile.mkstemp(suffix=ext, dir=WORK)
                 try:
                     with os.fdopen(fd, "wb") as f: f.write(body)
-                    with KQ_LOCK: d = C.read_doc(tmp, "見積")   # 写真の読み取りは重いので、1つずつ(後から入れた分は、前の分が終わるまで待つ)
+                    with KQ_LOCK: d = C.read_doc(tmp, "見積", fine=True)   # 写真の読み取りは重いので、1つずつ(後から入れた分は、前の分が終わるまで待つ)
                     res = kq_read.extract(d, [r["name"] for r in kq_rates()])
                     res["notes"] = [str(x).replace(tmp, name).replace(os.path.basename(tmp), name) for x in res["notes"]]   # 一時ファイルの場所を、画面に出さない
                 finally:
                     try: os.remove(tmp)
                     except OSError: pass
-                if not res["rows"]: return self._send(200, dict(res, ok=False, error="明細(品名・数量・金額の表)を見つけられませんでした。②に手で入れてください"))
+                if not res["rows"]: return self._send(200, dict(res, ok=False, error="明細(品名・数量・金額の表)を見つけられませんでした。下の「読み取った明細を見る・直す」に手で入れてください"))
                 return self._send(200, dict(res, ok=True))
             if u.path == "/api/kqrates":   # 京セラの見積の計算: 仕入先ごとの率を、覚える
                 j = json.loads(body.decode("utf-8") or "{}"); rows = []
