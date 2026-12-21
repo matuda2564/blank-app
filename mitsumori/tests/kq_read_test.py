@@ -92,3 +92,46 @@ assert r["match"] == "甲メンテナンス", r
 r = ex([("i", "作業", "1", "1,000", "1,000")], rates=("甲メンテナンス東", "甲メンテナンス西"))
 assert r["match"] is None and len(r["cands"]) == 2, r
 print("kq_read_test(点検の型) OK")
+
+# 小計・消費税・合計を表の右下(単価の列あたり)に書く見積(よくある形)。それらを明細に入れない
+def make_sample(out):
+    doc = fitz.open(); pg = doc.new_page(width=595, height=842)
+    F = "japan"
+    def w(x, y, t, s=10, right=False):
+        if right: x = x - fitz.get_text_length(t, fontname=F, fontsize=s)
+        pg.insert_text((x, y), t, fontname=F, fontsize=s)
+    w(230, 60, "御 見 積 書", 20)
+    w(400, 95, "見積No. M-2026-1221"); w(400, 110, "発行日 2026年12月21日")
+    w(40, 110, "乙商事株式会社 御中", 13); pg.draw_line((40, 115), (250, 115))
+    w(40, 140, "下記の通り御見積申し上げます。")
+    w(360, 140, "株式会社甲メンテナンス", 12); w(360, 155, "〒000-0000 架空県架空市1-2-3"); w(360, 170, "TEL 00-0000-0000")
+    w(40, 190, "件名: 印刷機 定期メンテナンス および 部品交換")
+    items = [("定期点検作業", 1, "式", 18000), ("ローラー交換作業", 2, "本", 6500), ("給紙ユニット清掃", 1, "式", 4200),
+             ("2.5sq ケーブル", 10, "m", 180), ("ボルト M8", 20, "個", 45), ("消耗諸経費", 1, "式", 5000), ("出張費", 1, "式", 8000)]
+    cols = [40, 70, 300, 345, 380, 460, 555]   # No / 品名 / 数量 / 単位 / 単価 / 金額
+    y0 = 215; rh = 22
+    hdr = ["No", "品名", "数量", "単位", "単価", "金額"]
+    rows = [[str(i + 1), n, str(q), u, f"{p:,}", f"{q*p:,}"] for i, (n, q, u, p) in enumerate(items)]
+    sub = sum(q * p for _, q, _, p in items)
+    rows.append(["", "出精値引", "", "", "", "-2,000"])
+    sub2 = sub - 2000
+    nrow = len(rows) + 1
+    pg.draw_rect(fitz.Rect(cols[0], y0, cols[-1], y0 + rh), fill=(0.88, 0.9, 0.95), color=None)
+    for i in range(nrow + 1): pg.draw_line((cols[0], y0 + i * rh), (cols[-1], y0 + i * rh))
+    for x in cols: pg.draw_line((x, y0), (x, y0 + nrow * rh))
+    for r, row in enumerate([hdr] + rows):
+        y = y0 + r * rh + 15
+        for c, t in enumerate(row):
+            if c in (0, 1, 3) or r == 0: w(cols[c] + 5, y, t)
+            else: w(cols[c + 1] - 5, y, t, right=True)
+    y = y0 + nrow * rh + 25
+    tax = sub2 // 10
+    for lab, v in (("小計", sub2), ("消費税(10%)", tax), ("合計", sub2 + tax)):
+        w(380, y, lab, 11); w(555, y, f"{v:,}", 11, right=True); pg.draw_line((380, y + 5), (555, y + 5)); y += 22
+    w(40, y + 20, "備考: 有効期限 発行日より30日 / お支払条件 月末締め翌月末払い")
+    doc.save(out)
+make_sample(p)
+r = kq_read.extract(C.read_doc(p, "見積"), ["甲メンテナンス"])
+assert len(r["rows"]) == 8 and r["sum"] == 48900 and r["tax"] == 4890 and r["final"] == 53790 and r["check"] == "ok", (r["rows"], r["sums"], r["tax"], r["check"])
+assert r["rows"][3]["name"] == "2.5sq ケーブル" and r["rows"][-1]["amount"] == -2000 and r["match"] == "甲メンテナンス", r["rows"]
+print("kq_read_test(右下の合計) OK")

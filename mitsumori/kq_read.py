@@ -30,6 +30,46 @@ def _carry_header(lines):
     return out
 
 
+_NUMHDR = (("qty", ("数量", "個数")), ("price", ("単価",)), ("amount", ("金額",)))
+
+
+def _realign(lines):
+    """見出しは左寄せ・数字は右寄せ、の見積は多い。そのままだと短い数字(180 など)が右の列(金額)に寄って読まれる。
+    数字の右端がそろう位置を列ごとに探し、見つかった列は、見出しの位置をその右端に合わせる(見つからなければ、そのまま)"""
+    out = list(lines)
+    for pg in sorted({L.get("page", 0) for L in lines}):
+        idx = [i for i, L in enumerate(out) if L.get("page", 0) == pg]
+        hi = next((i for i in idx if out[i].get("toks") and any(w in C.norm(out[i]["text"]) for w in ("数量", "個数")) and ("単価" in C.norm(out[i]["text"]) or "金額" in C.norm(out[i]["text"]))), None)
+        if hi is None: continue
+        H = out[hi]; cols = []
+        for j, (t, a, b) in enumerate(H["toks"]):
+            nt = C.norm(t)
+            for k, ws in _NUMHDR:
+                if any(w == nt for w in ws): cols.append((a, j, k))
+        if not cols: continue
+        cols.sort(); qa = cols[0][0]
+        ends = []
+        for i in idx:
+            L = out[i]
+            if L["y0"] <= H["y0"]: continue
+            for t, a, b in L.get("toks") or []:
+                if b > qa - 2 and C.to_num(t)[0] is not None: ends.append((b, b - a))
+        ends.sort(); cl = []
+        for b, w in ends:
+            if cl and b - cl[-1][-1][0] <= 3: cl[-1].append((b, w))
+            else: cl.append([(b, w)])
+        cl = [c for c in cl if len(c) >= 2]
+        toks = list(H["toks"]); moved = False
+        for n, (a, j, k) in enumerate(cols):
+            nxt = cols[n + 1][0] if n + 1 < len(cols) else 1e9
+            cand = [c for c in cl if a < max(x for x, _ in c) <= nxt]
+            if not cand: continue
+            c = max(cand, key=len); x1 = max(x for x, _ in c)
+            toks[j] = (toks[j][0], toks[j][1], x1); moved = True   # 見出しの左端〜数字の右端=その列のます目(中心がます目の真ん中に来る)
+        if moved: out[hi] = dict(H, toks=toks)
+    return out
+
+
 def _unneg(lines):
     """値引き(-3,000 / △3,000 / ▲3,000 / (3,000))は、読み取りが負の数を読まないので、正の数に直して読み、あとで負に戻す"""
     out, neg = [], set()
@@ -80,7 +120,7 @@ def _pick_company(d, rate_names):
 def extract(d, rate_names=()):
     rows, neg = [], set()
     if d.lines:
-        lines, neg = _unneg(_carry_header(d.lines))
+        lines, neg = _unneg(_carry_header(_realign(d.lines)))
         rows, _found = C.item_rows(lines, end_words=_ENDS, loose=True)
     from_lines = bool(rows)
     if not rows and d.rows: rows = d.rows   # Excel や、列の位置で取れなかった書類は、ふつうの読み取りの行
@@ -89,8 +129,10 @@ def extract(d, rate_names=()):
         a = _amount(r); key = C.norm(name)
         if (r.get("page", 0), r.get("raw")) in neg and a is not None: a = -abs(a)
         if r.get("qty") is None and r.get("price") is None and a is not None:
-            if _TAX.search(key): tax = a; continue
-            if _SUMMARY.search(key) and len(key) <= 14: sums.append(a); continue
+            # 小計・消費税・合計は、表の右下(単価の列あたり)に書く見積が多い=左の名前が空になる。行の全文で見分ける
+            whole = re.sub(r"[\d,，.%()（）\-−¥￥円:：]", "", C.norm(r.get("raw") or ""))
+            if _TAX.search(key) or _TAX.search(whole): tax = a; continue
+            if (_SUMMARY.search(key) and len(key) <= 14) or (_SUMMARY.search(whole) and len(whole) <= 14): sums.append(a); continue
         if "値引" in key and a is not None and a > 0:
             a = -a; warn.append(f"「{name}」を、引く額(-{abs(a):,})として扱いました")
         sure = d.src != "ocr" and not r.get("problems") and a is not None
