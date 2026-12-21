@@ -198,7 +198,10 @@ except Exception:
 if have_ocr:
     make_sample(p)
     im = os.path.join(d0, "q.png"); fitz.open(p)[0].get_pixmap(dpi=200).save(im)
-    r = kq_read.extract(C.read_doc(im, "見積", fine=True), ["甲メンテナンス"])
+    dd = C.read_doc(im, "見積", fine=True); r = kq_read.extract(dd, ["甲メンテナンス"])
+    if r["check"] != "ok":   # 環境で読み取りが違うときに、原因を追えるように
+        for nm_, ls_ in (("A", dd.lines), ("B", dd.lines2)):
+            for L_ in kq_read._ocrfix(ls_, dd): print(nm_, round(L_["y0"]), [(t_, round(a_), round(b_)) for t_, a_, b_ in L_["toks"]])
     assert r["ocr"] and r["check"] == "ok" and r["sum"] == 48900, (r["check"], r["sum"], r["rows"], r["notes"])
     print("kq_read_test(写真) OK")
 else:

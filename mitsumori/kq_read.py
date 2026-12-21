@@ -101,7 +101,8 @@ def _realign(lines):
         toks = list(H["toks"]); moved = False
         for n, (a, j, k) in enumerate(cols):
             nxt = cols[n + 1][0] if n + 1 < len(cols) else 1e9
-            cand = [c for c in cl if a < max(x for x, _ in c) <= nxt]
+            hb = toks[j][2]   # 見出しの右端。数字の右端は、そこから少し右まで(遠くの列=隣の列の数字を、この列に取り込まない。写真で隣の見出しが読めなかったとき)
+            cand = [c for c in cl if a < max(x for x, _ in c) <= nxt and max(x for x, _ in c) - hb <= 70]
             if not cand: continue
             c = max(cand, key=len); x1 = max(x for x, _ in c)
             toks[j] = (toks[j][0], toks[j][1], x1); moved = True   # 見出しの左端〜数字の右端=その列のます目(中心がます目の真ん中に来る)
